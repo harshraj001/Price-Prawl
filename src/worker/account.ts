@@ -69,14 +69,27 @@ export async function switchTo(c: C, user: string): Promise<User> {
   if (from?.id === user) return from;
   const moves: D1PreparedStatement[] = [];
   if (from) {
-    const keys = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?')
+    const has = await c.env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) AS passkeys, (SELECT COUNT(*) FROM sessions WHERE user_id = ?1) AS devices`,
+    )
       .bind(from.id)
-      .first<{ n: number }>();
-    if (!keys?.n) {
+      .first<{ passkeys: number; devices: number }>();
+    if (!has?.passkeys && has?.devices === 1) {
+      // Nobody else can reach the old list, so everything on it comes along
       for (const table of ['watches', 'pushes', 'catches', 'purchases'])
         moves.push(c.env.DB.prepare(`UPDATE OR IGNORE ${table} SET user_id = ? WHERE user_id = ?`).bind(user, from.id));
       moves.push(c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(from.id));
-    } else moves.push(c.env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(from.session));
+    } else {
+      // Someone still uses it on another device, or can come back with a passkey. They keep theirs, and this device takes a copy
+      if (!has?.passkeys)
+        moves.push(
+          c.env.DB.prepare(
+            `INSERT OR IGNORE INTO watches (user_id, key, start, target, paused, caught_at, added_at)
+             SELECT ?, key, start, target, paused, caught_at, added_at FROM watches WHERE user_id = ?`,
+          ).bind(user, from.id),
+        );
+      moves.push(c.env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(from.session));
+    }
   }
   const now = await startSession(c, user, moves);
   c.set('user', now);
