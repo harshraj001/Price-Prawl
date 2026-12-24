@@ -1,0 +1,89 @@
+import { calendar, today } from './days';
+import type { Offer, Product, Verdict } from './types';
+
+/** Fewer days than this and we won't pretend to know. */
+export const ENOUGH_DAYS = 30;
+/** Close enough to the lowest price to count as the lowest. */
+export const NEAR_LOW = 1.02;
+/** Another shop has to be this much cheaper before we send anyone there. */
+export const MUCH_LESS = 0.9;
+
+export function judge(
+  p: Pick<Product, 'price' | 'history' | 'offers' | 'shopName' | 'inStock'>,
+  now = today(),
+): Verdict {
+  const days = calendar(p.history, now),
+    known = days.filter((d): d is number => d !== null),
+    sorted = [...known].sort((a, b) => a - b);
+  const low = sorted.length ? Math.min(sorted[0]!, p.price) : null,
+    usual = sorted.length ? sorted[sorted.length >> 1]! : null;
+  let lowDay: number | null = null;
+  if (low !== null)
+    for (let i = days.length - 1; i >= 0; i--)
+      if (days[i] !== null && days[i]! <= low) {
+        lowDay = now - days.length + 1 + i;
+        break;
+      }
+  const best = bestElsewhere(p),
+    seen = p.history.at(-1)?.[1] ?? null,
+    old = seen === null || now - seen > 14;
+  const answer =
+    known.length < ENOUGH_DAYS || old
+      ? 'unsure'
+      : best && best.price < p.price * MUCH_LESS
+        ? 'else'
+        : p.price <= low! * NEAR_LOW
+          ? 'buy'
+          : 'wait';
+  return {
+    answer,
+    days: known.length,
+    low,
+    lowDay,
+    usual,
+    cheaper: known.filter((d) => d < p.price * 0.98).length,
+    best,
+    seen,
+    old,
+  };
+}
+/** The cheapest new one at a different shop we know, if it is clearly cheaper. A price under a third of ours is almost always a different thing. */
+export function bestElsewhere(p: Pick<Product, 'price' | 'offers' | 'shopName'>): Offer | null {
+  return (
+    p.offers
+      .filter(
+        (o) =>
+          o.same &&
+          o.known &&
+          !o.used &&
+          o.shop.toLowerCase() !== p.shopName.toLowerCase() &&
+          o.price < p.price * 0.98 &&
+          o.price > p.price * 0.34,
+      )
+      .sort((a, b) => a.price - b.price)[0] ?? null
+  );
+}
+export const WORDS = { buy: 'Buy it.', wait: 'Wait.', else: 'Not here.', unsure: "Can't say yet." } as const;
+/** Three sensible targets taken from prices it really had. */
+export function targets(p: Pick<Product, 'price' | 'history'>, now = today()): { label: string; price: number }[] {
+  const under = [
+    ...new Set(calendar(p.history, now).filter((d): d is number => d !== null && d < p.price * 0.985)),
+  ].sort((a, b) => a - b);
+  const t = under.length
+    ? [
+        { label: 'Small drop', price: under.at(-1)! },
+        { label: 'Good price', price: under[under.length >> 1]! },
+        { label: 'Lowest seen', price: under[0]! },
+      ]
+    : [
+        { label: '5% less', price: p.price * 0.95 },
+        { label: '10% less', price: p.price * 0.9 },
+        { label: '15% less', price: p.price * 0.85 },
+      ];
+  return t
+    .map((x) => ({ ...x, price: Math.max(1, Math.min(p.price - 1, Math.round(x.price))) }))
+    .filter((x, i, l) => l.findIndex((y) => y.price === x.price) === i);
+}
+/** How many known days were at or under a price. */
+export const daysAtOrUnder = (p: Pick<Product, 'history'>, price: number, now = today()): number =>
+  calendar(p.history, now).filter((d) => d !== null && d <= price).length;
