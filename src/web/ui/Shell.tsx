@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import type { Answer } from '../../shared/types';
 import { meQuery } from '../lib/api';
 import { change, useCalm, useDark, useSettings } from '../lib/settings';
@@ -34,8 +34,11 @@ export function Shell() {
   }, []);
   useEffect(() => setCalm(calm), [calm]);
   useEffect(() => setCoat(settings.coat), [settings.coat]);
+  const last = useRef(path);
   useEffect(() => {
-    document.getElementById('main')?.focus({ preventScroll: true });
+    // Moving to another page puts screen readers and the Tab key at its start. The first page is there already
+    if (last.current !== path) document.getElementById('main')?.focus({ preventScroll: true });
+    last.current = path;
   }, [path]);
   const unread = me?.unread ?? 0,
     checking = /^\/(p|find)(\/|$)/.test(path);
