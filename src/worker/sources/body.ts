@@ -1,3 +1,9 @@
+/** Keeps a good answer nearby for a while. A refusal is never kept, or one "too many requests" would last just as long. */
+export const keepFor = (seconds: number) => ({
+  cacheEverything: true,
+  cacheTtlByStatus: { '200-399': seconds, '400-599': -1 },
+});
+
 /** Counts what comes in and stops at a limit, because a page made to be huge could use up the whole run. */
 export function upTo(limit: number, whenOver: 'stop' | 'fail'): TransformStream<Uint8Array, Uint8Array> {
   let left = limit;

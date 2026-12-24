@@ -3,6 +3,7 @@ import { isUsed, sameProduct } from '../../shared/same';
 import { shopForPos } from '../../shared/shops';
 import type { Coupon, Deal, Festival, Hit, Offer, Product, Stretch } from '../../shared/types';
 import { Oops } from '../env';
+import { keepFor } from './body';
 import { pageFields } from './literal';
 
 const HOME = 'https://buyhatke.com';
@@ -41,7 +42,7 @@ async function page(path: string, ttl = 300): Promise<Response> {
     r = await fetch(HOME + path, {
       headers: { accept: 'text/html,application/json' },
       signal: AbortSignal.timeout(14_000),
-      cf: { cacheTtl: ttl, cacheEverything: true },
+      cf: keepFor(ttl),
     } as RequestInit);
   } catch {
     throw new Oops(503, { code: 'busy', error: 'The price source took too long to answer. Try again in a minute.' });

@@ -1,7 +1,7 @@
 import { today } from '../../shared/days';
 import type { Product, Shop } from '../../shared/types';
 import { Oops } from '../env';
-import { jsonUpTo, upTo } from './body';
+import { jsonUpTo, keepFor, upTo } from './body';
 import { cleanName, safeUrl } from './buyhatke';
 
 type Any = any;
@@ -44,7 +44,7 @@ async function open(url: string, allowed: (host: string) => boolean): Promise<Re
         headers: HEAD,
         redirect: 'manual',
         signal: AbortSignal.timeout(12_000),
-        cf: { cacheTtl: 300, cacheEverything: true },
+        cf: keepFor(300),
       } as RequestInit);
     } catch {
       throw new Oops(503, { code: 'busy', error: 'That shop took too long to answer. Try again in a minute.' });
