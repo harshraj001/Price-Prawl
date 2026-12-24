@@ -1,0 +1,112 @@
+import { env, SELF } from 'cloudflare:test';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Bindings } from '../../src/worker/env';
+import { sendWaiting } from '../../src/worker/push';
+import { checkTracked } from '../../src/worker/watching';
+import { asked, listing, publish, Visitor } from './world';
+
+const visitor = () => new Visitor((url, init) => SELF.fetch(url, init));
+const KEY = '63-1001',
+  AT = 'https://fcm.googleapis.com/fcm/send/';
+const text = (bytes: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+let bindings: Bindings, keys: { p256dh: string; auth: string };
+beforeAll(async () => {
+  const pair = async () =>
+    (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
+  const raw = async (key: CryptoKey) => text((await crypto.subtle.exportKey('raw', key)) as ArrayBuffer),
+    ours = await pair(),
+    theirs = await pair();
+  bindings = {
+    ...(env as unknown as Bindings),
+    VAPID_PUBLIC: await raw(ours.publicKey),
+    VAPID_PRIVATE: ((await crypto.subtle.exportKey('jwk', ours.privateKey)) as JsonWebKey).d!,
+  };
+  keys = { p256dh: await raw(theirs.publicKey), auth: text(crypto.getRandomValues(new Uint8Array(16)).buffer) };
+});
+
+/** Someone who waits for the kettle, and is told on these devices. */
+async function waiting(...devices: string[]): Promise<Visitor> {
+  const who = visitor();
+  listing(KEY, { name: 'Test Kettle 1.5 L', price: 1000 });
+  await who.ask(`/products/${KEY}`);
+  await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target: 800 } });
+  for (const device of devices)
+    expect((await who.ask('/push', { method: 'POST', body: { endpoint: AT + device, keys } })).status).toBe(200);
+  return who;
+}
+async function drop(): Promise<void> {
+  listing(KEY, { name: 'Test Kettle 1.5 L', price: 700 });
+  await checkTracked(bindings, 5);
+}
+const heard = (device: string) => asked.filter((url) => url === AT + device).length;
+const works = (...devices: string[]) => {
+  for (const device of devices) publish(AT + device, () => new Response(null, { status: 201 }));
+};
+const count = async (table: string) =>
+  (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
+
+describe('notifications', () => {
+  it('reach every device once', async () => {
+    works('phone', 'laptop');
+    await waiting('phone', 'laptop');
+    await drop();
+    expect(await sendWaiting(bindings)).toBe(2);
+    expect(await sendWaiting(bindings)).toBe(0);
+    expect([heard('phone'), heard('laptop')]).toEqual([1, 1]);
+  });
+  it("aren't repeated because another device is broken", async () => {
+    works('phone');
+    publish(`${AT}old`, () => new Response(null, { status: 403 }));
+    await waiting('phone', 'old');
+    await drop();
+    for (let i = 0; i < 5; i++) await sendWaiting(bindings);
+    expect([heard('phone'), heard('old')]).toEqual([1, 1]);
+  });
+  it('are tried again when nothing got through', async () => {
+    publish(`${AT}phone`, () => new Response(null, { status: 500 }));
+    await waiting('phone');
+    await drop();
+    expect(await sendWaiting(bindings)).toBe(0);
+    works('phone');
+    expect(await sendWaiting(bindings)).toBe(1);
+  });
+  it('forget a browser that said goodbye, or that refuses again and again', async () => {
+    publish(`${AT}gone`, () => new Response(null, { status: 410 }));
+    publish(`${AT}stubborn`, () => new Response(null, { status: 403 }));
+    await waiting('gone', 'stubborn');
+    await drop();
+    await sendWaiting(bindings);
+    expect(await count('pushes')).toBe(1);
+    for (let i = 0; i < 12; i++) await sendWaiting(bindings);
+    expect(await count('pushes')).toBe(0);
+  });
+  it("leave nobody out when there's a crowd", async () => {
+    const people = Array.from({ length: 6 }, (_, person) =>
+      Array.from({ length: 8 }, (_, device) => `p${person}-d${device}`),
+    );
+    works(...people.flat());
+    for (const devices of people) await waiting(...devices);
+    await drop();
+    let sent = 0;
+    for (let i = 0; i < 4; i++) {
+      const before = asked.length;
+      sent += await sendWaiting(bindings);
+      expect(asked.length - before).toBeLessThanOrEqual(30);
+    }
+    expect(sent).toBe(48);
+  });
+  it('go to the ten newest devices', async () => {
+    const who = await waiting();
+    for (let i = 0; i < 12; i++) {
+      await who.ask('/push', { method: 'POST', body: { endpoint: `${AT}d${i}`, keys } });
+      await env.DB.prepare('UPDATE pushes SET created_at = created_at - 1000').run();
+    }
+    expect(await count('pushes')).toBe(10);
+    expect(await env.DB.prepare('SELECT 1 FROM pushes WHERE endpoint = ?').bind(`${AT}d11`).first()).not.toBeNull();
+    expect(await env.DB.prepare('SELECT 1 FROM pushes WHERE endpoint = ?').bind(`${AT}d0`).first()).toBeNull();
+  });
+});
