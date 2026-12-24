@@ -53,8 +53,11 @@ document.addEventListener('visibilitychange', run);
 
 function load(): Promise<CatStage | null> {
   loading ??= import('./CatStage')
-    .then(({ CatStage: Stage, canDraw }) => {
+    .then(async ({ CatStage: Stage, canDraw, breathe, strandTexture }) => {
       if (!canDraw()) return null;
+      await breathe();
+      strandTexture();
+      await breathe();
       const canvas = document.createElement('canvas');
       canvas.className = 'live';
       canvas.setAttribute('aria-hidden', 'true');
