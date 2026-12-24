@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { api } from './api';
 import { type App, type Bindings, Oops } from './env';
-import { productPage, sitemap } from './pages';
+import { anyPage, productPage, sitemap } from './pages';
 import { goRound } from './round';
 
 const app = new Hono<App>();
@@ -14,7 +14,7 @@ app.get('/sitemap.xml', sitemap);
 app.get('/robots.txt', (c) =>
   c.text(`User-agent: *\nDisallow: /api/\nDisallow: /list\n\nSitemap: ${c.env.ORIGIN}/sitemap.xml\n`),
 );
-app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+app.get('*', anyPage);
 
 app.onError((error, c) => {
   if (error instanceof Oops)

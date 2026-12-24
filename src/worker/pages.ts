@@ -1,19 +1,67 @@
-import type { Context } from 'hono';
 import { rupees } from '../shared/days';
 import { shortName } from '../shared/names';
+import { PAGES, tabTitle } from '../shared/pages';
 import type { Product } from '../shared/types';
 import { judge, WORDS } from '../shared/verdict';
-import type { App } from './env';
+import type { Ctx } from './env';
 import { nearby } from './nearby';
+import { isKey } from './products';
 
-type C = Context<App>;
+/** What a page says about itself when its link is shared. */
 interface Card {
-  name: string;
+  tab: string;
   title: string;
   about: string;
-  image: string;
+  image?: string;
 }
-async function cardOf(c: C, key: string): Promise<Card | null> {
+const put = (value: string) => ({
+  element: (e: Element) => {
+    e.setAttribute('content', value);
+  },
+});
+const write = (value: string) => ({
+  element: (e: Element) => {
+    e.setInnerContent(value);
+  },
+});
+
+/** Every page is the same file. The home page is drawn into it, so any other page has to start empty and with its own words. */
+async function dress(c: Ctx, card: Card | null, { status = 200, ask = '' } = {}): Promise<Response> {
+  const file = await c.env.ASSETS.fetch(new URL('/', c.req.url)),
+    url = `${c.env.ORIGIN}${c.req.path}`,
+    out = new HTMLRewriter().on('#root', write(''));
+  // The script would ask for this a moment later. Asking now saves a trip
+  if (ask)
+    out.on('head', {
+      element: (e) => {
+        e.append(`<link rel="preload" href="${ask}" as="fetch" crossorigin="anonymous">`, { html: true });
+      },
+    });
+  if (card)
+    out
+      .on('title', write(card.tab))
+      .on('meta[name="description"]', put(card.about))
+      .on('meta[property="og:title"]', put(card.title))
+      .on('meta[property="og:description"]', put(card.about))
+      .on('meta[property="og:url"]', put(url))
+      .on('link[rel="canonical"]', {
+        element: (e) => {
+          e.setAttribute('href', url);
+        },
+      });
+  if (card?.image)
+    out
+      .on('meta[property="og:image"]', put(card.image))
+      .on('meta[name="twitter:card"]', put('summary'))
+      .on('meta[property^="og:image:"]', {
+        element: (e) => {
+          e.remove();
+        },
+      });
+  return out.transform(new Response(file.body, { status, headers: file.headers }));
+}
+
+async function cardOf(c: Ctx, key: string): Promise<Card | null> {
   const row = await c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key).first<{ data: string }>();
   if (!row) return null;
   const product = JSON.parse(row.data) as Product,
@@ -21,75 +69,37 @@ async function cardOf(c: C, key: string): Promise<Card | null> {
     { answer, low, usual, days } = judge(product),
     lately = low && usual && days >= 30 ? ` Lowest in six months: ${rupees(low)}. Usually ${rupees(usual)}.` : '';
   return {
-    name,
+    tab: tabTitle(name),
     title: `${answer === 'unsure' ? 'Price of' : WORDS[answer]} ${name}`,
     about: `${rupees(product.price)} at ${product.shopName}.${lately}`,
-    image: product.image,
+    ...(product.image && { image: product.image }),
   };
 }
 /** Gives a product page its own title and picture, so a shared link shows the product and not just the site. */
-export async function productPage(c: C): Promise<Response> {
-  const key = c.req.param('key') ?? '',
-    [page, card] = await Promise.all([
-      c.env.ASSETS.fetch(new URL('/', c.req.url)),
-      nearby(
-        c,
-        `card ${key}`,
-        600,
-        () => cardOf(c, key),
-        (found) => !!found,
-      ),
-    ]);
-  // The home page is drawn into the file for a quick start. A product page starts empty, and asks for its prices at once
-  const out = new HTMLRewriter()
-    .on('#root', {
-      element: (e) => {
-        e.setInnerContent('');
-      },
-    })
-    .on('head', {
-      element: (e) => {
-        if (/^[\w-]+$/.test(key))
-          e.append(`<link rel="preload" href="/api/products/${key}" as="fetch" crossorigin="anonymous">`, {
-            html: true,
-          });
-      },
-    });
-  if (!card) return out.transform(page);
-  const { name, title, about, image } = card,
-    url = `${c.env.ORIGIN}/p/${key}`;
-  const set = (value: string) => ({
-    element: (e: Element) => {
-      e.setAttribute('content', value);
-    },
-  });
-  out
-    .on('title', {
-      element: (e) => {
-        e.setInnerContent(`${name} | Price-Prawl`);
-      },
-    })
-    .on('meta[name="description"]', set(about))
-    .on('meta[property="og:title"]', set(title))
-    .on('meta[property="og:description"]', set(about))
-    .on('meta[property="og:url"]', set(url))
-    .on('link[rel="canonical"]', {
-      element: (e) => {
-        e.setAttribute('href', url);
-      },
-    });
-  if (image)
-    out
-      .on('meta[property="og:image"]', set(image))
-      .on('meta[name="twitter:card"]', set('summary'))
-      .on('meta[property^="og:image:"]', {
-        element: (e) => {
-          e.remove();
-        },
-      });
-  return out.transform(page);
+export async function productPage(c: Ctx): Promise<Response> {
+  const key = c.req.param('key') ?? '';
+  if (!isKey(key)) return dress(c, null, { status: 404 });
+  const card = await nearby(
+    c,
+    `card ${key}`,
+    600,
+    () => cardOf(c, key),
+    (found) => !!found,
+  );
+  return dress(c, card, { ask: `/api/products/${key}` });
 }
-export async function sitemap(c: C): Promise<Response> {
+
+/** Whatever isn't a file ends up here: our other pages, and addresses that don't exist. */
+export async function anyPage(c: Ctx): Promise<Response> {
+  const path = c.req.path;
+  // A missing script must not be answered with a page. The browser would keep it under the script's name
+  if (/\.\w+$/.test(path)) return c.text('Nothing here', 404, { 'cache-control': 'no-store' });
+  if (!(path in PAGES)) return dress(c, null, { status: 404 });
+  const page = PAGES[path as keyof typeof PAGES];
+  return dress(c, page && { tab: tabTitle(page.title), title: page.title, about: page.about });
+}
+
+export async function sitemap(c: Ctx): Promise<Response> {
   const { results } = await c.env.DB.prepare('SELECT key FROM products ORDER BY checked_at DESC LIMIT 2000').all<{
       key: string;
     }>(),

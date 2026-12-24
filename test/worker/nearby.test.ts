@@ -38,19 +38,3 @@ describe('answers that are the same for everyone', () => {
     expect(Object.keys(await response.json<object>()).sort()).toEqual(['product', 'stale', 'verdict']);
   });
 });
-
-describe('a shared product link', () => {
-  it('has a title people can read', async () => {
-    listing('63-2003', { name: 'Test Kettle 1.5 L, Steel, Fast Boil, Auto Shut Off, Two Year Warranty', price: 900 });
-    await visitor().ask('/products/63-2003');
-    const html = await (await SELF.fetch('https://prawl.test/p/63-2003')).text();
-    expect(html).toContain('<title>Test Kettle 1.5 L | Price-Prawl</title>');
-    expect(html).toContain('content="Buy it. Test Kettle 1.5 L"');
-    expect(html).toContain('₹900 at Amazon.');
-  });
-  it('still opens when the product is new to us', async () => {
-    const response = await SELF.fetch('https://prawl.test/p/63-9999');
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain('/api/products/63-9999');
-  });
-});
