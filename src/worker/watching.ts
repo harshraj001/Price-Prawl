@@ -2,35 +2,33 @@ import { today } from '../shared/days';
 import type { Catch, ListView, Product, Purchase, Watch } from '../shared/types';
 import { judge } from '../shared/verdict';
 import { type Bindings, Oops } from './env';
-import { readFresh, save } from './products';
+import { readFresh } from './products';
+import { type Before, record } from './record';
 
-/** A fall this steep is more often a mistake on the page than a sale. */
-const TOO_GOOD = 0.4;
 /** How long we keep looking after a target was reached, so the list can say if the price went back up. */
 const AFTERWARDS = 14 * 86_400_000;
 
-/**
- * Looks at the tracked products that have waited longest and records what they cost now.
- * Reaching a target and marking it as reached happen in one database step, so nobody is told twice.
- */
+/** Looks at the tracked products that have waited longest and records what they cost now. */
 export async function checkTracked(
   env: Bindings,
   limit: number,
 ): Promise<{ checked: number; failed: number; caught: number }> {
+  // Marked as tried before anything is read, so even a page that breaks this run can't be first in line again
   const { results } = await env.DB.prepare(
-    `SELECT p.key, p.url, p.price, p.doubt, p.data FROM products p
-     WHERE EXISTS (SELECT 1 FROM watches w WHERE w.key = p.key AND w.paused = 0 AND (w.caught_at IS NULL OR w.caught_at > ?))
-     ORDER BY p.checked_at + MIN(p.failures, 12) * 1800000 LIMIT ?`,
+    `UPDATE products SET tried_at = ?1 WHERE key IN (
+       SELECT key FROM products INDEXED BY products_queue WHERE key IN (SELECT key FROM watches WHERE paused = 0 AND (caught_at IS NULL OR caught_at > ?2))
+       ORDER BY MAX(checked_at, tried_at) + MIN(failures, 12) * 1800000 LIMIT ?3
+     ) RETURNING key, url, price, doubt, doubt_at, data`,
   )
-    .bind(Date.now() - AFTERWARDS, limit)
-    .all<{ key: string; url: string; price: number; doubt: number | null; data: string }>();
+    .bind(Date.now(), Date.now() - AFTERWARDS, limit)
+    .all<Before & { key: string; url: string; data: string }>();
   let failed = 0,
     caught = 0;
   for (const row of results) {
-    const before = JSON.parse(row.data) as Product;
+    const { shop, shopName } = JSON.parse(row.data) as Product;
     try {
-      const now = await readFresh(row.key, row.url, { id: before.shop, name: before.shopName });
-      caught += await record(env, now, row.price, row.doubt);
+      const product = await readFresh(row.key, row.url, { id: shop, name: shopName });
+      caught += (await record(env, product, row)).caught;
     } catch (error) {
       failed++;
       console.warn('check failed', row.key, String(error));
@@ -38,35 +36,6 @@ export async function checkTracked(
     }
   }
   return { checked: results.length - failed, failed, caught };
-}
-
-export async function record(env: Bindings, product: Product, before: number, doubt: number | null): Promise<number> {
-  const { key, price } = product;
-  if (price < before * TOO_GOOD && (doubt === null || Math.abs(doubt - price) > price * 0.05)) {
-    // Remember it, but keep the old price until a second look agrees
-    await env.DB.prepare('UPDATE products SET doubt = ?, checked_at = ? WHERE key = ?')
-      .bind(price, Date.now(), key)
-      .run();
-    return 0;
-  }
-  const saves = [
-    ...save(env, product),
-    env.DB.prepare('UPDATE products SET doubt = NULL WHERE key = ? AND doubt IS NOT NULL').bind(key),
-  ];
-  if (!product.inStock) {
-    await env.DB.batch(saves);
-    return 0;
-  }
-  const at = Date.now(),
-    waiting = 'key = ?1 AND paused = 0 AND caught_at IS NULL AND target >= ?2';
-  const answers = await env.DB.batch([
-    ...saves,
-    env.DB.prepare(
-      `INSERT INTO catches (user_id, key, price, target, at) SELECT user_id, key, ?2, target, ?3 FROM watches WHERE ${waiting}`,
-    ).bind(key, price, at),
-    env.DB.prepare(`UPDATE watches SET caught_at = ?3 WHERE ${waiting}`).bind(key, price, at),
-  ]);
-  return answers.at(-2)?.meta.changes ?? 0;
 }
 
 export async function getList(env: Bindings, user: string): Promise<ListView> {

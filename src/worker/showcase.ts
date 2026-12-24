@@ -2,7 +2,8 @@ import type { Hit, Verdict } from '../shared/types';
 import { judge } from '../shared/verdict';
 import type { Bindings } from './env';
 import { readNote, writeNote } from './notes';
-import { readFresh, save } from './products';
+import { readFresh } from './products';
+import { record } from './record';
 
 /** Things most people have heard of, so the first page has real answers to show. */
 const KEYS = [
@@ -42,7 +43,7 @@ export async function refreshExamples(env: Bindings, count = 1): Promise<number>
       try {
         const product = await readFresh(key, null),
           { name, image, price, shop, shopName } = product;
-        await env.DB.batch(save(env, product));
+        if (!(await record(env, product)).believed) throw new Error('Too cheap to believe yet');
         known[key] = {
           at: Date.now(),
           tried: Date.now(),

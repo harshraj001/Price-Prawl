@@ -3,6 +3,7 @@ import { isUsed, sameProduct } from '../../shared/same';
 import { shopForPos } from '../../shared/shops';
 import type { Coupon, Deal, Festival, Hit, Offer, Product, Stretch } from '../../shared/types';
 import { Oops } from '../env';
+import { keepFor } from './body';
 import { pageFields } from './literal';
 
 const HOME = 'https://buyhatke.com';
@@ -41,7 +42,7 @@ async function page(path: string, ttl = 300): Promise<Response> {
     r = await fetch(HOME + path, {
       headers: { accept: 'text/html,application/json' },
       signal: AbortSignal.timeout(14_000),
-      cf: { cacheTtl: ttl, cacheEverything: true },
+      cf: keepFor(ttl),
     } as RequestInit);
   } catch {
     throw new Oops(503, { code: 'busy', error: 'The price source took too long to answer. Try again in a minute.' });
@@ -106,8 +107,7 @@ export async function byShopId(pos: number, pid: string): Promise<number | null>
     const d = (await (await page(`/api/productData?pos=${pos}&pid=${encodeURIComponent(pid)}`, 86_400)).json()) as Any;
     return num(d?.data?.internalPid) || null;
   } catch (e) {
-    if (e instanceof Oops && e.status === 503) return null;
-    if (e instanceof Oops) return null;
+    if (e instanceof Oops && e.status === 503) throw e; // being down doesn't mean the product is unknown
     return null;
   }
 }

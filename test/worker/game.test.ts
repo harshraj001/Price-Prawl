@@ -4,7 +4,7 @@ import { today } from '../../src/shared/days';
 import type { Daily, Product, Stretch } from '../../src/shared/types';
 import { playable, prepareGame } from '../../src/worker/daily';
 import type { Bindings } from '../../src/worker/env';
-import { save } from '../../src/worker/products';
+import { save } from '../../src/worker/record';
 import { goRound } from '../../src/worker/round';
 import { Visitor } from './world';
 
@@ -66,9 +66,12 @@ describe('the daily game', () => {
 
 describe('the round', () => {
   it('finishes and reports even when the outside world is down', async () => {
-    for (let turn = 0; turn < 6; turn++) await goRound(bindings, turn * 5);
-    const { data } = await visitor.ask<{ ok: boolean; round: Record<string, unknown> }>('/health');
-    expect(data.ok).toBe(true);
-    expect(data.round).toHaveProperty('tracked');
+    const health = async () => (await visitor.ask<{ ok: boolean; failed: string[]; round: object }>('/health')).data;
+    await goRound(bindings, 5); // the turn that reads the deals
+    expect(await health()).toMatchObject({ ok: false, failed: ['deals'], round: { tracked: { checked: 0 } } });
+    for (const turn of [0, 2, 3, 4, 5]) {
+      await goRound(bindings, turn * 5);
+      expect(await health()).toMatchObject({ ok: true, failed: [], round: { tracked: { failed: 0 } } });
+    }
   });
 });
