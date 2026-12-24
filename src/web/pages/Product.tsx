@@ -58,8 +58,10 @@ function why(item: Item, verdict: Verdict, name: string) {
       </>
     ) : (
       <>
-        There {days === 1 ? 'is only 1 day' : `are only ${days} days`} of prices in the last six months. {name} won't
-        guess from that.
+        {days === 0
+          ? 'Nobody recorded a price in the last six months.'
+          : `There ${days === 1 ? 'is only 1 day' : `are only ${days} days`} of prices in the last six months.`}{' '}
+        {name} won't guess from that.
       </>
     );
   if (verdict.answer === 'else')
