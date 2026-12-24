@@ -883,8 +883,16 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.off2 > *:not(.r) {
+.off2 .im {
   opacity: 0.5;
+  filter: grayscale(1);
+}
+.off2 .trail {
+  opacity: 0.4;
+}
+.off2 .p,
+.off2 .g b {
+  color: var(--mute);
 }
 .catches {
   list-style: none;

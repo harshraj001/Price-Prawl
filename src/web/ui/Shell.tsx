@@ -34,12 +34,6 @@ export function Shell() {
   }, []);
   useEffect(() => setCalm(calm), [calm]);
   useEffect(() => setCoat(settings.coat), [settings.coat]);
-  const last = useRef(path);
-  useEffect(() => {
-    // Moving to another page puts screen readers and the Tab key at its start. The first page is there already
-    if (last.current !== path) document.getElementById('main')?.focus({ preventScroll: true });
-    last.current = path;
-  }, [path]);
   const unread = me?.unread ?? 0,
     checking = /^\/(p|find)(\/|$)/.test(path);
   return (
@@ -124,6 +118,9 @@ export function Shell() {
   );
 }
 
+/** The page that was here before this one, and whether someone was using something in it. */
+let before: { path: string; held: boolean } | null = null;
+
 /** One page: a coloured top that sets the weather, and the rest underneath. */
 export function Page({
   title,
@@ -136,6 +133,19 @@ export function Page({
   top: ReactNode;
   children?: ReactNode;
 }) {
+  const main = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = main.current!,
+      path = location.pathname;
+    return () => {
+      before = { path, held: el.contains(document.activeElement) };
+    };
+  }, []);
+  useEffect(() => {
+    // Moving to another page puts screen readers and the Tab key at its start. The very first page is there already
+    if (before && (before.held || before.path !== location.pathname) && !document.querySelector('dialog[open]'))
+      main.current?.focus({ preventScroll: true });
+  }, []);
   useLayoutEffect(() => {
     document.body.dataset['a'] = weather;
   }, [weather]);
@@ -144,7 +154,7 @@ export function Page({
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', location.origin + location.pathname);
   }, [title]);
   return (
-    <main id="main" tabIndex={-1}>
+    <main id="main" tabIndex={-1} ref={main}>
       <div className="field">{top}</div>
       {children}
     </main>

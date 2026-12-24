@@ -19,8 +19,9 @@ export function toast(text: string, action?: Note['action']): void {
   set({ text, id: ++count, ...(action && { action }) });
   timer = window.setTimeout(() => set(null), action ? 7000 : 4500);
 }
-export function Toaster() {
-  const now = useSyncExternalStore(
+/** The message on screen, if there is one. */
+export const useNote = (): Note | null =>
+  useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => {
@@ -30,6 +31,8 @@ export function Toaster() {
     () => note,
     () => note,
   );
+export function Toaster() {
+  const now = useNote();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Shown again for every message, so it ends up above any dialog that opened in between
