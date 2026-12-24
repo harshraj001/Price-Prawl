@@ -1,0 +1,198 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { rupees } from '../../shared/days';
+import { shortName } from '../../shared/names';
+import { SHOPS } from '../../shared/shops';
+import { WORDS } from '../../shared/verdict';
+import { dealsQuery, examplesQuery } from '../lib/api';
+import { sampleStreet } from '../lib/roofs';
+import { useDark, useSettings } from '../lib/settings';
+import { Ask } from '../ui/Ask';
+import { Awning, DealCard, Waiting } from '../ui/Cards';
+import { catPicture } from '../ui/CatSpot';
+import { CityView } from '../ui/CityView';
+import { show } from '../ui/Dialog';
+import { BellIcon, Paw, ShareIcon } from '../ui/icons';
+import { Page } from '../ui/Shell';
+
+export function Home({ start = '' }: { start?: string }) {
+  const { name, coat } = useSettings(),
+    dark = useDark(),
+    { data: examples } = useQuery(examplesQuery),
+    { data: deals, isPending } = useQuery(dealsQuery),
+    full = SHOPS.filter((shop) => shop.history);
+  // One card per kind of thing, so four earbuds don't fill the row
+  const best = (deals?.deals ?? [])
+    .filter((deal, i, all) => all.findIndex((other) => other.group === deal.group) === i)
+    .slice(0, 4);
+  return (
+    <Page
+      title="Price-Prawl: buy it now, or wait?"
+      weather="buy"
+      top={
+        <>
+          <div className="wrap hero">
+            <h1>
+              Buy it now,
+              <br />
+              or wait?
+            </h1>
+            <Ask start={start} />
+            <div className="tags">
+              {examples?.examples.map((item) => (
+                <Link key={item.key} className="tag" to="/p/$key" params={{ key: item.key }} preload="intent">
+                  <img src={item.image} alt="" referrerPolicy="no-referrer" />
+                  <b>{shortName(item.name, 30)}</b>
+                  <span className={item.answer}>{WORDS[item.answer].replace('.', '')}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+          <CityView data={sampleStreet()} answer="buy" className="home" />
+        </>
+      }
+    >
+      <section className="s">
+        <div className="wrap">
+          <h2>Well below their usual price</h2>
+          <p className="lead">Compared with what each one normally sells for, not the crossed-out price on the box.</p>
+          <div className="grid">
+            {isPending ? <Waiting count={4} /> : best.map((deal) => <DealCard deal={deal} key={deal.key} />)}
+          </div>
+          <p className="after">
+            <Link className="btn ghost" to="/deals">
+              See all deals
+            </Link>
+          </p>
+        </div>
+      </section>
+
+      <section className="s rani-f">
+        <div className="wrap two middle">
+          <div>
+            <h2>Could you catch the lowest price?</h2>
+            <p className="lead">
+              {name} runs over five real price histories. Tap to pounce when you think it won't get cheaper. A new set
+              every day.
+            </p>
+            <p className="after">
+              <Link className="btn solid" to="/play">
+                Play Pounce
+              </Link>
+            </p>
+          </div>
+          <Link to="/play" className="teaser" tabIndex={-1} aria-hidden="true">
+            <img src={`/art/pounce-${coat}.webp`} alt="" width="900" height="560" loading="lazy" />
+          </Link>
+        </div>
+      </section>
+
+      <section className="s">
+        <div className="wrap">
+          <h2>How {name} decides</h2>
+          <ol className="rules">
+            <li className="buy">
+              <img src={catPicture(coat, 'happy')} alt="" loading="lazy" />
+              <b>Buy it.</b>
+              <p>Today's price is the lowest in six months, or within 2% of it.</p>
+            </li>
+            <li className="wait">
+              <img src={catPicture(coat, 'asleep')} alt="" loading="lazy" />
+              <b>Wait.</b>
+              <p>It has been cheaper. You'll see how often, and by how much.</p>
+            </li>
+            <li className="else">
+              <img src={catPicture(coat, 'away')} alt="" loading="lazy" />
+              <b>Not here.</b>
+              <p>Another shop sells the same thing new for at least 10% less.</p>
+            </li>
+            <li className="unsure">
+              <img src={catPicture(coat, 'puzzled')} alt="" loading="lazy" />
+              <b>Can't say yet.</b>
+              <p>There are fewer than 30 days of prices. {name} won't guess.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section className="s gold-f">
+        <div className="wrap two middle">
+          <div>
+            <h2>Keep {name} on your phone</h2>
+            <ul className="reasons">
+              <li>
+                <span>
+                  <ShareIcon />
+                </span>
+                <div>
+                  <b>Share from any shop's app</b>On Android, tap Share on a product, pick Price-Prawl, and the answer
+                  opens.
+                </div>
+              </li>
+              <li>
+                <span>
+                  <BellIcon />
+                </span>
+                <div>
+                  <b>One nudge, at your price</b>You only hear from {name} when something you want gets there.
+                </div>
+              </li>
+              <li>
+                <span>
+                  <Paw />
+                </span>
+                <div>
+                  <b>No app store, no sign-up</b>It installs from this page and opens like any other app.
+                </div>
+              </li>
+            </ul>
+            <button type="button" className="btn solid" onClick={() => show('install')}>
+              Add to home screen
+            </button>
+          </div>
+          <div className="phone" aria-hidden="true">
+            <div className="scr">
+              <img className="wall" src={`/art/wall-${dark ? 'dark' : 'light'}.webp`} alt="" loading="lazy" />
+              <div className="nudge">
+                <img src={catPicture(coat, 'face')} alt="" loading="lazy" />
+                <div>
+                  <b>It's {rupees(12999)} now</b>Sony headphones reached your price.
+                </div>
+              </div>
+              <div className="apps">
+                {Array.from({ length: 12 }, (_, i) =>
+                  i === 5 ? (
+                    <i className="me" key={i}>
+                      <img src={catPicture(coat, 'face')} alt="" loading="lazy" />
+                    </i>
+                  ) : (
+                    <i key={i} />
+                  ),
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="s">
+        <div className="wrap">
+          <h2>Shops {name} already knows</h2>
+          <ul className="stalls">
+            {full.slice(0, 12).map((shop, i) => (
+              <li key={shop.id}>
+                <Awning index={i} />
+                <span>{shop.name}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="after">
+            <Link className="btn ghost" to="/shops">
+              Find your shop
+            </Link>
+          </p>
+        </div>
+      </section>
+    </Page>
+  );
+}

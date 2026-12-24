@@ -1,0 +1,364 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { rupees, showDay } from '../../shared/days';
+import { shortName } from '../../shared/names';
+import type { DailyRound } from '../../shared/types';
+import { call, dailyQuery, problemOf } from '../lib/api';
+import { burst, buzz, chime, middle } from '../lib/joy';
+import { plan, seedOf } from '../lib/roofs';
+import { useSettings } from '../lib/settings';
+import type { Rooftops } from '../scene/city/live';
+import { CatSpot } from '../ui/CatSpot';
+import { CityView } from '../ui/CityView';
+import { Paw } from '../ui/icons';
+import { Page } from '../ui/Shell';
+import { toast } from '../ui/toast';
+
+const RUN = 9500,
+  SAVED = 'prawl-game';
+interface Played {
+  day: number;
+  scores: number[];
+  better: number | null;
+}
+const load = (): Played | null => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED) ?? 'null') as Played | null;
+  } catch {
+    return null;
+  }
+};
+const keep = (played: Played) => {
+  try {
+    localStorage.setItem(SAVED, JSON.stringify(played));
+  } catch {
+    /* the game still works */
+  }
+};
+const average = (scores: number[]): number =>
+  Math.round(scores.reduce((sum, score) => sum + score, 0) / Math.max(1, scores.length));
+const rank = (score: number): string =>
+  score >= 90 ? 'Rooftop legend' : score >= 70 ? 'Alley cat' : score >= 45 ? 'House cat' : 'Sleepy kitten';
+const cheer = (score: number): string =>
+  score >= 97 ? 'Perfect!' : score >= 70 ? 'Nice catch!' : score >= 40 ? 'Close!' : 'Missed it!';
+
+export function Play() {
+  const { data, isPending, error } = useQuery(dailyQuery),
+    [played, setPlayed] = useState(load),
+    [again, setAgain] = useState(false),
+    done = !!data && played?.day === data.day && played.scores.length === data.rounds.length;
+  if (isPending || error || !data?.rounds.length)
+    return (
+      <Page
+        title="Pounce | Price-Prawl"
+        weather="buy"
+        top={
+          <div className="wrap ph">
+            <h1 className="big">Pounce!</h1>
+            <p className={`t${isPending ? ' working' : ''}`}>
+              {isPending
+                ? "Setting up today's roofs"
+                : error
+                  ? problemOf(error).error
+                  : "Today's game isn't ready yet. Try again in a few minutes."}
+            </p>
+            <div className="edge">
+              <CatSpot mood={isPending ? 'listen' : 'asleep'} />
+            </div>
+          </div>
+        }
+      >
+        <div className="tall" />
+      </Page>
+    );
+  if (done && !again)
+    return <Result number={data.number} plays={data.plays} played={played} onAgain={() => setAgain(true)} />;
+  return (
+    <Game
+      key={again ? 'again' : 'first'}
+      rounds={data.rounds}
+      number={data.number}
+      onEnd={(scores) => {
+        if (again) {
+          toast(`${average(scores)}% this time. Your first score is the one that counts.`);
+          setAgain(false);
+          return;
+        }
+        const result: Played = { day: data.day, scores, better: null };
+        keep(result);
+        setPlayed(result);
+        call<{ better: number; plays: number }>('/daily', {
+          body: { day: data.day, score: scores.reduce((sum, score) => sum + score, 0) },
+        }).then(
+          ({ better, plays }) => {
+            const next = { ...result, better: plays > 1 ? better : null };
+            keep(next);
+            setPlayed(next);
+          },
+          () => {},
+        );
+      }}
+    />
+  );
+}
+
+type Stage = 'ready' | 'running' | 'landed';
+function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number; onEnd: (scores: number[]) => void }) {
+  const { name } = useSettings(),
+    [round, setRound] = useState(0),
+    [stage, setStage] = useState<Stage>('ready'),
+    [scores, setScores] = useState<number[]>([]),
+    [told, setTold] = useState({ title: 'Pounce!', text: '' }),
+    [side, setSide] = useState(''),
+    city = useRef<Rooftops | null>(null),
+    live = useRef<HTMLDivElement>(null),
+    button = useRef<HTMLButtonElement>(null);
+  const now = rounds[round]!,
+    last = round === rounds.length - 1,
+    street = useMemo(
+      () => plan(now.history, 180, now.history.at(-1)![1], [], { seed: seedOf(now.name), kites: 2 }),
+      [now],
+    );
+
+  const tell = useCallback(
+    (x: number) => {
+      const { day, price } = street.priceAt(x);
+      if (live.current && price !== null)
+        live.current.innerHTML = `<b class="num">${rupees(price)}</b><span>${showDay(day)}</span>`;
+    },
+    [street],
+  );
+  const land = useCallback(
+    (late: boolean) => {
+      const roofs = city.current;
+      if (!roofs) return;
+      roofs.halt();
+      roofs.showFish = true;
+      const { day, price } = street.priceAt(late ? 0.999 : roofs.catX),
+        paid = price ?? now.high,
+        score = Math.max(0, Math.min(100, Math.round(((now.high - paid) / Math.max(1, now.high - now.low)) * 100)));
+      setScores((before) => [...before, score]);
+      setStage('landed');
+      setSide(roofs.catX > 0.5 ? ' left' : ' right'); // keep the picture off the cat
+      buzz([15, 30, 25]);
+      chime(score >= 60 ? 'win' : 'miss');
+      setTold({
+        title: cheer(score),
+        text:
+          paid <= now.low
+            ? `${rupees(paid)} on ${showDay(day)}. That's the lowest it got.`
+            : `${late ? 'You waited until the end and paid' : 'You paid'} ${rupees(paid)}. The fish was at ${rupees(now.low)}, ${rupees(paid - now.low)} less.`,
+      });
+      if (score >= 60) {
+        const box = roofs.canvas.getBoundingClientRect();
+        burst([box.left + roofs.catX * box.width, box.top + roofs.catTop + 30], ['fish', 'heart', 'star'], 18);
+      }
+      if (!roofs.running) roofs.draw(0);
+    },
+    [street, now],
+  );
+  const act = useCallback(() => {
+    const roofs = city.current;
+    if (stage === 'ready') {
+      if (!roofs) return;
+      roofs.still = false;
+      roofs.start();
+      setStage('running');
+      roofs.onStep = tell;
+      roofs.dash(RUN, () => land(true));
+      tell(0);
+    } else if (stage === 'running') land(false);
+    else if (last) onEnd(scores);
+    else {
+      roofs?.leave();
+      if (roofs) roofs.showFish = false;
+      setRound(round + 1);
+      setStage('ready');
+      setSide('');
+      setTold({ title: 'Pounce!', text: '' });
+    }
+  }, [stage, last, round, scores, land, tell, onEnd]);
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (
+        event.code === 'Space' &&
+        (event.target === document.body || event.target === document.getElementById('main'))
+      ) {
+        event.preventDefault();
+        act();
+      }
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, [act]);
+  const ready = useCallback((roofs: Rooftops | null) => {
+    city.current = roofs;
+    if (roofs) {
+      roofs.showFish = false;
+      roofs.draw(0);
+    }
+  }, []);
+
+  return (
+    <Page
+      title={`Pounce #${number} | Price-Prawl`}
+      weather="buy"
+      top={
+        <>
+          <div className="wrap game">
+            <h1>{told.title}</h1>
+            <p role="status">
+              {told.text || (
+                <>
+                  {round ? `Round ${round + 1}: ` : `${name} runs through half a year of real prices. First up: `}
+                  {shortName(now.name, 56)}. Tap when you think the price is at its lowest.
+                </>
+              )}
+            </p>
+            <div className="paws" role="img" aria-label={`Round ${round + 1} of ${rounds.length}`}>
+              {rounds.map((_, i) => (
+                <i key={i} className={i < scores.length ? (scores[i]! >= 60 ? 'on' : 'miss') : ''}>
+                  <Paw />
+                </i>
+              ))}
+            </div>
+          </div>
+          <div
+            className="arena"
+            onPointerDown={(event) => {
+              if (stage === 'running') {
+                event.preventDefault();
+                act();
+              }
+            }}
+          >
+            <CityView data={street.city} answer="buy" cat grow={round} onReady={ready} />
+            <div className={`ticker${stage === 'running' ? ' on' : ''}`} ref={live} aria-hidden="true" />
+            {now.image && stage !== 'running' && (
+              <div className={`prize${side}`}>
+                <img src={now.image} alt="" referrerPolicy="no-referrer" />
+              </div>
+            )}
+          </div>
+          <div className="play">
+            <button type="button" ref={button} className="btn gold" onClick={act}>
+              {stage === 'ready'
+                ? round
+                  ? 'Go'
+                  : 'Start'
+                : stage === 'running'
+                  ? 'Pounce!'
+                  : last
+                    ? 'See my score'
+                    : 'Next round'}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <Lesson />
+    </Page>
+  );
+}
+
+function Result({
+  number,
+  plays,
+  played,
+  onAgain,
+}: {
+  number: number;
+  plays: number;
+  played: Played;
+  onAgain: () => void;
+}) {
+  const score = average(played.scores),
+    card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (score >= 45 && card.current) {
+      const timer = setTimeout(
+        () => card.current && burst(middle(card.current), ['fish', 'coin', 'heart'], 22, 1.3),
+        350,
+      );
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [score]);
+  const share = async () => {
+    const text = `Price-Prawl Pounce #${number}: ${score}%\n${played.scores.map((one) => (one >= 97 ? '🐟' : one >= 60 ? '🐾' : '💤')).join('')}\n${location.origin}/play`;
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        toast('Score copied');
+      }
+    } catch {
+      /* they changed their mind */
+    }
+  };
+  return (
+    <Page
+      title={`${score}% in Pounce #${number} | Price-Prawl`}
+      weather="buy"
+      top={
+        <div className="wrap game end">
+          <div className="score" ref={card}>
+            <CatSpot mood={score >= 45 ? 'happy' : 'asleep'} />
+            <div>
+              <h1 className="sum num">{score}%</h1>
+              <b>{rank(score)}</b>
+              <p>
+                of the possible savings, over {played.scores.length} rounds.
+                {played.better
+                  ? ` Better than ${played.better}% of today's players.`
+                  : played.better === null && plays <= 1
+                    ? " You're the first to play today."
+                    : ''}
+              </p>
+              <ol className="bars">
+                {played.scores.map((one, i) => (
+                  <li key={i}>
+                    <span>{i + 1}</span>
+                    <i style={{ width: `${Math.max(3, one)}%` }} />
+                    <b className="num">{one}%</b>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+          <div className="row center">
+            <button type="button" className="btn gold" onClick={() => void share()}>
+              Share my score
+            </button>
+            <button type="button" className="btn ghost" onClick={onAgain}>
+              Play again
+            </button>
+          </div>
+          <p className="next">A new set of prices every day.</p>
+        </div>
+      }
+    >
+      <Lesson />
+    </Page>
+  );
+}
+function Lesson() {
+  const { name } = useSettings();
+  return (
+    <section className="s">
+      <div className="wrap ends">
+        <div>
+          <h2>What this teaches</h2>
+          <p className="lead">
+            Prices jump around more than the "sale" stickers suggest, and nobody can see the next drop coming. That's
+            why {name} watches for you.
+          </p>
+        </div>
+        <Link className="btn solid" to="/">
+          Check a real product
+        </Link>
+      </div>
+    </section>
+  );
+}
