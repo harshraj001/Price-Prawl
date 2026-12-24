@@ -8,8 +8,8 @@ import { feedHandle, sellsInRupees } from './sources/shop';
 /** Addresses that only forward to the real one. */
 const SHORT =
   /^(amzn\.(in|to|eu)|a\.co|fkrt\.(it|co|cc|site)|dl\.flipkart\.com|myntr\.(it|in)|ajiio\.(in|co)|nyk\.ae|bit\.ly|bitli\.in|tinyurl\.com|t\.co|cutt\.ly|app\.meesho\.com|app\.myntra\.com|ajio\.app\.link|mee\.so|goo\.gl|linkredirect\.in|bittli\.in|hypd\.store|wishlink\.com)$/;
-/** Query parameters that pick a colour or size, and so matter. Everything else is tracking. */
-const KEEP = ['pid', 'variant', 'skuId', 'v1', 'sku', 'id'];
+/** Query parameters that pick a colour, size or pack, and so matter. Everything else is tracking. */
+const KEEP = ['pid', 'variant', 'skuId', 'v1', 'sku', 'id', 'navKey', 'modelCode', 'swatch'];
 
 /** Finds the first web address in whatever was pasted, including a whole shared message. */
 export function linkIn(text: string): URL | null {
@@ -149,17 +149,17 @@ export async function find(env: Bindings, text: string): Promise<Found> {
 
   if (!shop) {
     // A shop we've never heard of still works if it publishes product data and sells in rupees
-    const seller = feedHandle(url) ? await sellsInRupees(url.origin) : null;
-    if (!seller)
+    const name = url.hostname.replace(/^www\./, '').slice(0, 60);
+    if (!feedHandle(url) || !(await sellsInRupees(url.origin)))
       throw new Oops(404, {
         code: 'unknown-shop',
         error: "Prawl doesn't know that shop yet.",
-        shop: url.hostname.replace(/^www\./, ''),
+        shop: name,
         words: wordsIn(url),
       });
     return {
       key: `web-${(await digest(link)).slice(0, 12)}`,
-      shop: { id: 'web', name: seller.name },
+      shop: { id: 'web', name }, // its address, because anyone can call their shop Amazon
       url: `https://${link}`,
     };
   }

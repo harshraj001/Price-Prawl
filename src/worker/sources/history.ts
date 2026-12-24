@@ -106,8 +106,7 @@ export async function byShopId(pos: number, pid: string): Promise<number | null>
     const d = (await (await page(`/api/productData?pos=${pos}&pid=${encodeURIComponent(pid)}`, 86_400)).json()) as Any;
     return num(d?.data?.internalPid) || null;
   } catch (e) {
-    if (e instanceof Oops && e.status === 503) return null;
-    if (e instanceof Oops) return null;
+    if (e instanceof Oops && e.status === 503) throw e; // being down doesn't mean the product is unknown
     return null;
   }
 }
