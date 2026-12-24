@@ -50,8 +50,12 @@ export const client = new QueryClient({
       staleTime: 5 * MINUTE,
       gcTime: 30 * MINUTE,
       refetchOnWindowFocus: false,
-      retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status < 500),
+      // Without this, a request made with no signal waits in silence. We'd rather say so, and ask again once it's back
+      networkMode: 'always',
+      refetchOnReconnect: true,
+      retry: (count, error) => count < 2 && navigator.onLine && !(error instanceof ApiError && error.status < 500),
     },
+    mutations: { networkMode: 'always' },
   },
 });
 
@@ -60,6 +64,7 @@ export const productQuery = (key: string) =>
   queryOptions({
     queryKey: ['product', key],
     queryFn: ({ signal }) => call<ProductView>(`/products/${key}`, { signal }),
+    refetchOnWindowFocus: true, // a tab can sleep for days and still say "now"
   });
 export const searchQuery = (q: string) =>
   queryOptions({
@@ -70,13 +75,18 @@ export const searchQuery = (q: string) =>
 export const dealsQuery = queryOptions({
   queryKey: ['deals'],
   queryFn: () => call<{ deals: Deal[]; at: number }>('/deals'),
+  refetchOnWindowFocus: true,
 });
 export const examplesQuery = queryOptions({
   queryKey: ['examples'],
   queryFn: () => call<{ examples: Example[] }>('/examples'),
   staleTime: 15 * MINUTE,
 });
-export const dailyQuery = queryOptions({ queryKey: ['daily'], queryFn: () => call<Daily>('/daily') });
+export const dailyQuery = queryOptions({
+  queryKey: ['daily'],
+  queryFn: () => call<Daily>('/daily'),
+  refetchOnReconnect: (query) => !query.state.data, // it mustn't change in the middle of a game
+});
 export const meQuery = queryOptions({
   queryKey: ['me'],
   queryFn: () => call<Me>('/me'),
