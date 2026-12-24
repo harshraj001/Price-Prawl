@@ -1,15 +1,45 @@
 import type { Context } from 'hono';
 import { rupees } from '../shared/days';
+import { shortName } from '../shared/names';
 import type { Product } from '../shared/types';
 import { judge, WORDS } from '../shared/verdict';
 import type { App } from './env';
+import { nearby } from './nearby';
 
 type C = Context<App>;
+interface Card {
+  name: string;
+  title: string;
+  about: string;
+  image: string;
+}
+async function cardOf(c: C, key: string): Promise<Card | null> {
+  const row = await c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key).first<{ data: string }>();
+  if (!row) return null;
+  const product = JSON.parse(row.data) as Product,
+    name = shortName(product.name, 80),
+    { answer, low, usual, days } = judge(product),
+    lately = low && usual && days >= 30 ? ` Lowest in six months: ${rupees(low)}. Usually ${rupees(usual)}.` : '';
+  return {
+    name,
+    title: `${answer === 'unsure' ? 'Price of' : WORDS[answer]} ${name}`,
+    about: `${rupees(product.price)} at ${product.shopName}.${lately}`,
+    image: product.image,
+  };
+}
 /** Gives a product page its own title and picture, so a shared link shows the product and not just the site. */
 export async function productPage(c: C): Promise<Response> {
-  const page = await c.env.ASSETS.fetch(new URL('/', c.req.url)),
-    key = c.req.param('key') ?? '',
-    row = await c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key).first<{ data: string }>();
+  const key = c.req.param('key') ?? '',
+    [page, card] = await Promise.all([
+      c.env.ASSETS.fetch(new URL('/', c.req.url)),
+      nearby(
+        c,
+        `card ${key}`,
+        600,
+        () => cardOf(c, key),
+        (found) => !!found,
+      ),
+    ]);
   // The home page is drawn into the file for a quick start. A product page starts empty, and asks for its prices at once
   const out = new HTMLRewriter()
     .on('#root', {
@@ -25,11 +55,8 @@ export async function productPage(c: C): Promise<Response> {
           });
       },
     });
-  if (!row) return out.transform(page);
-  const product = JSON.parse(row.data) as Product,
-    verdict = judge(product),
-    title = `${verdict.answer === 'unsure' ? 'Price of' : WORDS[verdict.answer]} ${product.name}`.slice(0, 110),
-    about = `${rupees(product.price)} at ${product.shopName}.${verdict.low && verdict.days >= 30 ? ` Lowest in six months: ${rupees(verdict.low)}. Usually ${rupees(verdict.usual!)}.` : ''}`,
+  if (!card) return out.transform(page);
+  const { name, title, about, image } = card,
     url = `${c.env.ORIGIN}/p/${key}`;
   const set = (value: string) => ({
     element: (e: Element) => {
@@ -39,7 +66,7 @@ export async function productPage(c: C): Promise<Response> {
   out
     .on('title', {
       element: (e) => {
-        e.setInnerContent(`${product.name.slice(0, 80)} | Price-Prawl`);
+        e.setInnerContent(`${name} | Price-Prawl`);
       },
     })
     .on('meta[name="description"]', set(about))
@@ -51,9 +78,9 @@ export async function productPage(c: C): Promise<Response> {
         e.setAttribute('href', url);
       },
     });
-  if (product.image)
+  if (image)
     out
-      .on('meta[property="og:image"]', set(product.image))
+      .on('meta[property="og:image"]', set(image))
       .on('meta[name="twitter:card"]', set('summary'))
       .on('meta[property^="og:image:"]', {
         element: (e) => {
