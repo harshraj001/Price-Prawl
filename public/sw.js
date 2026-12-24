@@ -3,7 +3,7 @@ const SHELL = 'prawl-1';
 const FIRST = [
   '/',
   '/fonts/anek-latin.woff2',
-  '/fonts/anek-latin-ext.woff2',
+  '/fonts/anek-rupee.woff2',
   '/cats/calico-puzzled.webp',
   '/icons/192.png',
 ];
