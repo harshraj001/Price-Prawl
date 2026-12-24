@@ -1,0 +1,51 @@
+import type { CityData } from './City';
+import type { Sky } from './moods';
+
+/** What a page can do with the rooftops, whether they are drawn in 3D or flat. */
+export interface Rooftops {
+  readonly canvas: HTMLCanvasElement;
+  still: boolean;
+  showFish: boolean;
+  onStep: ((x: number) => void) | null;
+  readonly catX: number;
+  readonly catTop: number;
+  readonly running: boolean;
+  addCat(coat: string): Promise<unknown>;
+  paint(sky: Sky): void;
+  set(data: CityData, animate?: boolean): void;
+  resize(): void;
+  roofAt(x: number): number;
+  toPixels(x: number, y: number): [number, number];
+  enter(x: number): void;
+  leave(): void;
+  goTo(x: number): void;
+  dash(ms: number, end: () => void, from?: number, to?: number): void;
+  halt(): void;
+  draw(dt: number): void;
+  start(): void;
+  stop(): void;
+}
+let city: Rooftops | null = null,
+  loading: Promise<Rooftops> | null = null;
+
+/** One city for the whole site, like the cat. Pages borrow it and give it back. */
+export function loadCity(): Promise<Rooftops> {
+  loading ??= (async () => {
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    const { canDraw } = await import('../cat/CatStage');
+    if (canDraw())
+      try {
+        const { City } = await import('./City');
+        city = new City(canvas);
+        return city;
+      } catch {
+        /* draw it flat instead */
+      }
+    const { FlatCity } = await import('./FlatCity');
+    city = new FlatCity(document.createElement('canvas'));
+    city.canvas.setAttribute('aria-hidden', 'true');
+    return city;
+  })();
+  return loading;
+}

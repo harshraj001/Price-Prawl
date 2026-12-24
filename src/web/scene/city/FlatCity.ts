@@ -1,0 +1,195 @@
+import type { CityData } from './City';
+import type { Rooftops } from './live';
+import type { Sky } from './moods';
+import { VIEW } from './view';
+
+const WALLS = ['#d9724a', '#3f8f86', '#e2a63d', '#5f9a72', '#d77a7f', '#4f7d99', '#cfae86'];
+/** The same rooftops without 3D, for devices that can't draw them smoothly. */
+export class FlatCity implements Rooftops {
+  still = false;
+  showFish = true;
+  onStep: ((x: number) => void) | null = null;
+  private readonly pen: CanvasRenderingContext2D;
+  private data: CityData | null = null;
+  private sky: Sky | null = null;
+  private x = 0;
+  private goal = 0;
+  private y = 3;
+  private face = 1;
+  private here = false;
+  private raf = 0;
+  private last = 0;
+  private time = 0;
+  private grown = 1;
+  private cat: HTMLImageElement | null = null;
+  private run: { ms: number; t: number; from: number; to: number; end: () => void } | null = null;
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.pen = canvas.getContext('2d')!;
+  }
+  get catX(): number {
+    return this.x;
+  }
+  get catTop(): number {
+    return this.toPixels(this.x, this.y + 2.2)[1];
+  }
+  get running(): boolean {
+    return this.raf !== 0;
+  }
+  async addCat(coat: string): Promise<void> {
+    const image = new Image();
+    image.src = `/cats/${coat}-walk.webp`;
+    await image.decode().catch(() => {});
+    this.cat = image;
+    this.draw(0);
+  }
+  paint(sky: Sky): void {
+    this.sky = sky;
+    this.draw(0);
+  }
+  set(data: CityData, animate = false): void {
+    this.data = data;
+    this.grown = animate && !this.still ? 0 : 1;
+    this.y = this.roofAt(this.x);
+    this.resize();
+  }
+  resize(): void {
+    const ratio = Math.min(2, devicePixelRatio || 1);
+    this.canvas.width = Math.max(1, this.canvas.clientWidth * ratio);
+    this.canvas.height = Math.max(1, this.canvas.clientHeight * ratio);
+    this.draw(0);
+  }
+  roofAt(x: number): number {
+    return this.data?.roofs.find((roof) => x >= roof.a && x <= roof.b)?.y ?? 3;
+  }
+  toPixels(x: number, y: number): [number, number] {
+    return [x * this.canvas.clientWidth, (1 - (y - VIEW.floor) / VIEW.high) * this.canvas.clientHeight];
+  }
+  enter(x: number): void {
+    this.x = this.goal = x;
+    this.y = this.roofAt(x);
+    this.here = true;
+    this.draw(0);
+  }
+  leave(): void {
+    this.here = false;
+    this.run = null;
+    this.draw(0);
+  }
+  goTo(x: number): void {
+    this.goal = Math.max(0.004, Math.min(0.996, x));
+    if (this.still || !this.running) {
+      this.x = this.goal;
+      this.y = this.roofAt(this.x);
+      this.draw(0);
+      this.onStep?.(this.x);
+    }
+  }
+  dash(ms: number, end: () => void, from = 0.015, to = 0.985): void {
+    this.enter(from);
+    this.run = { ms, t: 0, from, to, end };
+  }
+  halt(): void {
+    this.run = null;
+    this.goal = this.x;
+  }
+  start(): void {
+    if (this.raf) return;
+    this.last = performance.now();
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - this.last) / 1000);
+      this.last = now;
+      this.draw(dt);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  stop(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+  private move(dt: number): void {
+    this.time += dt;
+    this.grown = Math.min(1, this.grown + dt / 0.9);
+    const before = this.x;
+    if (this.run) {
+      const run = this.run;
+      run.t += dt * 1000;
+      const part = Math.min(1, run.t / run.ms);
+      this.x = this.goal = run.from + (run.to - run.from) * part;
+      if (part >= 1) {
+        this.run = null;
+        run.end();
+      }
+    } else this.x += (this.goal - this.x) * (1 - Math.exp(-10 * dt));
+    if (Math.abs(this.x - before) > 1e-5) {
+      this.face = this.x < before ? -1 : 1;
+      this.onStep?.(this.x);
+    }
+    this.y += (this.roofAt(this.x) - this.y) * (1 - Math.exp(-16 * dt));
+  }
+  draw(dt: number): void {
+    const { data, sky, pen } = this;
+    if (!data || !sky) return;
+    this.move(dt);
+    const w = this.canvas.width,
+      h = this.canvas.height,
+      unit = h / VIEW.high,
+      up = (y: number) => h - (y - VIEW.floor) * unit,
+      grow = 1 - (1 - this.grown) ** 3;
+    const air = pen.createLinearGradient(0, 0, 0, h);
+    air.addColorStop(0, sky.top);
+    air.addColorStop(0.75, sky.low);
+    pen.fillStyle = air;
+    pen.fillRect(0, 0, w, h);
+    data.roofs.forEach((roof, i) => {
+      const x = roof.a * w,
+        wide = Math.max(2, roof.b * w - x),
+        top = up(roof.y * grow);
+      pen.fillStyle = roof.gap ? '#c9cfca' : WALLS[(i * 3 + data.seed) % WALLS.length]!;
+      pen.fillRect(x, top, wide + 1, h - top);
+      if (sky.night) {
+        pen.fillStyle = '#0a1a3066';
+        pen.fillRect(x, top, wide + 1, h - top);
+      }
+      pen.fillStyle = '#ffffff40';
+      pen.fillRect(x - 2, top, wide + 4, Math.max(3, unit * 0.12));
+      const size = unit * 0.26,
+        step = unit * 0.62,
+        columns = Math.floor((wide - size) / step);
+      for (let c = 0; c < columns; c++)
+        for (let r = 0; top + unit * 0.5 + r * step * 1.15 < h - unit * 1.6; r++) {
+          pen.fillStyle = (i * 7 + c * 3 + r * 5) % 4 ? '#21333a99' : '#ffe08a';
+          pen.fillRect(
+            x + (wide - columns * step) / 2 + c * step + (step - size) / 2,
+            top + unit * 0.5 + r * step * 1.15,
+            size,
+            size * 1.35,
+          );
+        }
+    });
+    pen.fillStyle = '#565b5f';
+    pen.fillRect(0, up(-0.1), w, h);
+    const low = data.roofs.find((roof) => roof.low);
+    if (low && this.showFish) {
+      const x = ((low.a + low.b) / 2) * w,
+        y = up(low.y * grow + 0.6 + Math.sin(this.time * 2) * 0.06),
+        s = unit * 0.34;
+      pen.fillStyle = '#ff8a3c';
+      pen.beginPath();
+      pen.ellipse(x, y, s, s * 0.52, 0, 0, 7);
+      pen.moveTo(x + s * 0.8, y);
+      pen.lineTo(x + s * 1.6, y - s * 0.5);
+      pen.lineTo(x + s * 1.6, y + s * 0.5);
+      pen.fill();
+    }
+    if (this.here && this.cat?.complete && this.cat.naturalWidth) {
+      const s = unit * 2.7,
+        bob = this.still ? 0 : Math.abs(Math.sin(this.x * 90)) * unit * 0.1;
+      pen.save();
+      pen.translate(this.x * w, up(this.y) - bob);
+      pen.scale(this.face, 1);
+      pen.drawImage(this.cat, -s / 2, -s * 0.91, s, s);
+      pen.restore();
+    }
+  }
+}
