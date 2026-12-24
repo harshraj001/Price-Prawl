@@ -66,4 +66,4 @@ Without WebGL the street is drawn by [`FlatCity.ts`](../src/web/scene/city/FlatC
 
 ## Tests
 
-`npm test` runs two projects. `rules` covers the shared logic in Node. `worker` runs the real Worker in the Workers runtime with a real D1 database, and [`world.ts`](../test/worker/world.ts) stands in for the internet: any address a test didn't set up answers 404.
+`npm test` builds the site, because the Worker hands out its pages, and then runs two projects. `rules` covers the shared logic in Node. `worker` runs the real Worker in the Workers runtime with a real D1 database, and [`world.ts`](../test/worker/world.ts) stands in for the internet: any address a test didn't set up answers 404.

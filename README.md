@@ -74,8 +74,8 @@ Then open http://localhost:5173.
 
 | Command            | What it does                                                               |
 | ------------------ | -------------------------------------------------------------------------- |
-| `npm run check`    | Lint, types, tests and build, the same as CI                               |
-| `npm test`         | Tests only. The Worker's run in the real Workers runtime, with no internet |
+| `npm run check`    | Lint, types, build and tests, the same as CI                               |
+| `npm test`         | Build and tests. The Worker's run in the real Workers runtime, no internet |
 | `npm run preview`  | The built site, as it will be deployed                                     |
 | `npm run models`   | Sculpts the cat again                                                      |
 | `npm run pictures` | Photographs the cat and the city for icons and first frames                |
