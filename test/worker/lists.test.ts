@@ -170,6 +170,19 @@ describe('moving a list', () => {
   });
 });
 
+describe('buying', () => {
+  it('counts two quick taps once, and a second one later again', async () => {
+    const who = await tracking(),
+      body = { key: KEY, name: 'Test Kettle', price: 900, usual: 1000 },
+      buy = () => who.ask('/purchases', { method: 'POST', body });
+    await Promise.all([buy(), buy()]);
+    expect(await list(who)).toMatchObject({ saved: 100, watches: [] });
+    await env.DB.prepare('UPDATE purchases SET at = at - 6000').run();
+    await buy();
+    expect((await list(who)).saved).toBe(200);
+  });
+});
+
 describe('leaving', () => {
   it('deletes everything when asked', async () => {
     const who = await tracking();

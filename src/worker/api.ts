@@ -201,14 +201,11 @@ api.post('/purchases', async (c) => {
   if ((had?.n ?? 0) >= 200)
     throw new Oops(409, { code: 'bad-input', error: 'Your savings jar is full. Remove something to make room.' });
   await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO purchases (user_id, key, name, price, usual, at) VALUES (?, ?, ?, ?, ?, ?)').bind(
-      user.id,
-      buy.key,
-      buy.name,
-      buy.price,
-      buy.usual,
-      Date.now(),
-    ),
+    // Two quick taps are one purchase
+    c.env.DB.prepare(
+      `INSERT INTO purchases (user_id, key, name, price, usual, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+       WHERE NOT EXISTS (SELECT 1 FROM purchases WHERE user_id = ?1 AND key = ?2 AND at > ?6 - 5000)`,
+    ).bind(user.id, buy.key, buy.name, buy.price, buy.usual, Date.now()),
     c.env.DB.prepare('DELETE FROM watches WHERE user_id = ? AND key = ?').bind(user.id, buy.key),
   ]);
   return c.json({ ok: true });

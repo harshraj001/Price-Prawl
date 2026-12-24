@@ -40,8 +40,9 @@ export async function turnOn(me: Me): Promise<PushState> {
   await call('/push', { body: { endpoint, keys } });
   return 'on';
 }
+/** Only looks at what is there already. Waiting for a worker to start could take forever, and leaving a list can't. */
 const subscribed = async (): Promise<PushSubscription | null> =>
-  (await (await worker())?.pushManager?.getSubscription()) ?? null;
+  (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()) ?? null;
 export async function turnOff(): Promise<void> {
   const subscription = await subscribed();
   if (!subscription) return;

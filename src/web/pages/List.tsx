@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
 import { rupees } from '../../shared/days';
 import { shortName } from '../../shared/names';
-import type { Watch } from '../../shared/types';
+import type { Product, Watch } from '../../shared/types';
 import { call, client, listQuery, meQuery, productQuery, problemOf, useChange } from '../lib/api';
 import { burst, buzz, chime, middle, roll } from '../lib/joy';
 import { turnOff } from '../lib/push';
@@ -35,10 +35,11 @@ export function List() {
     calm = useCalm(),
     { data, isPending, error, refetch } = useQuery(listQuery),
     { data: me } = useQuery(meQuery),
-    [asking, setAsking] = useState<string | null>(null),
+    [asking, setAsking] = useState<Product | null>(null),
+    [opening, setOpening] = useState(''),
+    fresh = useRef(new Set<number>()),
     jar = useRef<HTMLElement>(null),
     total = useRef<HTMLDivElement>(null);
-  const { data: asked } = useQuery({ ...productQuery(asking ?? ''), enabled: !!asking });
   const remove = useChange((key: string) => call(`/list/${key}`, { method: 'DELETE' })),
     put = useChange(({ key, target }: { key: string; target: number }) =>
       call(`/list/${key}`, { method: 'PUT', body: { target } }),
@@ -60,8 +61,10 @@ export function List() {
     read = useChange(() => call('/catches/read', { body: {} }));
   const watches = [...(data?.watches ?? [])].sort((a, b) => nearness(a) - nearness(b)),
     ready = watches.filter((watch) => !watch.paused && watch.price <= watch.target).length,
+    awake = watches.filter((watch) => !watch.paused).length,
     unread = me?.unread ?? 0,
     oops = (problem: unknown) => toast(problemOf(problem).error);
+  for (const one of data?.catches ?? []) if (one.unread) fresh.current.add(one.id);
   // Seeing the list is reading it. The dots stay for this visit, so nothing vanishes under the pointer
   useEffect(() => {
     if (unread > 0) {
@@ -71,7 +74,17 @@ export function List() {
     return undefined;
   }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const ask = async (key: string) => {
+    setOpening(key);
+    try {
+      setAsking((await client.fetchQuery(productQuery(key))).product);
+    } catch (problem) {
+      oops(problem);
+    }
+    setOpening('');
+  };
   const got = (watch: Watch, at: Element) => {
+    if (buy.isPending) return; // two quick taps are still one purchase
     const from = middle(at),
       before = data?.saved ?? 0,
       add = Math.max(0, Math.max(watch.price, watch.usual ?? watch.start) - watch.price);
@@ -108,7 +121,9 @@ export function List() {
         ? ready === 1
           ? 'One is ready to buy'
           : `${ready} are ready to buy`
-        : 'Still watching';
+        : awake
+          ? 'Still watching'
+          : 'All paused';
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   return (
     <Page
@@ -120,8 +135,10 @@ export function List() {
           <p className="t">
             {watches.length
               ? ready
-                ? `At or under the price you asked for${watches.length > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
-                : `${name} is watching ${watches.length} ${watches.length === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
+                ? `At or under the price you asked for${awake > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
+                : !awake
+                  ? `${name} is having a nap. Press Resume to start watching again.`
+                  : `${name} is watching ${awake} ${awake === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
               : isPending
                 ? 'Fetching your list'
                 : `Check a product, choose your price, and ${name} takes it from there.`}
@@ -141,7 +158,7 @@ export function List() {
           {/* The words above change height once the list is here, so the cat waits for that before it shows up */}
           <div className="edge" style={{ visibility: isPending ? 'hidden' : 'visible' }}>
             <CatSpot
-              mood={ready ? 'happy' : watches.length ? 'listen' : 'asleep'}
+              mood={ready ? 'happy' : awake ? 'listen' : 'asleep'}
               answer={ready || isPending ? 'buy' : watches.length ? 'wait' : 'unsure'}
             />
           </div>
@@ -155,7 +172,9 @@ export function List() {
               <Item
                 key={watch.key}
                 watch={watch}
-                onAsk={() => setAsking(watch.key)}
+                opening={opening === watch.key}
+                buying={buy.isPending}
+                onAsk={() => void ask(watch.key)}
                 onPause={() => pause.mutate({ key: watch.key, paused: !watch.paused }, { onError: oops })}
                 onRemove={() => drop(watch)}
                 onAgain={() =>
@@ -176,7 +195,7 @@ export function List() {
             <h2 className="mid">Caught so far</h2>
             <ul className="catches">
               {data.catches.slice(0, 12).map((one) => (
-                <li key={one.id} className={one.unread ? 'new' : ''}>
+                <li key={one.id} className={fresh.current.has(one.id) ? 'new' : ''}>
                   <Link to="/p/$key" params={{ key: one.key }}>
                     <Fish />
                     <span>
@@ -265,7 +284,7 @@ export function List() {
         </section>
       )}
       {me?.signedIn && <Leave />}
-      {asking && asked && <AskDialog product={asked.product} onClose={() => setAsking(null)} />}
+      {asking && <AskDialog product={asking} onClose={() => setAsking(null)} />}
     </Page>
   );
 }
@@ -273,6 +292,8 @@ export function List() {
 const STEPS = 8;
 function Item({
   watch,
+  opening,
+  buying,
   onAsk,
   onPause,
   onRemove,
@@ -280,6 +301,8 @@ function Item({
   onGot,
 }: {
   watch: Watch;
+  opening: boolean;
+  buying: boolean;
   onAsk: () => void;
   onPause: () => void;
   onRemove: () => void;
@@ -336,7 +359,12 @@ function Item({
             <a className="btn solid small" href={watch.url} target="_blank" rel="noopener noreferrer">
               Buy at {watch.shopName}
             </a>
-            <button type="button" className="btn ghost small" onClick={(event) => onGot(event.currentTarget)}>
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={buying}
+              onClick={(event) => onGot(event.currentTarget)}
+            >
               I bought it
             </button>
           </>
@@ -346,8 +374,8 @@ function Item({
             Watch again
           </button>
         )}
-        <button type="button" className="txt" onClick={onAsk}>
-          Change price
+        <button type="button" className="txt" disabled={opening} onClick={onAsk}>
+          {opening ? 'One moment' : 'Change price'}
         </button>
         {!ready && !watch.caught && (
           <button type="button" className="txt" onClick={onPause}>
@@ -362,14 +390,15 @@ function Item({
   );
 }
 function Leave() {
-  const [sure, setSure] = useState(false),
+  // "back" is "no", after having been asked. Then the button that asked gets the focus again
+  const [step, setStep] = useState<'no' | 'sure' | 'back'>('no'),
     [busy, setBusy] = useState(false);
   const leave = async (path: string, body: object, done: string) => {
     setBusy(true);
     try {
       await turnOff().catch(() => {}); // or this device would keep hearing about a list it no longer has
       await call(path, { body });
-      setSure(false);
+      setStep('no');
       client.removeQueries({ queryKey: ['list'] });
       void client.invalidateQueries({ queryKey: ['me'] });
       void client.invalidateQueries({ queryKey: ['list'] });
@@ -382,8 +411,9 @@ function Leave() {
   return (
     <section className="s slim">
       <div className="wrap row quiet">
-        {sure ? (
-          <>
+        {step === 'sure' ? (
+          // The keys keep React from turning "Delete everything" into "Yes" under a finger that is still on Enter
+          <Fragment key="sure">
             <p>This deletes your list, alerts and savings from our side, for good.</p>
             <button
               type="button"
@@ -393,12 +423,12 @@ function Leave() {
             >
               Yes, delete it all
             </button>
-            <button type="button" className="txt" onClick={() => setSure(false)}>
+            <button type="button" className="txt" autoFocus onClick={() => setStep('back')}>
               Keep it
             </button>
-          </>
+          </Fragment>
         ) : (
-          <>
+          <Fragment key="no">
             <button
               type="button"
               className="txt"
@@ -407,10 +437,10 @@ function Leave() {
             >
               Sign out here
             </button>
-            <button type="button" className="txt" onClick={() => setSure(true)}>
+            <button type="button" className="txt" autoFocus={step === 'back'} onClick={() => setStep('sure')}>
               Delete everything
             </button>
-          </>
+          </Fragment>
         )}
       </div>
     </section>
