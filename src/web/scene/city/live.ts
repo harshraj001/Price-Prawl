@@ -10,6 +10,8 @@ export interface Rooftops {
   readonly catX: number;
   readonly catTop: number;
   readonly running: boolean;
+  /** Width of the canvas in CSS pixels, remembered so that nobody has to ask the browser on every step. */
+  readonly wide: number;
   addCat(coat: string): Promise<unknown>;
   paint(sky: Sky): void;
   set(data: CityData, animate?: boolean): void;

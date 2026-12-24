@@ -8,6 +8,8 @@ const WALLS = ['#d9724a', '#3f8f86', '#e2a63d', '#5f9a72', '#d77a7f', '#4f7d99',
 export class FlatCity implements Rooftops {
   still = false;
   showFish = true;
+  wide = 600;
+  private high = 340;
   onStep: ((x: number) => void) | null = null;
   private readonly pen: CanvasRenderingContext2D;
   private data: CityData | null = null;
@@ -54,15 +56,18 @@ export class FlatCity implements Rooftops {
   }
   resize(): void {
     const ratio = Math.min(2, devicePixelRatio || 1);
-    this.canvas.width = Math.max(1, this.canvas.clientWidth * ratio);
-    this.canvas.height = Math.max(1, this.canvas.clientHeight * ratio);
+    this.wide = this.canvas.clientWidth || 600;
+    this.high = this.canvas.clientHeight || 340;
+    this.canvas.width = this.wide * ratio;
+    this.canvas.height = this.high * ratio;
     this.draw(0);
+    if (this.here) this.onStep?.(this.x);
   }
   roofAt(x: number): number {
     return this.data?.roofs.find((roof) => x >= roof.a && x <= roof.b)?.y ?? 3;
   }
   toPixels(x: number, y: number): [number, number] {
-    return [x * this.canvas.clientWidth, (1 - (y - VIEW.floor) / VIEW.high) * this.canvas.clientHeight];
+    return [x * this.wide, (1 - (y - VIEW.floor) / VIEW.high) * this.high];
   }
   enter(x: number): void {
     this.x = this.goal = x;

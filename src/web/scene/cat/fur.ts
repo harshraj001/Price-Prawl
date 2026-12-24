@@ -14,6 +14,9 @@ import {
 } from 'three';
 import type { Coat } from './coats';
 
+/** Lets the page answer a tap or a key before the next heavy step. */
+export const breathe = (): Promise<void> => new Promise((done) => setTimeout(done));
+
 let strands: Data3DTexture | null = null;
 /** Hairs seen end-on, as a repeating block. Red: how tall the hair is here. Green: a random number for that hair. */
 export function strandTexture(): Data3DTexture {
@@ -34,17 +37,24 @@ export function strandTexture(): Data3DTexture {
       tall = 0.62 + 0.38 * rnd(),
       id = (rnd() * 255) | 0,
       R = 2.7;
-    for (let z = Math.ceil(cz - R); z <= cz + R; z++)
-      for (let y = Math.ceil(cy - R); y <= cy + R; y++)
-        for (let x = Math.ceil(cx - R); x <= cx + R; x++) {
-          const v = (tall * (1 - Math.hypot(x - cx, y - cy, z - cz) / R) * 255) | 0;
-          if (v <= 0) continue;
-          const i = (((z + N) % N) * N * N + ((y + N) % N) * N + ((x + N) % N)) * 2;
+    // Only the points inside the sphere are visited. This runs while the page is starting, so it has to be quick
+    for (let z = Math.ceil(cz - R); z <= cz + R; z++) {
+      const slab = ((z + N) % N) * N * N;
+      for (let y = Math.ceil(cy - R); y <= cy + R; y++) {
+        const away = (z - cz) ** 2 + (y - cy) ** 2;
+        if (away >= R * R) continue;
+        const row = slab + ((y + N) % N) * N,
+          half = Math.sqrt(R * R - away);
+        for (let x = Math.ceil(cx - half); x <= cx + half; x++) {
+          const v = (tall * (1 - Math.sqrt((x - cx) ** 2 + away) / R) * 255) | 0,
+            i = (row + ((x + N) % N)) * 2;
           if (v > d[i]!) {
             d[i] = v;
             d[i + 1] = id;
           }
         }
+      }
+    }
   }
   const t = new Data3DTexture(d, N, N, N);
   t.format = RGFormat;

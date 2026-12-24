@@ -64,16 +64,18 @@ addEventListener('storage', (event) => {
 });
 apply();
 
+// Asking the browser for its width makes it lay out the page on the spot, so it's asked once per change
+let width = innerWidth;
 const onResize = (listener: () => void) => {
-  addEventListener('resize', listener);
-  return () => removeEventListener('resize', listener);
+  const measure = () => {
+    width = innerWidth;
+    listener();
+  };
+  addEventListener('resize', measure);
+  return () => removeEventListener('resize', measure);
 };
-export const useWidth = (): number =>
-  useSyncExternalStore(
-    onResize,
-    () => innerWidth,
-    () => innerWidth,
-  );
+const widthNow = (): number => width;
+export const useWidth = (): number => useSyncExternalStore(onResize, widthNow, widthNow);
 export const useSettings = (): Settings => useSyncExternalStore(subscribe, settings, settings);
 export const useCalm = (): boolean => useSyncExternalStore(subscribe, isCalm, isCalm);
 export const useDark = (): boolean => useSyncExternalStore(subscribe, isDark, isDark);
