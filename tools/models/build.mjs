@@ -2,7 +2,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { v, clamp, smooth, frame, ellipsoid, sphere, limb, blend, hit, slope, finish } from './sculpt.mjs';
-const OUT = fileURLToPath(new URL('../../public/models/', import.meta.url)),
+const OUT = fileURLToPath(new URL('../../src/web/scene/cat/models/', import.meta.url)),
   GEN = fileURLToPath(new URL('../../src/web/scene/cat/', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 mkdirSync(GEN, { recursive: true });

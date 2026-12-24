@@ -10,6 +10,15 @@ import { client } from './lib/api';
 import { worker } from './lib/push';
 import { isCalm } from './lib/settings';
 
+// After an update, the files this tab knows about are gone. One reload brings the new ones
+addEventListener('vite:preloadError', (event) => {
+  const last = Number(sessionStorage.getItem('reloaded') ?? 0);
+  if (!navigator.onLine || Date.now() - last < 60_000) return;
+  sessionStorage.setItem('reloaded', String(Date.now()));
+  event.preventDefault();
+  location.reload();
+});
+
 const router = makeRouter({ defaultViewTransition: !isCalm() && 'startViewTransition' in document });
 
 createRoot(document.getElementById('root')!).render(
