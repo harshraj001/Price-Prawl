@@ -1,7 +1,7 @@
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { call, client, problemOf } from '../lib/api';
+import { ApiError, call, client, problemOf } from '../lib/api';
 import { sampleStreet } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
 import { CatSpot } from '../ui/CatSpot';
@@ -11,16 +11,18 @@ import { toast } from '../ui/toast';
 
 /** Where the QR code lands. It asks before joining, so a link alone can't swap someone's list. */
 export function Join() {
+  // Read from the router, because a second code in the same tab only changes the part after the #
+  const code = useRouterState({ select: ({ location }) => location.hash })
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8);
+  return <Open code={code} key={code} />;
+}
+function Open({ code }: { code: string }) {
   const { name } = useSettings(),
     navigate = useNavigate(),
-    [code] = useState(() =>
-      location.hash
-        .slice(1)
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, '')
-        .slice(0, 8),
-    ),
     [busy, setBusy] = useState(false),
+    [bad, setBad] = useState(code.length < 8),
     [problem, setProblem] = useState('');
   const join = async () => {
     setBusy(true);
@@ -32,10 +34,11 @@ export function Join() {
       await navigate({ to: '/list', replace: true });
     } catch (error) {
       setProblem(problemOf(error).error);
+      // With no answer at all, the code may still be good
+      if (error instanceof ApiError && error.status < 500 && error.status !== 429) setBad(true);
       setBusy(false);
     }
   };
-  const bad = code.length < 8 || !!problem;
   return (
     <Page
       title={tabTitle(PAGES['/join'].title)}
@@ -44,10 +47,12 @@ export function Join() {
         <>
           <div className="wrap ph over">
             <h1 className="big">{bad ? "That code didn't work" : 'Open this list here?'}</h1>
-            <p className="t">
-              {bad
-                ? problem || 'It looks incomplete. Scan it again from your other device.'
-                : `${name} will watch the same products on both devices. Anything already saved here comes along.`}
+            <p className="t" role="status">
+              {problem
+                ? problem
+                : bad
+                  ? 'It looks incomplete. Scan it again from your other device.'
+                  : `${name} will watch the same products on both devices. Anything already saved here comes along.`}
             </p>
             {bad ? (
               <Link className="btn solid" to="/list">
