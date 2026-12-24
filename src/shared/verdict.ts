@@ -30,11 +30,11 @@ export function judge(
   const answer =
     known.length < ENOUGH_DAYS || old
       ? 'unsure'
-      : best && best.price < p.price * MUCH_LESS
+      : best && best.price < p.price * (p.inStock ? MUCH_LESS : 1)
         ? 'else'
-        : p.price <= low! * NEAR_LOW
+        : p.inStock && p.price <= low! * NEAR_LOW
           ? 'buy'
-          : 'wait';
+          : 'wait'; // also when it's sold out, whatever it cost
   return {
     answer,
     days: known.length,
