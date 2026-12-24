@@ -1,0 +1,69 @@
+# How Price-Prawl is put together
+
+This is the reasoning behind the code, for anyone about to change it.
+
+## The shape of it
+
+```
+src/shared    Rules both sides use: days, the verdict, matching names, the shop list
+src/worker    The API, the page source readers, and the five-minute round
+src/web       Pages, the cat and the city
+tools         Scripts that sculpt the cat and photograph it
+migrations    The database, as plain SQL
+```
+
+The browser never talks to a shop or to the price history site. It asks the Worker, which reads the source, keeps a copy for 30 minutes and answers. That removes the CORS proxy the first version of this project needed.
+
+## Where prices come from
+
+A product key says where its price lives:
+
+| Key                 | Source                                                                        |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `63-82304931`       | The history site's page for shop 63 (Amazon), with history                            |
+| `boat-3f9a0c1b2d4e` | The shop's own page or product feed. The second half is a hash of the address |
+| `web-3f9a0c1b2d4e`  | A shop we've never heard of that publishes a product feed and sells in rupees |
+
+[`find.ts`](../src/worker/find.ts) turns whatever was pasted into a key. It accepts a whole shared message, follows short links one hop at a time, drops tracking codes, and remembers each answer so the same link is never looked up twice.
+
+The history site's pages are built with SvelteKit, which writes its data into the page as a JavaScript expression rather than JSON. [`literal.ts`](../src/worker/sources/literal.ts) parses the few forms SvelteKit uses. It evaluates nothing, so a hostile page can only produce wrong data, never run code.
+
+Shop pages are read through the structured data they publish for search engines. We send an honest user agent, and a shop that says no is left alone.
+
+## Deciding
+
+[`judge`](../src/shared/verdict.ts) is a pure function of a product and a day. Three decisions matter more than they look:
+
+- **Only days with a known price count.** A gap is not a price. With fewer than 30 known days the answer is "can't say yet".
+- **"Not here" needs a high bar.** The other listing has to match by name, be new, come from a shop we know, and cost at least 10% less. A price far below the rest is treated as a mistake. Everything else is still listed, just not used as the answer.
+- **A price that falls by more than 60% has to be seen twice** before anyone is notified. Pages show wrong prices more often than shops give things away.
+
+## The round
+
+A cron trigger runs every five minutes. Each run checks the three tracked products that have waited longest, sends any waiting notifications, and does one of five small chores in turn: examples for the home page, deals, the daily game, or tidying up. Free Workers get very little processor time per run, so the work is cut into pieces that each stay small, and one failing piece doesn't stop the others.
+
+Reaching a target is recorded and marked as told in one D1 batch. If the notification then fails, the drop still shows in the list.
+
+## Accounts without sign-up
+
+Looking at prices stores nothing about anyone. The first save makes a user with a random id and an `HttpOnly` cookie, and the database holds only a hash of that cookie.
+
+- **Passkeys** keep a list for good. The library is loaded only when someone uses one.
+- **A code** moves a list to another device. It has eight letters, works once, and lasts ten minutes. The code travels in the part of the address after `#`, which browsers don't send to servers.
+- **Requests that change something** must be JSON from our own origin.
+
+## The cat and the city
+
+Both are drawn with three.js, and both are built in code.
+
+- [`tools/models`](../tools/models) sculpts the cat from smooth blended shapes, then turns it into a mesh with fur direction, colour regions and bones. Each pose is one small binary file, loaded when it is needed.
+- **Fur** is drawn as shells: the same mesh many times, each a little larger, with a pattern that thins out towards the tips.
+- **There is one cat.** Pages ask for it, and its canvas moves to wherever it's needed. A picture of the same cat in the same pose is shown until then, so nothing pops in, and a device without WebGL keeps the picture.
+- **The city is the chart.** [`roofs.ts`](../src/web/lib/roofs.ts) turns price stretches into roofs, and is tested like any other data code. The canvas is decoration for a screen reader. The real control is a slider that announces each day and price.
+- **Calm mode** follows the system's reduced motion setting and can be turned on by hand. Things still change, they just don't move.
+
+Without WebGL the street is drawn by [`FlatCity.ts`](../src/web/scene/city/FlatCity.ts) on a 2D canvas instead.
+
+## Tests
+
+`npm test` runs two projects. `rules` covers the shared logic in Node. `worker` runs the real Worker in the Workers runtime with a real D1 database, and [`world.ts`](../test/worker/world.ts) stands in for the internet: any address a test didn't set up answers 404.
