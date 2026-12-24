@@ -71,7 +71,7 @@ async function cardOf(c: Ctx, key: string): Promise<Card | null> {
   return {
     tab: tabTitle(name),
     title: `${answer === 'unsure' ? 'Price of' : WORDS[answer]} ${name}`,
-    about: `${rupees(product.price)} at ${product.shopName}.${lately}`,
+    about: `${rupees(product.price)} at ${product.shopName}${product.inStock ? '' : ', but sold out'}.${lately}`,
     ...(product.image && { image: product.image }),
   };
 }
@@ -83,7 +83,11 @@ export async function productPage(c: Ctx): Promise<Response> {
     c,
     `card ${key}`,
     600,
-    () => cardOf(c, key),
+    () =>
+      cardOf(c, key).catch((error: unknown) => {
+        console.error('card', key, error);
+        return null; // the page itself doesn't need the database
+      }),
     (found) => !!found,
   );
   return dress(c, card, { ask: `/api/products/${key}` });
@@ -100,10 +104,13 @@ export async function anyPage(c: Ctx): Promise<Response> {
 }
 
 export async function sitemap(c: Ctx): Promise<Response> {
-  const { results } = await c.env.DB.prepare('SELECT key FROM products ORDER BY checked_at DESC LIMIT 2000').all<{
-      key: string;
-    }>(),
-    all = ['/', '/deals', '/shops', '/play', '/about', ...results.map((row) => `/p/${row.key}`)];
+  const keys = await nearby(c, 'sitemap', 3600, async () => {
+      const { results } = await c.env.DB.prepare('SELECT key FROM products ORDER BY checked_at DESC LIMIT 2000').all<{
+        key: string;
+      }>();
+      return results.map((row) => row.key);
+    }),
+    all = ['/', '/deals', '/shops', '/play', '/about', ...keys.map((key) => `/p/${key}`)];
   return c.body(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${all.map((path) => `<url><loc>${c.env.ORIGIN}${path}</loc></url>`).join('\n')}\n</urlset>\n`,
     200,

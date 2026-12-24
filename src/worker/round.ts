@@ -27,6 +27,7 @@ export async function goRound(env: Bindings, minute: number): Promise<void> {
       },
     ]);
   if (turn === 5) jobs.push(['tidy', () => tidyUp(env)]);
+  if (turn === 0) jobs.push(['shelves', () => clearShelves(env)]);
   const report: Record<string, unknown> = {};
   for (const [name, run] of jobs)
     try {
@@ -46,7 +47,35 @@ async function tidyUp(env: Bindings): Promise<void> {
     env.DB.prepare(
       'DELETE FROM users WHERE created_at < ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id) AND NOT EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id = users.id)',
     ).bind(now - day),
+    // Empty lists that nobody has come back to
+    env.DB.prepare(
+      `DELETE FROM users WHERE created_at < ?1 AND NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = users.id)
+       AND NOT EXISTS (SELECT 1 FROM watches WHERE user_id = users.id) AND NOT EXISTS (SELECT 1 FROM purchases WHERE user_id = users.id)
+       AND NOT EXISTS (SELECT 1 FROM catches WHERE user_id = users.id)
+       AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = users.id AND seen_at > ?1)`,
+    ).bind(now - 30 * day),
     env.DB.prepare('DELETE FROM games WHERE day < ?').bind(today() - 60),
     env.DB.prepare('DELETE FROM scores WHERE day < ?').bind(today() - 60),
   ]);
+}
+
+/** Products nobody tracks are only kept so the next visitor gets a quick answer. This stops them from filling the database. */
+const SHELF = 8000,
+  AT_ONCE = 2000;
+export async function clearShelves(env: Bindings, shelf = SHELF): Promise<number> {
+  const { results } = await env.DB.prepare(
+    `SELECT key FROM products WHERE key NOT IN (SELECT key FROM watches) AND key NOT IN (SELECT key FROM catches)
+     ORDER BY checked_at DESC LIMIT ? OFFSET ?`,
+  )
+    .bind(AT_ONCE, shelf)
+    .all<{ key: string }>();
+  if (!results.length) return 0;
+  const keys = JSON.stringify(results.map((row) => row.key)),
+    these = 'IN (SELECT value FROM json_each(?))';
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM prices WHERE key ${these}`).bind(keys),
+    env.DB.prepare(`DELETE FROM links WHERE key ${these}`).bind(keys),
+    env.DB.prepare(`DELETE FROM products WHERE key ${these} AND key NOT IN (SELECT key FROM watches)`).bind(keys),
+  ]);
+  return results.length;
 }
