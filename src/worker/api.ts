@@ -8,11 +8,12 @@ import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } 
 import { addScore, getDeals, getGame } from './daily';
 import { type App, Oops } from './env';
 import { find } from './find';
+import { home } from './home';
 import { nearby } from './nearby';
 import { readNote } from './notes';
 import { create, createOptions, use, useOptions } from './passkeys';
 import { getProduct, isKey } from './products';
-import { isPushAddress, send } from './push';
+import { isPushAddress, MOST_DEVICES, send } from './push';
 import { asHit, searchItems } from './sources/history';
 import { type Example, getExamples, refreshExamples } from './showcase';
 import { addWatch, getList } from './watching';
@@ -26,7 +27,7 @@ async function body<T>(c: C, shape: z.ZodType<T>): Promise<T> {
   return read.data;
 }
 const slowDown = async (limit: RateLimit, c: C, weight = '') => {
-  const { success } = await limit.limit({ key: `${c.req.header('cf-connecting-ip') ?? 'local'}${weight}` });
+  const { success } = await limit.limit({ key: `${home(c.req.header('cf-connecting-ip') ?? 'local')}${weight}` });
   if (!success) throw new Oops(429, { code: 'too-fast', error: "That's a lot at once. Give it a minute." });
 };
 
@@ -117,8 +118,12 @@ api.post('/daily', async (c) => {
 api.get('/health', async (c) => {
   const round = await readNote<Record<string, unknown>>(c.env, 'round'),
     deals = await c.env.DB.prepare("SELECT at FROM notes WHERE name = 'deals'").first<{ at: number }>();
+  const failed = Object.entries(round?.value ?? {}).flatMap(([job, result]) =>
+    String(result).startsWith('failed') ? [job] : [],
+  );
   return c.json({
-    ok: !!round && Date.now() - round.at < 20 * 60_000,
+    ok: !!round && Date.now() - round.at < 20 * 60_000 && !failed.length,
+    failed,
     lastRound: round?.at ?? null,
     lastDeals: deals?.at ?? null,
     round: round?.value ?? null,
@@ -189,7 +194,12 @@ api.post('/catches/read', async (c) => {
 });
 api.post('/purchases', async (c) => {
   const buy = await body(c, z.object({ key, name: z.string().min(1).max(240), price, usual: price })),
-    user = await needUser(c);
+    user = await needUser(c),
+    had = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM purchases WHERE user_id = ?')
+      .bind(user.id)
+      .first<{ n: number }>();
+  if ((had?.n ?? 0) >= 200)
+    throw new Oops(409, { code: 'bad-input', error: 'Your savings jar is full. Remove something to make room.' });
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO purchases (user_id, key, name, price, usual, at) VALUES (?, ?, ?, ?, ?, ?)').bind(
       user.id,
@@ -268,11 +278,16 @@ const device = z.object({
 api.post('/push', async (c) => {
   const { endpoint, keys } = await body(c, device),
     user = await needUser(c);
-  await c.env.DB.prepare(
-    'INSERT INTO pushes (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth',
-  )
-    .bind(endpoint, user.id, keys.p256dh, keys.auth, Date.now())
-    .run();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO pushes (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at, failures = 0`,
+    ).bind(endpoint, user.id, keys.p256dh, keys.auth, Date.now()),
+    c.env.DB.prepare(
+      `DELETE FROM pushes WHERE user_id = ?1 AND endpoint NOT IN
+       (SELECT endpoint FROM pushes WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ?2)`,
+    ).bind(user.id, MOST_DEVICES),
+  ]);
   return c.json({ ok: true });
 });
 api.post('/push/test', async (c) => {
