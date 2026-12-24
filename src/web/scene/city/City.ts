@@ -27,9 +27,9 @@ import {
   type Bone,
 } from 'three';
 import { Cat } from '../cat/Cat';
-import { breathe } from '../cat/fur';
 import { gloss, lightGloss } from '../cat/gloss';
 import { loadModel } from '../cat/model';
+import { breathe, prepare } from '../prepare';
 import { build, type Festival, type Roof } from './build';
 import { dice, Kit } from './kit';
 import type { Sky } from './moods';
@@ -154,7 +154,7 @@ export class City {
         g.frustumCulled = false;
         g.scale.setScalar(1.15);
         this.fishTail = bones['tail']!;
-        await this.renderer.compileAsync(g, this.camera, this.scene);
+        await prepare(this.renderer, g, this.camera, this.scene);
         this.fish.add(g);
         this.draw(0);
       })
@@ -166,7 +166,7 @@ export class City {
       this.cat.group.scale.setScalar(0.84);
       await this.cat.setPose('walk');
       if (this.mood) this.cat.lit(catLight(this.mood));
-      await this.renderer.compileAsync(this.cat.group, this.camera, this.scene);
+      await prepare(this.renderer, this.cat.group, this.camera, this.scene);
       this.walker.add(this.cat.group);
     }
     this.cat.dress(coat);
@@ -295,13 +295,12 @@ export class City {
     if (this.ready) this.draw(0);
     else void this.warm();
   }
-  /** The graphics card prepares the first street in the background. Drawing at once would freeze the page until it's done. */
   private async warm(): Promise<void> {
     if (this.warming) return;
     this.warming = true;
     this.canvas.style.visibility = 'hidden';
     await breathe();
-    await this.renderer.compileAsync(this.scene, this.camera);
+    await prepare(this.renderer, this.scene, this.camera);
     this.canvas.style.visibility = '';
     this.ready = true;
     this.draw(0);

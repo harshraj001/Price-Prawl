@@ -1,8 +1,9 @@
 import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { Cat, type Mood, type Pose } from './Cat';
 import type { Light } from './fur';
+import { prepare } from '../prepare';
 
-export { breathe, strandTexture } from './fur';
+export { strandTexture } from './fur';
 
 export interface Framing {
   /** Height of the view in cat units. */ height: number;
@@ -74,8 +75,7 @@ export class CatStage {
     this.cat.mood = mood;
     this.resize();
     if (!this.ready) {
-      // The graphics card prepares the fur in the background. Drawing at once would freeze the page until it's done
-      await this.renderer.compileAsync(this.scene, this.camera);
+      await prepare(this.renderer, this.scene, this.camera);
       this.ready = true;
       this.onFirst?.();
     }
