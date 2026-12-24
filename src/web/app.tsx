@@ -49,8 +49,11 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/find',
-    validateSearch: (search: Record<string, unknown>) => ({ q: text(search['q']) }),
-    loaderDeps: ({ search }) => search,
+    validateSearch: (search: Record<string, unknown>): { q: string; shop?: string } => ({
+      q: text(search['q']),
+      ...(search['shop'] ? { shop: text(search['shop']) } : {}),
+    }),
+    loaderDeps: ({ search: { q } }) => ({ q }),
     loader: ({ deps }) => {
       if (deps.q.length > 1) void client.prefetchQuery(searchQuery(deps.q));
     },
@@ -59,6 +62,10 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/deals',
+    validateSearch: (search: Record<string, unknown>): { kind?: string; by?: 'price' } => ({
+      ...(search['kind'] ? { kind: text(search['kind']) } : {}),
+      ...(search['by'] === 'price' ? { by: 'price' as const } : {}),
+    }),
     loader: () => {
       void client.prefetchQuery(dealsQuery);
     },

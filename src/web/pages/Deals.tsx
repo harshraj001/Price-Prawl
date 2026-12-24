@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
 import { dealsQuery } from '../lib/api';
@@ -15,13 +16,14 @@ export function Deals() {
   const { name } = useSettings(),
     calm = useCalm(),
     { data, isPending, error, refetch } = useQuery(dealsQuery),
-    [group, setGroup] = useState('All'),
-    [order, setOrder] = useState<'off' | 'price'>('off'),
+    navigate = useNavigate(),
+    { kind, by: order = 'off' } = useSearch({ strict: false }) as { kind?: string; by?: 'price' },
     [lit, setLit] = useState<string | null>(null),
     [won, setWon] = useState<string | null>(null),
     picking = useRef(false),
     grid = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => ['All', ...new Set((data?.deals ?? []).map((deal) => deal.group))], [data]),
+    group = kind && groups.includes(kind) ? kind : 'All',
     shown = useMemo(
       () =>
         (data?.deals ?? [])
@@ -29,6 +31,18 @@ export function Deals() {
           .sort((a, b) => (order === 'off' ? b.off - a.off : a.price - b.price)),
       [data, group, order],
     );
+
+  // Kept in the address, so Back finds it as it was
+  const arrange = (nextKind: string, nextOrder: 'off' | 'price') => {
+    setWon(null);
+    void navigate({
+      to: '/deals',
+      search: { ...(nextKind !== 'All' && { kind: nextKind }), ...(nextOrder === 'price' && { by: nextOrder }) },
+      replace: true,
+      resetScroll: false,
+      viewTransition: false,
+    });
+  };
 
   /** Runs along the cards like a wheel of fortune, slower and slower, then lands on one. */
   const choose = async () => {
@@ -81,24 +95,16 @@ export function Deals() {
         <div className="wrap">
           <div className="chips" role="group" aria-label="Kind">
             {groups.map((label) => (
-              <button
-                type="button"
-                key={label}
-                aria-pressed={label === group}
-                onClick={() => {
-                  setGroup(label);
-                  setWon(null);
-                }}
-              >
+              <button type="button" key={label} aria-pressed={label === group} onClick={() => arrange(label, order)}>
                 {label}
               </button>
             ))}
           </div>
           <div className="seg" role="group" aria-label="Order">
-            <button type="button" aria-pressed={order === 'off'} onClick={() => setOrder('off')}>
+            <button type="button" aria-pressed={order === 'off'} onClick={() => arrange(group, 'off')}>
               Biggest drop
             </button>
-            <button type="button" aria-pressed={order === 'price'} onClick={() => setOrder('price')}>
+            <button type="button" aria-pressed={order === 'price'} onClick={() => arrange(group, 'price')}>
               Lowest price
             </button>
           </div>
