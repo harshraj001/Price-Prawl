@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Pictures</title>
+<style>
+  @font-face {
+    font-family: 'Anek Latin';
+    src: url('/fonts/anek-latin.woff2');
+    font-weight: 400 800;
+    font-stretch: 75% 125%;
+  }
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+  }
+  #share {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+    background: #00695f;
+    color: #fff;
+    font-family: 'Anek Latin';
+  }
+  #share h1 {
+    position: absolute;
+    left: 64px;
+    top: 40px;
+    margin: 0;
+    font-size: 146px;
+    line-height: 0.86;
+    font-weight: 800;
+    font-stretch: 75%;
+    letter-spacing: -0.025em;
+    z-index: 2;
+  }
+  #share canvas {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+  }
+  #share img {
+    position: absolute;
+    right: 48px;
+    top: 26px;
+    width: 372px;
+    z-index: 2;
+  }
+</style>
+<body>
+  <script type="module" src="./pictures.ts"></script>
+</body>
