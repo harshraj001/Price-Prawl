@@ -3,14 +3,13 @@ import { shopById } from '../shared/shops';
 import type { Product, ProductView, Shop, Stretch } from '../shared/types';
 import { judge } from '../shared/verdict';
 import { type Bindings, Oops } from './env';
+import { type Before, record } from './record';
 import { readProduct } from './sources/history';
 import { readFeed, readPage } from './sources/shop';
 
-interface Row {
-  key: string;
+interface Row extends Before {
   url: string;
   data: string;
-  price: number;
   checked_at: number;
 }
 const FRESH = 30 * 60_000;
@@ -27,27 +26,6 @@ export async function readFresh(key: string, url: string | null, shop?: Pick<Sho
   return shopById(id)?.read === 'page' ? readPage(key, known, url) : readFeed(key, known, url);
 }
 
-/** Saves what we read, plus one price a day for shops that publish no history of their own. */
-export function save(env: Bindings, product: Product): D1PreparedStatement[] {
-  const keep = env.DB.prepare(
-    `INSERT INTO products (key, url, data, price, checked_at) VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT (key) DO UPDATE SET data = excluded.data, price = excluded.price, checked_at = excluded.checked_at, failures = 0`,
-  ).bind(
-    product.key,
-    product.url,
-    JSON.stringify(product.source === 'shop' ? { ...product, history: [] } : product),
-    product.price,
-    product.checkedAt,
-  );
-  if (product.source !== 'shop') return [keep];
-  return [
-    keep,
-    env.DB.prepare(
-      'INSERT INTO prices (key, day, price) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET price = excluded.price',
-    ).bind(product.key, today(), product.price),
-  ];
-}
-
 interface Day {
   day: number;
   price: number;
@@ -61,7 +39,7 @@ export async function getProduct(
 ): Promise<ProductView> {
   if (!isKey(key)) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
   const [products, prices] = await env.DB.batch<Row | Day>([
-      env.DB.prepare('SELECT key, url, data, price, checked_at FROM products WHERE key = ?').bind(key),
+      env.DB.prepare('SELECT url, data, price, doubt, doubt_at, checked_at FROM products WHERE key = ?').bind(key),
       env.DB.prepare('SELECT day, price FROM prices WHERE key = ? AND day > ? ORDER BY day').bind(key, today() - 400),
     ]),
     row = products!.results[0] as Row | undefined,
@@ -75,7 +53,10 @@ export async function getProduct(
         row?.url ?? first?.url ?? null,
         product ? { id: product.shop, name: product.shopName } : first?.shop,
       );
-      await env.DB.batch(save(env, fresh));
+      await record(env, fresh, row ?? null).catch((error: unknown) => {
+        if (first) throw error; // without this, nothing remembers where the product lives
+        console.error('not saved', key, error);
+      });
       product = fresh;
     } catch (error) {
       if (!product) throw error;
