@@ -81,6 +81,17 @@ function why(item: Item, verdict: Verdict, name: string) {
     ) : (
       <>It hasn't been cheaper in six months. The price hardly moves, so there's little to wait for.</>
     );
+  if (!item.inStock)
+    return (
+      <>
+        It's sold out at {item.shopName} right now.{' '}
+        {cheaper > 0 && (
+          <>
+            It has been as low as <b>{rupees(low!)}</b> in the last six months.
+          </>
+        )}
+      </>
+    );
   return (
     <>
       It was cheaper than this on {cheaper} of the last {days} days, and went as low as <b>{rupees(low!)}</b>.

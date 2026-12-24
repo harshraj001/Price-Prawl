@@ -26,6 +26,17 @@ const MODEL = [
   'women',
   'boys',
   'girls',
+  'cellular',
+];
+/** Facts that make it a different model when both names state them and they don't agree. */
+const FACTS = [
+  /\b(\d)[\s-]*stars?\b/,
+  /\b(?:i|core (?:ultra )?)([3579])\b/,
+  /\bryzen (?:ai )?([3579])\b/,
+  /\b(\d{1,2})(?:st|nd|rd|th) gen/,
+  /\b([45])g\b(?! ram)/,
+  /\b(front|top)[\s-]*load/,
+  /\b(single|double|triple)[\s-]*door/,
 ];
 /** Things made for a product, rather than the product. */
 const EXTRA =
@@ -115,6 +126,19 @@ export function sameProduct(one: string, two: string): boolean {
     )
       return false;
   }
+  // Two sizes mean memory and storage, and then both have to agree
+  const memory = (name: Name) => {
+    const sizes = name.sizes.get('gb') ?? [];
+    return sizes.length > 1 ? Math.min(...sizes) : null;
+  };
+  if (memory(a) !== null && memory(b) !== null && memory(a) !== memory(b)) return false;
+  for (const fact of FACTS) {
+    const x = fact.exec(a.text)?.[1],
+      y = fact.exec(b.text)?.[1];
+    if (x && y && x !== y) return false;
+  }
+  // "Airdopes 141" and "Airdopes 141 ANC" are two models. In a longer list of features, ANC says nothing new
+  if (/\d anc\b/.test(a.text) !== /\d anc\b/.test(b.text)) return false;
   const lead = (name: Name) => name.words.slice(0, 9);
   if (
     MODEL.some(

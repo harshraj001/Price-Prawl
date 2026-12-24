@@ -36,6 +36,13 @@ describe('the answer', () => {
     expect(judge(product(817, history), NOW).answer).toBe('wait');
   });
 
+  it("never says buy when it's sold out, and points to a cheaper shop that has it", () => {
+    const history = steady(100, 900);
+    expect(judge({ ...product(900, history), inStock: false }, NOW).answer).toBe('wait');
+    expect(judge({ ...product(900, history, [offer(870)]), inStock: false }, NOW).answer).toBe('else');
+    expect(judge(product(900, history, [offer(870)]), NOW).answer).toBe('buy');
+  });
+
   it('ignores prices older than six months', () => {
     const history: Stretch[] = [
       [NOW - 300, NOW - 200, 400],
