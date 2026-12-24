@@ -31,6 +31,21 @@ describe('the street', () => {
     expect(street.priceAt(0)).toEqual({ day: NOW - 99, price: 1000 });
     expect(street.priceAt(0.9999)).toEqual({ day: NOW, price: 900 });
   });
+  it('makes room for a price that has only just changed', () => {
+    const fresh: Stretch[] = [
+        [NOW - 179, NOW - 2, 1000],
+        [NOW - 1, NOW, 800],
+      ],
+      narrow = plan(fresh, 180, NOW),
+      wide = plan(fresh, 180, NOW, [], { roomForToday: true }),
+      last = wide.city.roofs.at(-1)!;
+    expect(1 - narrow.city.roofs.at(-1)!.a).toBeLessThan(0.02);
+    expect(last).toMatchObject({ b: 1, low: true });
+    expect(1 - last.a).toBeCloseTo(0.1);
+    expect(wide.priceAt(0.95)).toEqual({ day: NOW, price: 800 });
+    expect(wide.priceAt(last.a - 0.001)).toEqual({ day: NOW - 2, price: 1000 });
+    for (const day of [NOW - 179, NOW - 60, NOW - 2, NOW]) expect(wide.priceAt(wide.placeOf(day)).day).toBe(day);
+  });
   it('joins prices that only wobble', () => {
     const wobble = Array.from({ length: 60 }, (_, i): Stretch => [
       NOW - 59 + i,

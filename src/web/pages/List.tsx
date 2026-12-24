@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
+import { PAGES, tabTitle } from '../../shared/pages';
 import { rupees } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import type { Watch } from '../../shared/types';
@@ -15,6 +16,7 @@ import { Jar } from '../ui/Jar';
 import { PushButton } from '../ui/PushButton';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
+import { Broken } from './Broken';
 
 const ago = (at: number): string => {
   const minutes = Math.round((Date.now() - at) / 60_000),
@@ -30,7 +32,7 @@ const nearness = (watch: Watch): number => (watch.price - watch.target) / watch.
 export function List() {
   const { name } = useSettings(),
     calm = useCalm(),
-    { data, isPending, error } = useQuery(listQuery),
+    { data, isPending, error, refetch } = useQuery(listQuery),
     { data: me } = useQuery(meQuery),
     [asking, setAsking] = useState<string | null>(null),
     jar = useRef<HTMLElement>(null),
@@ -106,23 +108,22 @@ export function List() {
           ? 'One is ready to buy'
           : `${ready} are ready to buy`
         : 'Still watching';
+  if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   return (
     <Page
-      title="My list | Price-Prawl"
+      title={tabTitle(PAGES['/list'].title)}
       weather={isPending || ready ? 'buy' : watches.length ? 'wait' : 'unsure'}
       top={
         <div className="wrap ph">
           <h1 className="big">{title}</h1>
           <p className="t">
-            {error
-              ? problemOf(error).error
-              : watches.length
-                ? ready
-                  ? `At or under the price you asked for${watches.length > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
-                  : `${name} is watching ${watches.length} ${watches.length === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
-                : isPending
-                  ? 'Fetching your list'
-                  : `Check a product, choose your price, and ${name} takes it from there.`}
+            {watches.length
+              ? ready
+                ? `At or under the price you asked for${watches.length > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
+                : `${name} is watching ${watches.length} ${watches.length === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
+              : isPending
+                ? 'Fetching your list'
+                : `Check a product, choose your price, and ${name} takes it from there.`}
           </p>
           {!isPending && !watches.length && (
             <>

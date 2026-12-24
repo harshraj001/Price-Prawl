@@ -8,7 +8,7 @@ This is the reasoning behind the code, for anyone about to change it.
 src/shared    Rules both sides use: days, the verdict, matching names, the shop list
 src/worker    The API, the page source readers, and the five-minute round
 src/web       Pages, the cat and the city
-tools         Scripts that sculpt the cat and photograph it
+tools         Scripts that sculpt the cat, photograph it, and finish the build
 migrations    The database, as plain SQL
 ```
 
@@ -43,6 +43,16 @@ Shop pages are read through the structured data they publish for search engines.
 A cron trigger runs every five minutes. Each run checks the three tracked products that have waited longest, sends any waiting notifications, and does one of five small chores in turn: examples for the home page, deals, the daily game, or tidying up. Free Workers get very little processor time per run, so the work is cut into pieces that each stay small, and one failing piece doesn't stop the others.
 
 Reaching a target is recorded and marked as told in one D1 batch. If the notification then fails, the drop still shows in the list.
+
+## Getting pages to people
+
+- **The home page is drawn at build time.** [`first-frame.mjs`](../tools/first-frame.mjs) renders it into `index.html`, so there is something to see and type into before any script has loaded. Text typed that early is kept.
+- **Other pages start as the same file, emptied.** [`pages.ts`](../src/worker/pages.ts) gives each its own title, and a product page its own picture, for links people share.
+- **Answers that are the same for everyone stay near the visitor.** The database is in one place, and a trip there can take 200 ms. [`nearby.ts`](../src/worker/nearby.ts) keeps products, deals and the daily game for a few minutes in the data center that answered. Nothing about a visitor goes in there.
+- **An update doesn't break open tabs.** Built files carry a fingerprint in their names, so an old tab may ask for one that is gone. It gets a plain 404, never a page the browser would remember as a script, and reloads itself once.
+- **It opens without a connection.** [`offline.mjs`](../tools/offline.mjs) writes the list of built files into the service worker. Prices are never served from that copy.
+
+A merge to `main` puts the new version online: Cloudflare builds it, updates the database and deploys the Worker.
 
 ## Accounts without sign-up
 

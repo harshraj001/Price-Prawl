@@ -3,6 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { calendar, DAY, rupees, showDay, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
+import { tabTitle } from '../../shared/pages';
 import type { Offer, Product as Item, ProductView, Verdict } from '../../shared/types';
 import { WORDS } from '../../shared/verdict';
 import { call, listQuery, problemOf, productQuery, useChange } from '../lib/api';
@@ -16,15 +17,15 @@ import { OutIcon } from '../ui/icons';
 import { PriceCity } from '../ui/PriceCity';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
+import { Broken } from './Broken';
 
 export function Product() {
   const { key } = useParams({ strict: false }) as { key: string },
-    { data, error, isPending } = useQuery(productQuery(key)),
-    { name } = useSettings();
+    { data, error, isPending, refetch } = useQuery(productQuery(key));
   if (isPending)
     return (
       <Page
-        title="Checking | Price-Prawl"
+        title={tabTitle('Checking')}
         weather="buy"
         top={
           <div className="wrap ph">
@@ -39,27 +40,7 @@ export function Product() {
         <div className="loading" />
       </Page>
     );
-  if (error || !data)
-    return (
-      <Page
-        title="Not found | Price-Prawl"
-        weather="unsure"
-        top={
-          <div className="wrap ph">
-            <h1 className="big">{name} lost the trail</h1>
-            <p className="t">{problemOf(error).error}</p>
-            <Link to="/" className="btn solid">
-              Check something else
-            </Link>
-            <div className="edge">
-              <CatSpot mood="puzzled" answer="unsure" />
-            </div>
-          </div>
-        }
-      >
-        <div className="tall" />
-      </Page>
-    );
+  if (error || !data) return <Broken error={error} retry={() => void refetch()} />;
   return <Found key={key} view={data} />;
 }
 
@@ -183,7 +164,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
 
   return (
     <Page
-      title={`${shortName(item.name)} | Price-Prawl`}
+      title={tabTitle(shortName(item.name))}
       weather={verdict.answer}
       top={
         <>

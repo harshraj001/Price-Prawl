@@ -11,24 +11,29 @@ export interface Plan {
   low: { price: number; day: number; at: number } | null;
   high: number | null;
   priceAt: (x: number) => { day: number; price: number | null };
+  placeOf: (day: number) => number;
   festivals: { name: string; at: number }[];
   months: { label: string; at: number }[];
 }
 const FOOT = 2.7,
-  RISE = 3.5;
+  RISE = 3.5,
+  TODAY = 0.1;
 
-/** Turns a price history into a row of buildings. Time runs left to right and height is price. */
+/**
+ * Turns a price history into a row of buildings. Time runs left to right and height is price.
+ * A price that changed yesterday would be a sliver at the very end, though it's the one that matters most.
+ * `roomForToday` lets the newest building run on past today until it's wide enough to see and stand on.
+ */
 export function plan(
   history: Stretch[],
   span: number,
   now: number,
   festivals: Festival[] = [],
-  options: { seed?: number; kites?: number } = {},
+  options: { seed?: number; kites?: number; roomForToday?: boolean } = {},
 ): Plan {
   const start = history[0]?.[0] ?? now,
     from = Math.min(now - 13, Math.max(start, now - span + 1)),
-    days = now - from + 1,
-    x = (day: number) => (day - from) / days;
+    days = now - from + 1;
   const pieces: { a: number; b: number; price: number | null }[] = [];
   const add = (a: number, b: number, price: number | null) => {
     if (b < a) return;
@@ -51,6 +56,11 @@ export function plan(
     const last = pieces.at(-1)?.price ?? null;
     add(day, now, last !== null && now - day < 4 ? last : null);
   }
+
+  const newest = pieces.at(-1),
+    run = newest ? now - newest.a + 1 : 0,
+    room = options.roomForToday && newest?.price ? Math.max(0, (TODAY * days - run) / (1 - TODAY)) : 0,
+    x = (day: number) => (day > now ? 1 : (day - from) / (days + room));
 
   const known = pieces.filter((piece): piece is { a: number; b: number; price: number } => piece.price !== null),
     prices = known.map((piece) => piece.price),
@@ -124,14 +134,15 @@ export function plan(
     from,
     to: now,
     days,
-    low: lowPiece ? { price: lowPiece.price, day: lowPiece.b, at: x((lowPiece.a + lowPiece.b + 1) / 2) } : null,
+    low: lowPiece ? { price: lowPiece.price, day: lowPiece.b, at: (x(lowPiece.a) + x(lowPiece.b + 1)) / 2 } : null,
     high: highest,
     months,
     festivals: inside.map(({ name, a, b }) => ({ name, at: (a + b) / 2 })),
     priceAt: (at) => {
-      const on = Math.max(from, Math.min(now, from + Math.floor(at * days)));
+      const on = Math.max(from, Math.min(now, from + Math.floor(at * (days + room))));
       return { day: on, price: priceOn(history, on) };
     },
+    placeOf: (day) => (x(day) + x(day + 1)) / 2,
   };
 }
 /** Gives each product its own street, and the same one every time. */

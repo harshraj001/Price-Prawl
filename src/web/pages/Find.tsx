@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
+import { tabTitle } from '../../shared/pages';
 import { problemOf, searchQuery } from '../lib/api';
 import { hasLink } from '../lib/links';
 import { useSettings } from '../lib/settings';
@@ -34,7 +35,7 @@ export function Find() {
   };
   return (
     <Page
-      title={`${q} | Price-Prawl`}
+      title={tabTitle(q)}
       weather={none || error ? 'unsure' : 'buy'}
       top={
         <div className="wrap ph seek">

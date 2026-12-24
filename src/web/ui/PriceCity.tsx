@@ -32,7 +32,7 @@ const dayAt = (at: number) =>
 export function PriceCity({ history, span, answer, festivals, seed, price }: Props) {
   const { name } = useSettings(),
     street = useMemo(
-      () => plan(history, span, today(), festivals, { seed, kites: 2 }),
+      () => plan(history, span, today(), festivals, { seed, kites: 2, roomForToday: true }),
       [history, span, festivals, seed],
     );
   const width = useWidth(),
@@ -79,7 +79,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
       if (!next) return;
       next.onStep = tell;
       next.enter(1.03);
-      next.goTo(place(1));
+      next.goTo(place(latest.current.placeOf(latest.current.to)));
       requestAnimationFrame(() => tell(next.catX));
     },
     [tell],
@@ -125,7 +125,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
           max={street.to}
           defaultValue={street.to}
           aria-label="Day in the price history"
-          onInput={(event) => goTo(place((Number(event.currentTarget.value) - street.from + 0.5) / street.days))}
+          onInput={(event) => goTo(place(street.placeOf(Number(event.currentTarget.value))))}
         />
       </CityView>
       <div className="months" aria-hidden="true">
