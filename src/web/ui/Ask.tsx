@@ -11,6 +11,11 @@ import { catNow } from '../scene/cat/live';
 import { CatSpot, lookTowards } from './CatSpot';
 import { Paw } from './icons';
 
+// The box is on screen before the scripts are, so whatever was typed into it by then is kept
+const early = typeof document === 'undefined' ? null : (document.querySelector?.('#q') as HTMLInputElement | null);
+let typed = early?.value ?? '';
+const eager = !!early && early === document.activeElement;
+
 /** The box you paste into, with the cat sitting on it. */
 export function Ask({ start = '' }: { start?: string }) {
   const { name } = useSettings(),
@@ -18,7 +23,7 @@ export function Ask({ start = '' }: { start?: string }) {
     cache = useQueryClient(),
     input = useRef<HTMLInputElement>(null),
     run = useRef(0);
-  const [text, setText] = useState(''),
+  const [text, setText] = useState(() => typed),
     [mood, setMood] = useState<Mood>('listen'),
     [busy, setBusy] = useState(false),
     [note, setNote] = useState(''),
@@ -63,6 +68,10 @@ export function Ask({ start = '' }: { start?: string }) {
     [cache, navigate, refuse],
   );
   useEffect(() => {
+    if (eager && !start) input.current?.focus({ preventScroll: true });
+    typed = '';
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     if (start) {
       setText(start);
       void check(start);
@@ -78,6 +87,7 @@ export function Ask({ start = '' }: { start?: string }) {
         <CatSpot mood={mood} />
         <form
           className="ask"
+          action="/"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -89,6 +99,7 @@ export function Ask({ start = '' }: { start?: string }) {
           </label>
           <input
             id="q"
+            name="q"
             ref={input}
             value={text}
             placeholder={canPaste ? 'Link or product name' : 'Paste a link or type a name'}

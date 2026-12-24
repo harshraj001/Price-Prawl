@@ -69,7 +69,7 @@ export function Play() {
           </div>
         }
       >
-        <div className="tall" />
+        <div className={isPending ? 'loading' : 'tall'} />
       </Page>
     );
   if (done && !again)

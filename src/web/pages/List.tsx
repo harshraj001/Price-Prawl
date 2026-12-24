@@ -121,7 +121,7 @@ export function List() {
                   ? `At or under the price you asked for${watches.length > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
                   : `${name} is watching ${watches.length} ${watches.length === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
                 : isPending
-                  ? 'One moment'
+                  ? 'Fetching your list'
                   : `Check a product, choose your price, and ${name} takes it from there.`}
           </p>
           {!isPending && !watches.length && (
@@ -136,7 +136,8 @@ export function List() {
               )}
             </>
           )}
-          <div className="edge">
+          {/* The words above change height once the list is here, so the cat waits for that before it shows up */}
+          <div className="edge" style={{ visibility: isPending ? 'hidden' : 'visible' }}>
             <CatSpot
               mood={ready ? 'happy' : watches.length ? 'listen' : 'asleep'}
               answer={ready || isPending ? 'buy' : watches.length ? 'wait' : 'unsure'}
@@ -211,52 +212,56 @@ export function List() {
           </div>
         </section>
       )}
-      <section className="s gold-f" ref={jar}>
-        <div className="wrap two middle">
-          <div>
-            <h2>{data?.saved ? "You've saved" : 'Your savings jar'}</h2>
-            {!!data?.saved && (
-              <div className="sum num" ref={total}>
-                {rupees(data.saved)}
-              </div>
-            )}
-            <p className="lead">
-              {data?.saved
-                ? "That's how far below the usual price you bought."
-                : data?.purchases.length
-                  ? 'Nothing in it yet. What you bought cost its usual price.'
-                  : 'Empty for now. Tap "I bought it" on a product, and the difference from its usual price drops in.'}
-            </p>
-            {!!data?.purchases.length && (
-              <details>
-                <summary>What's in it ({data.purchases.length})</summary>
-                <ul className="buys">
-                  {data.purchases.map((one) => (
-                    <li key={one.id}>
-                      <span>
-                        {shortName(one.name)}
-                        <small>
-                          {rupees(one.price)}, usually {rupees(one.usual)}
-                        </small>
-                      </span>
-                      <b className="num">{rupees(one.saved)}</b>
-                      <button
-                        type="button"
-                        className="txt"
-                        aria-label={`Remove ${shortName(one.name)}`}
-                        onClick={() => undo.mutate(one.id, { onError: oops })}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
+      {isPending ? (
+        <div className="loading" />
+      ) : (
+        <section className="s gold-f" ref={jar}>
+          <div className="wrap two middle">
+            <div>
+              <h2>{data?.saved ? "You've saved" : 'Your savings jar'}</h2>
+              {!!data?.saved && (
+                <div className="sum num" ref={total}>
+                  {rupees(data.saved)}
+                </div>
+              )}
+              <p className="lead">
+                {data?.saved
+                  ? "That's how far below the usual price you bought."
+                  : data?.purchases.length
+                    ? 'Nothing in it yet. What you bought cost its usual price.'
+                    : 'Empty for now. Tap "I bought it" on a product, and the difference from its usual price drops in.'}
+              </p>
+              {!!data?.purchases.length && (
+                <details>
+                  <summary>What's in it ({data.purchases.length})</summary>
+                  <ul className="buys">
+                    {data.purchases.map((one) => (
+                      <li key={one.id}>
+                        <span>
+                          {shortName(one.name)}
+                          <small>
+                            {rupees(one.price)}, usually {rupees(one.usual)}
+                          </small>
+                        </span>
+                        <b className="num">{rupees(one.saved)}</b>
+                        <button
+                          type="button"
+                          className="txt"
+                          aria-label={`Remove ${shortName(one.name)}`}
+                          onClick={() => undo.mutate(one.id, { onError: oops })}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+            <Jar saved={data?.saved ?? 0} />
           </div>
-          <Jar saved={data?.saved ?? 0} />
-        </div>
-      </section>
+        </section>
+      )}
       {me?.signedIn && <Leave />}
       {asking && asked && <AskDialog product={asked.product} onClose={() => setAsking(null)} />}
     </Page>

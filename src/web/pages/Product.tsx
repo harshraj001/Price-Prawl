@@ -36,7 +36,7 @@ export function Product() {
           </div>
         }
       >
-        <div className="tall" />
+        <div className="loading" />
       </Page>
     );
   if (error || !data)

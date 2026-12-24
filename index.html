@@ -28,6 +28,7 @@
     <link rel="apple-touch-icon" href="/icons/apple.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/anek-rupee.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       /* Keeps the first frame in the right colours while the rest loads */
       :root {
@@ -52,6 +53,14 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // The build draws the home page above. On any other page, or for someone with a cat of their own, it would only flash
+      try {
+        const { name = 'Prawl', coat = 'calico' } = JSON.parse(localStorage.getItem('prawl') || '{}');
+        if (location.pathname !== '/' || name !== 'Prawl' || coat !== 'calico')
+          document.getElementById('root').textContent = '';
+      } catch {}
+    </script>
     <noscript
       ><p style="padding: 2rem; font: 18px system-ui">Price-Prawl needs JavaScript to look up prices.</p></noscript
     >

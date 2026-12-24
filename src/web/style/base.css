@@ -247,6 +247,10 @@ h2.mid {
 .tall {
   min-height: 40vh;
 }
+/* Keeps the footer below the screen while a page loads, so it doesn't jump away a moment later */
+.loading {
+  min-height: 100vh;
+}
 .mute {
   color: var(--mute);
 }
