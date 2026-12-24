@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import type { Offer, Stretch } from '../../src/shared/types';
+import { bestElsewhere, daysAtOrUnder, judge, targets } from '../../src/shared/verdict';
+
+const NOW = 20_800;
+const offer = (price: number, more: Partial<Offer> = {}): Offer => ({
+  shop: 'Croma',
+  name: 'Phone',
+  price,
+  url: 'https://croma.com/p',
+  used: false,
+  same: true,
+  known: true,
+  ...more,
+});
+/** Prices for the days leading up to today, oldest first. */
+const past = (...prices: number[]): Stretch[] =>
+  prices.map((price, i) => [NOW - prices.length + 1 + i, NOW - prices.length + 1 + i, price]);
+const steady = (days: number, price: number, end = NOW): Stretch[] => [[end - days + 1, end, price]];
+const product = (price: number, history: Stretch[], offers: Offer[] = []) => ({
+  price,
+  history,
+  offers,
+  shopName: 'Amazon',
+  inStock: true,
+});
+
+describe('the answer', () => {
+  it('says buy at the lowest price in six months, and within 2% of it', () => {
+    const history: Stretch[] = [
+      [NOW - 100, NOW - 50, 1000],
+      [NOW - 49, NOW, 800],
+    ];
+    expect(judge(product(800, history), NOW).answer).toBe('buy');
+    expect(judge(product(816, history), NOW).answer).toBe('buy');
+    expect(judge(product(817, history), NOW).answer).toBe('wait');
+  });
+
+  it('ignores prices older than six months', () => {
+    const history: Stretch[] = [
+      [NOW - 300, NOW - 200, 400],
+      [NOW - 199, NOW, 900],
+    ];
+    expect(judge(product(900, history), NOW)).toMatchObject({ answer: 'buy', low: 900 });
+  });
+
+  it("won't guess from less than 30 days", () => {
+    expect(judge(product(900, steady(29, 900)), NOW).answer).toBe('unsure');
+    expect(judge(product(900, steady(30, 900)), NOW).answer).toBe('buy');
+    expect(judge(product(900, []), NOW)).toMatchObject({ answer: 'unsure', days: 0, low: null, seen: null });
+  });
+
+  it("won't judge a price nobody has seen for two weeks", () => {
+    expect(judge(product(900, steady(90, 900, NOW - 14)), NOW).answer).toBe('buy');
+    expect(judge(product(900, steady(90, 900, NOW - 15)), NOW)).toMatchObject({ answer: 'unsure', old: true });
+  });
+
+  it('sends people elsewhere only for a real saving', () => {
+    const history = steady(60, 1000);
+    expect(judge(product(1000, history, [offer(890)]), NOW).answer).toBe('else');
+    expect(judge(product(1000, history, [offer(900)]), NOW).answer).toBe('buy');
+  });
+
+  it('counts the days that were cheaper', () => {
+    const verdict = judge(product(1000, past(...Array<number>(40).fill(1000), 700, 700, 700, 1000)), NOW);
+    expect(verdict).toMatchObject({ answer: 'wait', cheaper: 3, low: 700, usual: 1000, lowDay: NOW - 1 });
+  });
+});
+
+describe('other shops', () => {
+  const at = (offers: Offer[]) => bestElsewhere({ price: 1000, offers, shopName: 'Amazon' })?.price;
+  it('never counts used, similar, unknown or same-shop offers', () => {
+    expect(at([offer(500, { used: true })])).toBeUndefined();
+    expect(at([offer(500, { same: false })])).toBeUndefined();
+    expect(at([offer(500, { known: false })])).toBeUndefined();
+    expect(at([offer(500, { shop: 'amazon' })])).toBeUndefined();
+  });
+  it('distrusts a price that is far too low', () => {
+    expect(at([offer(120), offer(870)])).toBe(870);
+  });
+});
+
+describe('target prices', () => {
+  it('suggests prices it really had', () => {
+    const history = past(...Array<number>(40).fill(1000), 900, 800, 700, 1000);
+    expect(targets({ price: 1000, history }, NOW).map((target) => target.price)).toEqual([900, 800, 700]);
+  });
+  it('falls back to round reductions when it was never cheaper', () => {
+    expect(targets({ price: 1000, history: steady(60, 1000) }, NOW).map((target) => target.price)).toEqual([
+      950, 900, 850,
+    ]);
+  });
+  it('always stays below the price, even for something that costs a rupee or two', () => {
+    for (const price of [2, 3, 10]) {
+      const all = targets({ price, history: [] }, NOW).map((target) => target.price);
+      expect(Math.max(...all)).toBeLessThan(price);
+      expect(Math.min(...all)).toBeGreaterThan(0);
+    }
+  });
+  it('says how often a price was reached', () => {
+    const history = past(500, 600, 700, 800);
+    expect(daysAtOrUnder({ history }, 600, NOW)).toBe(2);
+    expect(daysAtOrUnder({ history }, 499, NOW)).toBe(0);
+  });
+});
