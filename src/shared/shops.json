@@ -189,7 +189,7 @@
   {"id": "vivo", "name": "vivo", "hosts": ["vivo.com"], "pos": 6711},
   {"id": "w-for-woman", "name": "W for Woman", "hosts": ["wforwoman.com"], "pos": 6241, "read": "feed"},
   {"id": "wakefit", "name": "Wakefit", "hosts": ["wakefit.co"], "pos": 7861},
-  {"id": "westside", "name": "Westside", "hosts": ["westside.com"], "pos": 4425, "read": "feed"},
+  {"id": "westside", "name": "Westside", "hosts": ["westside.com"], "pos": 4425, "read": "page"},
   {"id": "wildcraft", "name": "Wildcraft", "hosts": ["wildcraft.com"], "pos": 6204},
   {"id": "winston", "name": "Winston", "hosts": ["winstonindia.com"], "pos": 25882, "read": "feed"},
   {"id": "wishful", "name": "Wishful", "hosts": ["wishfulbyw.com"], "pos": 25631, "read": "feed"},
