@@ -8,12 +8,13 @@ import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } 
 import { addScore, getDeals, getGame } from './daily';
 import { type App, Oops } from './env';
 import { find } from './find';
+import { nearby } from './nearby';
 import { readNote } from './notes';
 import { create, createOptions, use, useOptions } from './passkeys';
 import { getProduct, isKey } from './products';
 import { isPushAddress, send } from './push';
 import { asHit, searchItems } from './sources/buyhatke';
-import { getExamples, refreshExamples } from './showcase';
+import { type Example, getExamples, refreshExamples } from './showcase';
 import { addWatch, getList } from './watching';
 
 type C = Context<App>;
@@ -42,7 +43,6 @@ api.use(async (c, next) => {
       throw new Oops(403, { code: 'bad-input', error: 'That request came from another site.' });
     await slowDown(c.env.WRITES, c);
   }
-  c.set('user', await whoIs(c));
   c.header('cache-control', 'no-store');
   await next();
 });
@@ -57,7 +57,16 @@ api.get('/find', async (c) => {
 });
 api.get('/products/:key', async (c) => {
   await slowDown(c.env.LOOKUPS, c);
-  return c.json(await getProduct(c.env, c.req.param('key')));
+  const key = c.req.param('key');
+  return c.json(
+    await nearby(
+      c,
+      `product ${key}`,
+      120,
+      () => getProduct(c.env, key),
+      (view) => !view.stale,
+    ),
+  );
 });
 api.get('/search', async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 120),
@@ -68,19 +77,36 @@ api.get('/search', async (c) => {
   return c.json({ hits: items.map(asHit).filter((hit): hit is Hit => !!hit) });
 });
 api.get('/examples', async (c) => {
-  const examples = await getExamples(c.env, today()),
-    enough = examples.length >= 3;
+  const isEnough = (examples: Example[]) => examples.length >= 3,
+    examples = await nearby(c, `examples ${today()}`, 600, () => getExamples(c.env, today()), isEnough),
+    enough = isEnough(examples);
   if (!enough) c.executionCtx.waitUntil(refreshExamples(c.env, 4)); // only on a brand new site
   c.header('cache-control', enough ? 'public, max-age=600' : 'no-store');
   return c.json({ examples });
 });
 api.get('/deals', async (c) => {
   c.header('cache-control', 'public, max-age=300');
-  return c.json(await getDeals(c.env));
+  return c.json(
+    await nearby(
+      c,
+      'deals',
+      300,
+      () => getDeals(c.env),
+      ({ deals }) => deals.length > 0,
+    ),
+  );
 });
 api.get('/daily', async (c) => {
   c.header('cache-control', 'public, max-age=120');
-  return c.json(await getGame(c.env));
+  return c.json(
+    await nearby(
+      c,
+      `game ${today()}`,
+      120,
+      () => getGame(c.env),
+      ({ rounds }) => rounds.length > 0,
+    ),
+  );
 });
 api.post('/daily', async (c) => {
   const { day, score } = await body(c, z.object({ day: z.number().int(), score: z.number().int().min(0).max(500) }));
@@ -99,7 +125,11 @@ api.get('/health', async (c) => {
   });
 });
 
-/* Your list */
+/* Your list, and everything below: this is where it starts to matter who is asking */
+api.use(async (c, next) => {
+  c.set('user', await whoIs(c));
+  await next();
+});
 api.get('/me', async (c) => {
   const user = c.get('user'),
     nobody: Me = {

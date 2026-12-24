@@ -48,11 +48,9 @@ export function save(env: Bindings, product: Product): D1PreparedStatement[] {
   ];
 }
 
-async function ownPrices(env: Bindings, key: string): Promise<Stretch[]> {
-  const { results } = await env.DB.prepare('SELECT day, price FROM prices WHERE key = ? AND day > ? ORDER BY day')
-    .bind(key, today() - 400)
-    .all<{ day: number; price: number }>();
-  return results.map(({ day, price }) => [day, day, price]);
+interface Day {
+  day: number;
+  price: number;
 }
 
 /** The product as pages need it: from our copy if that's recent, from the source if not, and from an old copy if the source is down. */
@@ -62,12 +60,15 @@ export async function getProduct(
   first?: { url: string; shop: Pick<Shop, 'id' | 'name'> },
 ): Promise<ProductView> {
   if (!isKey(key)) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
-  const row = await env.DB.prepare('SELECT key, url, data, price, checked_at FROM products WHERE key = ?')
-    .bind(key)
-    .first<Row>();
+  const [products, prices] = await env.DB.batch<Row | Day>([
+      env.DB.prepare('SELECT key, url, data, price, checked_at FROM products WHERE key = ?').bind(key),
+      env.DB.prepare('SELECT day, price FROM prices WHERE key = ? AND day > ? ORDER BY day').bind(key, today() - 400),
+    ]),
+    row = products!.results[0] as Row | undefined,
+    seen = new Map((prices!.results as Day[]).map(({ day, price }) => [day, price]));
   let product = row ? (JSON.parse(row.data) as Product) : null,
     stale = false;
-  if (!product || Date.now() - row!.checked_at > FRESH) {
+  if (!product || !row || Date.now() - row.checked_at > FRESH) {
     try {
       const fresh = await readFresh(
         key,
@@ -81,7 +82,17 @@ export async function getProduct(
       stale = true;
     }
   }
-  if (product.source === 'shop') product = { ...product, history: extend([], await ownPrices(env, key)) };
+  if (product.source === 'shop') {
+    seen.set(today(product.checkedAt), product.price); // a reading made just now isn't in what we fetched
+    const days = [...seen].sort(([a], [b]) => a - b);
+    product = {
+      ...product,
+      history: extend(
+        [],
+        days.map(([day, price]): Stretch => [day, day, price]),
+      ),
+    };
+  }
   // The answer goes by the source's own record. Only the picture is brought up to the day of our reading
   return {
     product: { ...product, history: withReading(product.history, product.price, today(product.checkedAt)) },

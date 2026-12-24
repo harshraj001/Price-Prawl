@@ -3,6 +3,7 @@ import { beforeEach, vi } from 'vitest';
 import { answer, clearWorld } from './world';
 
 beforeEach(async () => {
+  await new Promise((done) => setTimeout(done, 10)); // lets the last test finish what it was saving
   clearWorld();
   vi.stubGlobal('fetch', answer);
   vi.spyOn(console, 'warn').mockImplementation(() => {});

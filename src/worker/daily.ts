@@ -76,31 +76,28 @@ async function recentNames(env: Bindings, day: number): Promise<string[]> {
 export async function getGame(env: Bindings): Promise<Daily> {
   const now = today(),
     row = await env.DB.prepare(
-      'SELECT day, rounds FROM games WHERE day <= ? AND json_array_length(rounds) >= ? ORDER BY day DESC LIMIT 1',
+      `SELECT day, rounds, (SELECT COALESCE(SUM(players), 0) FROM scores WHERE scores.day = games.day) AS plays
+       FROM games WHERE day <= ? AND json_array_length(rounds) >= ? ORDER BY day DESC LIMIT 1`,
     )
       .bind(now, ROUNDS)
-      .first<{ day: number; rounds: string }>();
+      .first<{ day: number; rounds: string; plays: number }>();
   if (!row) return { day: now, number: 0, rounds: [], plays: 0 };
-  const plays = await env.DB.prepare('SELECT COALESCE(SUM(players), 0) AS n FROM scores WHERE day = ?')
-    .bind(row.day)
-    .first<{ n: number }>();
   return {
     day: row.day,
     number: row.day - FIRST_GAME + 1,
     rounds: JSON.parse(row.rounds) as DailyRound[],
-    plays: plays?.n ?? 0,
+    plays: row.plays,
   };
 }
 export async function addScore(env: Bindings, day: number, score: number): Promise<{ plays: number; better: number }> {
-  await env.DB.prepare(
-    'INSERT INTO scores (day, score, players) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET players = players + 1',
-  )
-    .bind(day, score)
-    .run();
-  const { results } = await env.DB.prepare('SELECT score, players FROM scores WHERE day = ?')
-    .bind(day)
-    .all<{ score: number; players: number }>();
-  const plays = results.reduce((sum, row) => sum + row.players, 0),
+  const [, scores] = await env.DB.batch<{ score: number; players: number }>([
+      env.DB.prepare(
+        'INSERT INTO scores (day, score, players) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET players = players + 1',
+      ).bind(day, score),
+      env.DB.prepare('SELECT score, players FROM scores WHERE day = ?').bind(day),
+    ]),
+    results = scores!.results,
+    plays = results.reduce((sum, row) => sum + row.players, 0),
     below = results.reduce((sum, row) => sum + (row.score < score ? row.players : 0), 0);
   return { plays, better: plays > 1 ? Math.round((below / (plays - 1)) * 100) : 100 };
 }
