@@ -14,9 +14,6 @@ import {
 } from 'three';
 import type { Coat } from './coats';
 
-/** Lets the page answer a tap or a key before the next heavy step. */
-export const breathe = (): Promise<void> => new Promise((done) => setTimeout(done));
-
 let strands: Data3DTexture | null = null;
 /** Hairs seen end-on, as a repeating block. Red: how tall the hair is here. Green: a random number for that hair. */
 export function strandTexture(): Data3DTexture {
