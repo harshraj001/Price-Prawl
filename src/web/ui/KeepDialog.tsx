@@ -25,6 +25,7 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
     { data: me } = useQuery(meQuery),
     [code, setCode] = useState<string | null>(null),
     [typed, setTyped] = useState(''),
+    [wrong, setWrong] = useState(''),
     [busy, setBusy] = useState('');
   const run = async (what: string, job: () => Promise<string | null>) => {
     setBusy(what);
@@ -33,8 +34,10 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
       if (words) toast(words);
       await cache.invalidateQueries({ predicate: (query) => ['me', 'list'].includes(String(query.queryKey[0])) });
     } catch (error) {
-      if ((error as Error).name !== 'NotAllowedError' && (error as Error).name !== 'AbortError')
-        toast(problemOf(error).error);
+      const kind = (error as Error).name;
+      if (kind === 'InvalidStateError') toast('This device already has a passkey for your list.');
+      else if (what === 'join') setWrong(problemOf(error).error);
+      else if (kind !== 'NotAllowedError' && kind !== 'AbortError') toast(problemOf(error).error);
     }
     setBusy('');
   };
@@ -143,12 +146,20 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
             autoCapitalize="characters"
             spellCheck={false}
             placeholder="ABCD 2345"
-            onChange={(event) => setTyped(event.target.value.toUpperCase())}
+            aria-describedby="join-wrong"
+            aria-invalid={!!wrong}
+            onChange={(event) => {
+              setTyped(event.target.value.toUpperCase());
+              setWrong('');
+            }}
           />
           <button type="submit" className="btn ghost small" disabled={!!busy || typed.replace(/\s/g, '').length < 8}>
             Open
           </button>
         </div>
+        <p className="wrong" id="join-wrong" role="alert">
+          {wrong}
+        </p>
       </form>
     </Dialog>
   );

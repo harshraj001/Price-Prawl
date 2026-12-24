@@ -200,7 +200,7 @@
   pointer-events: none;
 }
 .street:has(.scrub:focus-visible) .say {
-  outline: 3px solid var(--marigold);
+  outline: 3px solid var(--ring);
 }
 
 /* The box you ask in */
@@ -217,6 +217,7 @@
 .ask {
   display: flex;
   gap: 8px;
+  --ring: #00695f;
   background: #fff;
   border-radius: 99px;
   padding: 8px;
@@ -244,7 +245,7 @@
 .ask:focus-within {
   box-shadow:
     0 8px 0 color-mix(in srgb, var(--f) 60%, #000),
-    0 0 0 4px var(--marigold);
+    0 0 0 4px var(--halo);
 }
 .ask .btn {
   min-width: 154px;
@@ -456,6 +457,7 @@ dialog {
   padding: 0;
   width: min(500px, 100% - 24px);
   max-width: none;
+  --ring: var(--link);
   background: none;
   color: var(--ink);
   overflow: visible;
@@ -711,6 +713,13 @@ dialog .cat {
 }
 .join .row {
   flex-wrap: nowrap;
+}
+.wrong:empty {
+  display: none;
+}
+.wrong {
+  margin-top: 8px;
+  color: light-dark(#a30f49, #ff9dbd);
 }
 .join .in2 {
   font-size: 21px;
