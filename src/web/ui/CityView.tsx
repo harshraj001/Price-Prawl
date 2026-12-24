@@ -11,7 +11,8 @@ interface Props {
   cat?: boolean;
   grow?: string | number;
   className?: string;
-  onReady?: (city: Rooftops | null) => void;
+  /** `came` is false when the cat couldn't be loaded. The street works without it. */
+  onReady?: (city: Rooftops | null, came: boolean) => void;
   children?: React.ReactNode;
 }
 
@@ -23,6 +24,7 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
     dark = useDark(),
     { coat } = useSettings(),
     ready = useRef(onReady),
+    wake = useRef(() => {}),
     grown = useRef<unknown>(null);
   ready.current = onReady;
 
@@ -60,6 +62,7 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
           next.resize();
         }
       });
+      wake.current = run;
       watch.observe(host.current);
       size.observe(host.current);
       document.addEventListener('visibilitychange', run);
@@ -74,7 +77,7 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
       gone = true;
       clean();
       clearTimeout(wait);
-      ready.current?.(null);
+      ready.current?.(null, false);
       if (held && host.current?.contains(held.canvas)) {
         held.stop();
         held.canvas.remove();
@@ -87,7 +90,7 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
     if (calm) {
       city.stop();
       city.draw(0);
-    } else city.start();
+    } else wake.current(); // only if it's in view
   }, [city, calm]);
   useEffect(() => {
     city?.paint(SKIES[dark ? 'dark' : 'light'][answer]);
@@ -102,8 +105,13 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
     if (!city) return;
     let gone = false;
     void (async () => {
-      if (cat) await city.addCat(coat);
-      if (!gone) ready.current?.(city);
+      const came =
+        !cat ||
+        (await city.addCat(coat).then(
+          () => true,
+          () => false,
+        ));
+      if (!gone) ready.current?.(city, came);
     })();
     return () => {
       gone = true;

@@ -54,6 +54,7 @@ export class City {
   readonly camera = new PerspectiveCamera();
   readonly renderer: WebGLRenderer;
   cat: Cat | null = null;
+  private coming: Promise<Cat> | null = null;
   still = false;
   W = 20;
   wide = 600;
@@ -145,6 +146,11 @@ export class City {
     this.shadow.rotation.x = -Math.PI / 2;
     this.walker.add(this.shadow);
     this.fish.add(sprite(this.glow, 2.6));
+    // Phones take the graphics card away from sleeping tabs. Three.js puts everything back, and we draw it again
+    canvas.addEventListener('webglcontextrestored', () => {
+      r.shadowMap.needsUpdate = true;
+      if (!this.running) this.draw(0);
+    });
     void loadModel('fish')
       .then(async (m) => {
         const { root, bones, skeleton } = m.makeBones(),
@@ -161,16 +167,23 @@ export class City {
       .catch(() => {});
   }
   async addCat(coat: string, shells = 14): Promise<Cat> {
-    if (!this.cat) {
-      this.cat = new Cat(shells);
-      this.cat.group.scale.setScalar(0.84);
-      await this.cat.setPose('walk');
-      if (this.mood) this.cat.lit(catLight(this.mood));
-      await prepare(this.renderer, this.cat.group, this.camera, this.scene);
-      this.walker.add(this.cat.group);
-    }
-    this.cat.dress(coat);
-    return this.cat;
+    this.coming ??= this.fetchCat(shells).catch((error: unknown) => {
+      this.coming = null; // so the next page can try again
+      throw error;
+    });
+    const cat = await this.coming;
+    cat.dress(coat);
+    return cat;
+  }
+  private async fetchCat(shells: number): Promise<Cat> {
+    const cat = new Cat(shells);
+    cat.group.scale.setScalar(0.84);
+    await cat.setPose('walk');
+    await prepare(this.renderer, cat.group, this.camera, this.scene);
+    if (this.mood) cat.lit(catLight(this.mood));
+    this.walker.add(cat.group);
+    this.cat = cat;
+    return cat;
   }
 
   paint(m: Sky): void {
@@ -230,6 +243,7 @@ export class City {
     this.measure();
     this.world.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
+      if (o instanceof InstancedMesh) o.dispose();
     });
     this.scene.remove(this.world);
     this.world = new Group();
@@ -375,7 +389,7 @@ export class City {
   }
   goTo(x01: number): void {
     this.goal = Math.max(0.004, Math.min(0.996, x01)) * this.W;
-    if (this.still) {
+    if (this.still || !this.cat) {
       this.x = this.goal;
       this.y = this.roofAt(this.x);
       this.draw(0);

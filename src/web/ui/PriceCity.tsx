@@ -1,4 +1,4 @@
-import { type PointerEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rupees, showDay, today } from '../../shared/days';
 import type { Answer, Festival, Stretch } from '../../shared/types';
 import { plan } from '../lib/roofs';
@@ -50,6 +50,8 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
     box = useRef<HTMLDivElement>(null),
     [touched, setTouched] = useState(false),
     latest = useRef(street),
+    shown = useRef(street.to), // the day in the bubble
+    end = useRef(street.to),
     sizes = useRef<Sizes | null>(null),
     steered = useRef(false); // by the slider, which then keeps the day that was asked for while the cat walks there
   latest.current = street;
@@ -59,6 +61,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
 
   /** Puts the slider on a day, in words a screen reader can say. */
   const mark = (day: number) => {
+    shown.current = day;
     const { price: then } = latest.current.priceAt(latest.current.placeOf(day));
     if (!slider.current) return;
     slider.current.value = String(day);
@@ -118,6 +121,18 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
     },
     [tell],
   );
+  // On another street the same day is somewhere else, so the cat walks there
+  useEffect(() => {
+    const now = city.current;
+    if (!now) return;
+    const last = shown.current >= end.current, // still today, even if the tab slept until tomorrow
+      day = last ? street.to : Math.max(street.from, Math.min(street.to, shown.current));
+    end.current = street.to;
+    steered.current = true;
+    mark(day);
+    now.goTo(place(street.placeOf(day)));
+    if (!now.running) tell(now.catX);
+  }, [street, tell]);
   const goTo = (x: number) => {
     setTouched(true);
     city.current?.goTo(x);
