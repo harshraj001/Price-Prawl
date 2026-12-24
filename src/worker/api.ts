@@ -1,0 +1,268 @@
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import { today } from '../shared/days';
+import { shopForPos } from '../shared/shops';
+import type { Hit, Me } from '../shared/types';
+import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } from './account';
+import { addScore, getDeals, getGame } from './daily';
+import { type App, Oops } from './env';
+import { find } from './find';
+import { readNote } from './notes';
+import { create, createOptions, use, useOptions } from './passkeys';
+import { getProduct, isKey } from './products';
+import { isPushAddress, send } from './push';
+import { asHit, searchItems } from './sources/buyhatke';
+import { getExamples, refreshExamples } from './showcase';
+import { addWatch, getList } from './watching';
+
+type C = Context<App>;
+const price = z.number().int().min(1).max(100_000_000),
+  key = z.string().refine(isKey);
+async function body<T>(c: C, shape: z.ZodType<T>): Promise<T> {
+  const read = shape.safeParse(await c.req.json().catch(() => null));
+  if (!read.success) throw new Oops(400, { code: 'bad-input', error: "Something in that request wasn't right." });
+  return read.data;
+}
+const slowDown = async (limit: RateLimit, c: C, weight = '') => {
+  const { success } = await limit.limit({ key: `${c.req.header('cf-connecting-ip') ?? 'local'}${weight}` });
+  if (!success) throw new Oops(429, { code: 'too-fast', error: "That's a lot at once. Give it a minute." });
+};
+
+export const api = new Hono<App>();
+
+api.use(async (c, next) => {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    // Other sites can't send JSON here without the browser asking first, and we never say yes
+    const origin = c.req.header('origin');
+    if (
+      !c.req.header('content-type')?.startsWith('application/json') ||
+      (origin && origin !== new URL(c.req.url).origin)
+    )
+      throw new Oops(403, { code: 'bad-input', error: 'That request came from another site.' });
+    await slowDown(c.env.WRITES, c);
+  }
+  c.set('user', await whoIs(c));
+  c.header('cache-control', 'no-store');
+  await next();
+});
+
+/* Prices, open to everyone */
+api.get('/find', async (c) => {
+  await slowDown(c.env.LOOKUPS, c);
+  const { key, url, shop } = await find(c.env, (c.req.query('q') ?? '').slice(0, 2000));
+  // A shop's own page is read right here, because its address isn't part of the key
+  if (url && shop) await getProduct(c.env, key, { url, shop: { id: shop.id, name: shop.name } });
+  return c.json({ key });
+});
+api.get('/products/:key', async (c) => {
+  await slowDown(c.env.LOOKUPS, c);
+  return c.json(await getProduct(c.env, c.req.param('key')));
+});
+api.get('/search', async (c) => {
+  const q = (c.req.query('q') ?? '').trim().slice(0, 120),
+    pos = Number(c.req.query('shop')) || undefined;
+  if (q.length < 2) return c.json({ hits: [] });
+  await slowDown(c.env.LOOKUPS, c);
+  const items = await searchItems(q, pos && shopForPos(pos) ? pos : undefined);
+  return c.json({ hits: items.map(asHit).filter((hit): hit is Hit => !!hit) });
+});
+api.get('/examples', async (c) => {
+  const examples = await getExamples(c.env, today()),
+    enough = examples.length >= 3;
+  if (!enough) c.executionCtx.waitUntil(refreshExamples(c.env, 4)); // only on a brand new site
+  c.header('cache-control', enough ? 'public, max-age=600' : 'no-store');
+  return c.json({ examples });
+});
+api.get('/deals', async (c) => {
+  c.header('cache-control', 'public, max-age=300');
+  return c.json(await getDeals(c.env));
+});
+api.get('/daily', async (c) => {
+  c.header('cache-control', 'public, max-age=120');
+  return c.json(await getGame(c.env));
+});
+api.post('/daily', async (c) => {
+  const { day, score } = await body(c, z.object({ day: z.number().int(), score: z.number().int().min(0).max(500) }));
+  if (Math.abs(day - today()) > 1)
+    throw new Oops(400, { code: 'bad-input', error: "That game is over. Today's is ready." });
+  return c.json(await addScore(c.env, day, score));
+});
+api.get('/health', async (c) => {
+  const round = await readNote<Record<string, unknown>>(c.env, 'round'),
+    deals = await c.env.DB.prepare("SELECT at FROM notes WHERE name = 'deals'").first<{ at: number }>();
+  return c.json({
+    ok: !!round && Date.now() - round.at < 20 * 60_000,
+    lastRound: round?.at ?? null,
+    lastDeals: deals?.at ?? null,
+    round: round?.value ?? null,
+  });
+});
+
+/* Your list */
+api.get('/me', async (c) => {
+  const user = c.get('user'),
+    nobody: Me = {
+      signedIn: false,
+      passkeys: 0,
+      devices: 0,
+      push: false,
+      unread: 0,
+      pushKey: c.env.VAPID_PUBLIC ?? '',
+    };
+  if (!user) return c.json(nobody);
+  const row = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) AS passkeys, (SELECT COUNT(*) FROM sessions WHERE user_id = ?1) AS devices,
+     (SELECT COUNT(*) FROM pushes WHERE user_id = ?1) AS pushes, (SELECT COUNT(*) FROM catches WHERE user_id = ?1 AND read_at IS NULL) AS unread`,
+  )
+    .bind(user.id)
+    .first<{ passkeys: number; devices: number; pushes: number; unread: number }>();
+  return c.json({
+    ...nobody,
+    signedIn: true,
+    passkeys: row!.passkeys,
+    devices: row!.devices,
+    push: row!.pushes > 0,
+    unread: row!.unread,
+  } satisfies Me);
+});
+api.get('/list', async (c) => {
+  const user = c.get('user');
+  return c.json(user ? await getList(c.env, user.id) : { watches: [], catches: [], purchases: [], saved: 0 });
+});
+api.put('/list/:key', async (c) => {
+  const { target } = await body(c, z.object({ target: price })),
+    id = c.req.param('key');
+  if (!isKey(id)) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
+  const user = await needUser(c);
+  await addWatch(c.env, user.id, id, target);
+  return c.json({ ok: true });
+});
+api.patch('/list/:key', async (c) => {
+  const { paused } = await body(c, z.object({ paused: z.boolean() }));
+  await c.env.DB.prepare('UPDATE watches SET paused = ? WHERE user_id = ? AND key = ?')
+    .bind(paused ? 1 : 0, mustBe(c).id, c.req.param('key'))
+    .run();
+  return c.json({ ok: true });
+});
+api.delete('/list/:key', async (c) => {
+  await c.env.DB.prepare('DELETE FROM watches WHERE user_id = ? AND key = ?')
+    .bind(mustBe(c).id, c.req.param('key'))
+    .run();
+  return c.json({ ok: true });
+});
+api.post('/catches/read', async (c) => {
+  await c.env.DB.prepare('UPDATE catches SET read_at = ? WHERE user_id = ? AND read_at IS NULL')
+    .bind(Date.now(), mustBe(c).id)
+    .run();
+  return c.json({ ok: true });
+});
+api.post('/purchases', async (c) => {
+  const buy = await body(c, z.object({ key, name: z.string().min(1).max(240), price, usual: price })),
+    user = await needUser(c);
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT INTO purchases (user_id, key, name, price, usual, at) VALUES (?, ?, ?, ?, ?, ?)').bind(
+      user.id,
+      buy.key,
+      buy.name,
+      buy.price,
+      buy.usual,
+      Date.now(),
+    ),
+    c.env.DB.prepare('DELETE FROM watches WHERE user_id = ? AND key = ?').bind(user.id, buy.key),
+  ]);
+  return c.json({ ok: true });
+});
+api.delete('/purchases/:id', async (c) => {
+  await c.env.DB.prepare('DELETE FROM purchases WHERE user_id = ? AND id = ?')
+    .bind(mustBe(c).id, Number(c.req.param('id')) || 0)
+    .run();
+  return c.json({ ok: true });
+});
+
+/* Keeping it and moving it */
+api.post('/passkeys/new', async (c) => c.json(await createOptions(c)));
+api.post('/passkeys', async (c) => {
+  await create(
+    c,
+    await body(
+      c,
+      z.custom<RegistrationResponseJSON>(
+        (v) => typeof (v as RegistrationResponseJSON)?.response?.attestationObject === 'string',
+      ),
+    ),
+  );
+  return c.json({ ok: true });
+});
+api.post('/sign-in/options', async (c) => c.json(await useOptions(c)));
+api.post('/sign-in', async (c) => {
+  await use(
+    c,
+    await body(
+      c,
+      z.custom<AuthenticationResponseJSON>(
+        (v) => typeof (v as AuthenticationResponseJSON)?.response?.signature === 'string',
+      ),
+    ),
+  );
+  return c.json({ ok: true });
+});
+api.post('/move', async (c) => c.json({ code: await moveCode(c.env, (await needUser(c)).id), minutes: 10 }));
+api.post('/move/use', async (c) => {
+  await slowDown(c.env.WRITES, c, ':move');
+  const { code } = await body(c, z.object({ code: z.string().max(20) })),
+    ticket = await redeem(c.env, 'move', code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  if (!ticket?.user)
+    throw new Oops(404, {
+      code: 'not-found',
+      error: "That code has run out or isn't right. Make a new one on your other device.",
+    });
+  await switchTo(c, ticket.user);
+  return c.json({ ok: true });
+});
+api.post('/sign-out', async (c) => {
+  await signOut(c);
+  return c.json({ ok: true });
+});
+api.post('/forget', async (c) => {
+  await body(c, z.object({ sure: z.literal(true) }));
+  await forget(c);
+  return c.json({ ok: true });
+});
+
+/* Notifications */
+const device = z.object({
+  endpoint: z.string().max(1000).refine(isPushAddress),
+  keys: z.object({ p256dh: z.string().min(80).max(100), auth: z.string().min(16).max(40) }),
+});
+api.post('/push', async (c) => {
+  const { endpoint, keys } = await body(c, device),
+    user = await needUser(c);
+  await c.env.DB.prepare(
+    'INSERT INTO pushes (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth',
+  )
+    .bind(endpoint, user.id, keys.p256dh, keys.auth, Date.now())
+    .run();
+  return c.json({ ok: true });
+});
+api.post('/push/test', async (c) => {
+  const { endpoint } = await body(c, z.object({ endpoint: z.string().max(1000) })),
+    row = await c.env.DB.prepare('SELECT endpoint, p256dh, auth FROM pushes WHERE endpoint = ? AND user_id = ?')
+      .bind(endpoint, mustBe(c).id)
+      .first<{ endpoint: string; p256dh: string; auth: string }>();
+  if (!row) throw new Oops(404, { code: 'not-found', error: "This browser isn't set up for notifications." });
+  return c.json({
+    sent:
+      (await send(c.env, row, {
+        title: 'It works',
+        body: "This is how you'll hear when a price drops.",
+        url: '/list',
+        tag: 'test',
+      })) === 'sent',
+  });
+});
+api.delete('/push', async (c) => {
+  const { endpoint } = await body(c, z.object({ endpoint: z.string().max(1000) }));
+  await c.env.DB.prepare('DELETE FROM pushes WHERE endpoint = ? AND user_id = ?').bind(endpoint, mustBe(c).id).run();
+  return c.json({ ok: true });
+});
