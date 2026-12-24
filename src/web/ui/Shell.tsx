@@ -1,0 +1,136 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+import { type ReactNode, useEffect, useLayoutEffect } from 'react';
+import type { Answer } from '../../shared/types';
+import { meQuery } from '../lib/api';
+import { change, useCalm, useDark, useSettings } from '../lib/settings';
+import { setCalm, setCoat } from '../scene/cat/live';
+import { catPicture } from './CatSpot';
+import { show, useOpen } from './Dialog';
+import { BellIcon, HalfMoon, Paw, SearchIcon, ShopIcon, TagIcon } from './icons';
+import { InstallDialog } from './InstallDialog';
+import { KeepDialog } from './KeepDialog';
+import { PetDialog } from './PetDialog';
+import { Toaster } from './toast';
+
+/** Header, footer, dialogs, and whichever page is open. */
+export function Shell() {
+  const settings = useSettings(),
+    calm = useCalm(),
+    dark = useDark(),
+    open = useOpen(),
+    { data: me } = useQuery(meQuery),
+    path = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => setCalm(calm), [calm]);
+  useEffect(() => setCoat(settings.coat), [settings.coat]);
+  useEffect(() => {
+    document.getElementById('main')?.focus({ preventScroll: true });
+  }, [path]);
+  const unread = me?.unread ?? 0,
+    checking = /^\/(p|find)(\/|$)/.test(path);
+  return (
+    <>
+      <a className="skip" href="#main">
+        Skip to the page
+      </a>
+      <header className="bar">
+        <div className="wrap">
+          <Link to="/" className="logo">
+            <span className="mark">
+              <Paw />
+            </span>
+            Price-Prawl
+          </Link>
+          <nav aria-label="Main">
+            <Link to="/" activeOptions={{ exact: true }} {...(checking && { 'aria-current': 'page' as const })}>
+              <SearchIcon />
+              Check
+            </Link>
+            <Link to="/deals">
+              <TagIcon />
+              Deals
+            </Link>
+            <Link to="/list">
+              <span className="dot">
+                {unread > 0 && <i>{unread > 9 ? '9+' : unread}</i>}
+                <BellIcon />
+              </span>
+              My list{unread > 0 && <span className="sr">, {unread} new</span>}
+            </Link>
+            <Link to="/shops">
+              <ShopIcon />
+              Shops
+            </Link>
+          </nav>
+          <button
+            type="button"
+            className="icon pet"
+            aria-label={`Change ${settings.name}'s name, coat and movement`}
+            onClick={() => show('pet')}
+          >
+            <img src={catPicture(settings.coat, 'face')} alt="" width="40" height="40" />
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label={dark ? 'Switch to light' : 'Switch to dark'}
+            onClick={() => change({ theme: dark ? 'light' : 'dark' })}
+          >
+            <HalfMoon />
+          </button>
+        </div>
+      </header>
+      <Outlet />
+      <footer>
+        <div className="wrap">
+          <p>
+            Price histories come from{' '}
+            <a href="https://buyhatke.com" target="_blank" rel="noopener">
+              BuyHatke
+            </a>{' '}
+            and from the shops themselves. Prices change, so check at the shop before you pay. Price-Prawl earns nothing
+            when you buy.
+          </p>
+          <p className="links">
+            <Link to="/about">How it works and privacy</Link>
+            <Link to="/play">Play Pounce</Link>
+            <a href="https://github.com/harshraj001/Price-Prawl" target="_blank" rel="noopener">
+              Source code
+            </a>
+          </p>
+        </div>
+      </footer>
+      {open === 'pet' && <PetDialog onClose={() => show(null)} />}
+      {open === 'install' && <InstallDialog onClose={() => show(null)} />}
+      {open === 'keep' && <KeepDialog onClose={() => show(null)} />}
+      <Toaster />
+    </>
+  );
+}
+
+/** One page: a coloured top that sets the weather, and the rest underneath. */
+export function Page({
+  title,
+  weather,
+  top,
+  children,
+}: {
+  title: string;
+  weather: Answer | 'plain';
+  top: ReactNode;
+  children?: ReactNode;
+}) {
+  useLayoutEffect(() => {
+    document.body.dataset['a'] = weather;
+  }, [weather]);
+  useEffect(() => {
+    document.title = title;
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', location.origin + location.pathname);
+  }, [title]);
+  return (
+    <main id="main" tabIndex={-1}>
+      <div className="field">{top}</div>
+      {children}
+    </main>
+  );
+}
