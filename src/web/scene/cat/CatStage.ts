@@ -2,6 +2,8 @@ import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, Scene, Vector2
 import { Cat, type Mood, type Pose } from './Cat';
 import type { Light } from './fur';
 
+export { breathe, strandTexture } from './fur';
+
 export interface Framing {
   /** Height of the view in cat units. */ height: number;
   /** Where the ground sits, 0 at the bottom of the canvas, 1 at the top. */ ground: number;
@@ -38,7 +40,7 @@ export class CatStage {
   onFirst: (() => void) | null = null;
   private raf = 0;
   private last = 0;
-  private shown = false;
+  private ready = false;
   private slow = 0;
   private count = 0;
   private dpr: number;
@@ -71,11 +73,13 @@ export class CatStage {
     if (!this.cat.ready || this.cat.pose !== pose) await this.cat.setPose(pose);
     this.cat.mood = mood;
     this.resize();
-    this.draw(0);
-    if (!this.shown) {
-      this.shown = true;
+    if (!this.ready) {
+      // The graphics card prepares the fur in the background. Drawing at once would freeze the page until it's done
+      await this.renderer.compileAsync(this.scene, this.camera);
+      this.ready = true;
       this.onFirst?.();
     }
+    this.draw(0);
   }
   light(l: Light): void {
     this.cat.lit(l);
@@ -96,6 +100,7 @@ export class CatStage {
     this.cat.group.rotation.y = f.yaw;
   }
   draw(dt: number): void {
+    if (!this.ready) return;
     this.cat.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
