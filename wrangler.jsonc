@@ -7,6 +7,9 @@
   // The live address. For your own copy, use your domain, or delete "routes" and set "workers_dev" to true.
   "routes": [{ "pattern": "priceprawl.project67.qzz.io", "custom_domain": true }],
   "workers_dev": false,
+  // The database lives in Osaka and most answers ask it more than one thing, so the Worker runs next to it.
+  // For your own copy, `npx wrangler d1 execute price-prawl --remote --json --command "SELECT 1"` shows where yours is.
+  "placement": { "region": "aws:ap-northeast-3" },
   "preview_urls": false,
   "assets": {
     "directory": "dist",
