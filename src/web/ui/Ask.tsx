@@ -37,8 +37,9 @@ export function Ask({ start = '' }: { start?: string }) {
     buzz(30);
     catNow()?.cat.flinch();
   }, []);
+  /** With `instead`, the answer takes this page's place, or Back would land here and be sent forward again. */
   const check = useCallback(
-    async (raw: string) => {
+    async (raw: string, instead = false) => {
       const words = raw.trim(),
         mine = ++run.current;
       setProblem(null);
@@ -48,7 +49,7 @@ export function Ask({ start = '' }: { start?: string }) {
         return;
       }
       if (!hasLink(words)) {
-        void navigate({ to: '/find', search: { q: words } });
+        void navigate({ to: '/find', search: { q: words }, replace: instead });
         return;
       }
       const shop = shopIn(words);
@@ -60,7 +61,7 @@ export function Ask({ start = '' }: { start?: string }) {
         if (mine !== run.current) return;
         setNote('Going through its old prices');
         await cache.ensureQueryData(productQuery(key));
-        if (mine === run.current) await navigate({ to: '/p/$key', params: { key } });
+        if (mine === run.current) await navigate({ to: '/p/$key', params: { key }, replace: instead });
       } catch (error) {
         if (mine === run.current) refuse(problemOf(error));
       }
@@ -74,7 +75,7 @@ export function Ask({ start = '' }: { start?: string }) {
   useEffect(() => {
     if (start) {
       setText(start);
-      void check(start);
+      void check(start, true);
     }
     return () => {
       run.current++;
@@ -111,6 +112,8 @@ export function Ask({ start = '' }: { start?: string }) {
             onChange={(event) => {
               setText(event.target.value);
               setProblem(null);
+              run.current++; // whatever we were looking up isn't what they want any more
+              setBusy(false);
               setMood('listen');
               lookTowards(event.target, Math.min(0.9, 0.05 + event.target.value.length / 60));
             }}

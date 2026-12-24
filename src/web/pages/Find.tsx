@@ -10,16 +10,21 @@ import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
 
 export function Find() {
-  const { q } = useSearch({ strict: false }) as { q: string },
+  const { q, shop = 'All' } = useSearch({ strict: false }) as { q: string; shop?: string },
     navigate = useNavigate(),
     { name } = useSettings(),
     { data, isFetching, error } = useQuery(searchQuery(q)),
-    [text, setText] = useState(q),
-    [shop, setShop] = useState('All');
-  useEffect(() => {
-    setText(q);
-    setShop('All');
-  }, [q]);
+    [text, setText] = useState(q);
+  useEffect(() => setText(q), [q]);
+  // Kept in the address, so Back finds it as it was
+  const setShop = (next: string) =>
+    void navigate({
+      to: '/find',
+      search: { q, ...(next !== 'All' && { shop: next }) },
+      replace: true,
+      resetScroll: false,
+      viewTransition: false,
+    });
   const hits = data?.hits ?? [],
     shops = useMemo(() => {
       const count = new Map<string, number>();

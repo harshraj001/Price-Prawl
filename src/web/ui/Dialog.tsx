@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import type { Mood } from '../scene/cat/Cat';
 import { CatSpot } from './CatSpot';
+import { useNote } from './toast';
 
 /** A dialog with the cat sitting on its top edge. */
 export function Dialog({
@@ -16,7 +17,10 @@ export function Dialog({
 }) {
   const box = useRef<HTMLDialogElement>(null),
     id = useId(),
-    close = useRef(onClose);
+    note = useNote(),
+    close = useRef(onClose),
+    pressed = useRef<EventTarget | null>(null),
+    said = useRef(title);
   close.current = onClose;
   useEffect(() => {
     const dialog = box.current!;
@@ -32,14 +36,27 @@ export function Dialog({
       dialog.close();
     };
   }, []);
+  useEffect(() => {
+    // The button that brought us here is gone by now, and a new title is worth hearing
+    if (said.current !== title) box.current?.querySelector('h2')?.focus();
+    said.current = title;
+  }, [title]);
   return (
     <dialog
       ref={box}
       aria-labelledby={id}
+      onPointerDown={(event) => {
+        pressed.current = event.target;
+      }}
       onClick={(event) => {
-        if (event.target === box.current) box.current.close();
+        // Only a press that also began outside. Selecting text and letting go out there isn't a goodbye
+        if (event.target === box.current && pressed.current === box.current) box.current.close();
       }}
     >
+      {/* Everything outside an open dialog is silent, so messages are repeated in here for screen readers */}
+      <p className="sr" role="status">
+        {note?.text}
+      </p>
       <div className="perch">
         <CatSpot mood={mood} />
         <div className="dlg">

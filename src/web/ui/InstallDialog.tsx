@@ -7,7 +7,8 @@ import { PushButton } from './PushButton';
 /** Adds the app to the home screen, or says how to do it by hand. */
 export function InstallDialog({ onClose }: { onClose: () => void }) {
   const { name } = useSettings(),
-    [done, setDone] = useState(isInstalled());
+    [done, setDone] = useState(isInstalled()),
+    [offered, setOffered] = useState(canInstall());
   if (done)
     return (
       <Dialog title={`${name} lives here now`} mood="happy" onClose={onClose}>
@@ -19,7 +20,7 @@ export function InstallDialog({ onClose }: { onClose: () => void }) {
     );
   return (
     <Dialog title={`Put ${name} on your phone`} onClose={onClose}>
-      {canInstall() ? (
+      {offered ? (
         <>
           <p className="say-it">It opens like any other app and takes up almost no space.</p>
           <button
@@ -28,6 +29,7 @@ export function InstallDialog({ onClose }: { onClose: () => void }) {
             onClick={() =>
               void install().then((answer) => {
                 if (answer === 'yes') setDone(true);
+                else setOffered(false); // the browser asks only once, so from here on it's by hand
               })
             }
           >

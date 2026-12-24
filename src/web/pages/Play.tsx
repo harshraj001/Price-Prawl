@@ -8,7 +8,7 @@ import type { DailyRound } from '../../shared/types';
 import { call, dailyQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { plan, seedOf } from '../lib/roofs';
-import { useSettings } from '../lib/settings';
+import { useCalm, useSettings } from '../lib/settings';
 import type { Rooftops } from '../scene/city/live';
 import { CatSpot } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
@@ -105,6 +105,10 @@ export function Play() {
 type Stage = 'ready' | 'running' | 'landed';
 function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number; onEnd: (scores: number[]) => void }) {
   const { name } = useSettings(),
+    calm = useCalm(),
+    [cat, setCat] = useState<'coming' | 'here' | 'lost'>('coming'),
+    [attempt, setAttempt] = useState(0),
+    changed = useRef(0),
     [round, setRound] = useState(0),
     [stage, setStage] = useState<Stage>('ready'),
     [scores, setScores] = useState<number[]>([]),
@@ -153,14 +157,28 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
         const box = roofs.canvas.getBoundingClientRect();
         burst([box.left + roofs.catX * box.width, box.top + roofs.catTop + 30], ['fish', 'heart', 'star'], 18);
       }
+      if (calm) {
+        roofs.still = true; // it only moved for the run
+        roofs.stop();
+      }
       if (!roofs.running) roofs.draw(0);
     },
-    [street, now],
+    [street, now, calm],
   );
+  useEffect(() => {
+    changed.current = performance.now();
+  }, [stage]);
   const act = useCallback(() => {
     const roofs = city.current;
+    // The second half of a double tap was meant for the button that was there before
+    if (performance.now() - changed.current < 400) return;
     if (stage === 'ready') {
-      if (!roofs) return;
+      if (cat === 'lost') {
+        setCat('coming');
+        setAttempt((before) => before + 1);
+        return;
+      }
+      if (!roofs || cat !== 'here') return;
       roofs.still = false;
       roofs.start();
       setStage('running');
@@ -177,11 +195,12 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
       setSide('');
       setTold({ title: 'Pounce!', text: '' });
     }
-  }, [stage, last, round, scores, land, tell, onEnd]);
+  }, [stage, cat, last, round, scores, land, tell, onEnd]);
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (
         event.code === 'Space' &&
+        !event.repeat &&
         (event.target === document.body || event.target === document.getElementById('main'))
       ) {
         event.preventDefault();
@@ -191,8 +210,9 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
     addEventListener('keydown', press);
     return () => removeEventListener('keydown', press);
   }, [act]);
-  const ready = useCallback((roofs: Rooftops | null) => {
+  const ready = useCallback((roofs: Rooftops | null, came: boolean) => {
     city.current = roofs;
+    setCat(came ? 'here' : roofs ? 'lost' : 'coming');
     if (roofs) {
       roofs.showFish = false;
       roofs.draw(0);
@@ -208,12 +228,13 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
           <div className="wrap game">
             <h1>{told.title}</h1>
             <p role="status">
-              {told.text || (
-                <>
-                  {round ? `Round ${round + 1}: ` : `${name} runs through half a year of real prices. First up: `}
-                  {shortName(now.name, 56)}. Tap when you think the price is at its lowest.
-                </>
-              )}
+              {told.text ||
+                (cat === 'lost' && `${name} couldn't get up here. Check your connection and try again.`) || (
+                  <>
+                    {round ? `Round ${round + 1}: ` : `${name} runs through half a year of real prices. First up: `}
+                    {shortName(now.name, 56)}. Tap when you think the price is at its lowest.
+                  </>
+                )}
             </p>
             <div className="paws" role="img" aria-label={`Round ${round + 1} of ${rounds.length}`}>
               {rounds.map((_, i) => (
@@ -232,7 +253,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
               }
             }}
           >
-            <CityView data={street.city} answer="buy" cat grow={round} onReady={ready} />
+            <CityView data={street.city} answer="buy" cat grow={round} onReady={ready} key={attempt} />
             <div className={`ticker${stage === 'running' ? ' on' : ''}`} ref={live} aria-hidden="true" />
             {now.image && stage !== 'running' && (
               <div className={`prize${side}`}>
@@ -241,16 +262,29 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
             )}
           </div>
           <div className="play">
-            <button type="button" ref={button} className="btn gold" onClick={act}>
-              {stage === 'ready'
-                ? round
-                  ? 'Go'
-                  : 'Start'
-                : stage === 'running'
-                  ? 'Pounce!'
-                  : last
-                    ? 'See my score'
-                    : 'Next round'}
+            <button
+              type="button"
+              ref={button}
+              className="btn gold"
+              disabled={stage === 'ready' && cat === 'coming'}
+              onKeyDown={(event) => {
+                if (event.repeat) event.preventDefault(); // a held key isn't many presses
+              }}
+              onClick={act}
+            >
+              {stage === 'ready' && cat !== 'here'
+                ? cat === 'lost'
+                  ? 'Try again'
+                  : 'Getting ready'
+                : stage === 'ready'
+                  ? round
+                    ? 'Go'
+                    : 'Start'
+                  : stage === 'running'
+                    ? 'Pounce!'
+                    : last
+                      ? 'See my score'
+                      : 'Next round'}
             </button>
           </div>
         </>
