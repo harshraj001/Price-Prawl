@@ -19,6 +19,11 @@ addEventListener('vite:preloadError', (event) => {
   location.reload();
 });
 
+// Leaving before a page has finished sliding in is fine, and no reason for an error in the console
+addEventListener('unhandledrejection', (event) => {
+  if (/view ?transition/i.test(String((event.reason as Error | null)?.message))) event.preventDefault();
+});
+
 const router = makeRouter({ defaultViewTransition: !isCalm() && 'startViewTransition' in document });
 
 createRoot(document.getElementById('root')!).render(
