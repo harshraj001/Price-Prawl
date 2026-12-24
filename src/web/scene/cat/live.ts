@@ -1,6 +1,7 @@
 import type { Mood, Pose } from './Cat';
 import type { CatStage } from './CatStage';
 import type { Light } from './fur';
+import { breathe } from '../prepare';
 
 /**
  * There is one live cat for the whole site. It sits wherever a page or dialog last asked for it,
@@ -53,7 +54,7 @@ document.addEventListener('visibilitychange', run);
 
 function load(): Promise<CatStage | null> {
   loading ??= import('./CatStage')
-    .then(async ({ CatStage: Stage, canDraw, breathe, strandTexture }) => {
+    .then(async ({ CatStage: Stage, canDraw, strandTexture }) => {
       if (!canDraw()) return null;
       await breathe();
       strandTexture();

@@ -7,6 +7,7 @@ import { shortName } from '../../shared/names';
 import type { Watch } from '../../shared/types';
 import { call, client, listQuery, meQuery, productQuery, problemOf, useChange } from '../lib/api';
 import { burst, buzz, chime, middle, roll } from '../lib/joy';
+import { turnOff } from '../lib/push';
 import { useCalm, useSettings } from '../lib/settings';
 import { AskDialog } from '../ui/AskDialog';
 import { CatSpot } from '../ui/CatSpot';
@@ -362,11 +363,22 @@ function Item({
 }
 function Leave() {
   const [sure, setSure] = useState(false),
-    refresh = () => {
+    [busy, setBusy] = useState(false);
+  const leave = async (path: string, body: object, done: string) => {
+    setBusy(true);
+    try {
+      await turnOff().catch(() => {}); // or this device would keep hearing about a list it no longer has
+      await call(path, { body });
+      setSure(false);
       client.removeQueries({ queryKey: ['list'] });
       void client.invalidateQueries({ queryKey: ['me'] });
       void client.invalidateQueries({ queryKey: ['list'] });
-    };
+      toast(done);
+    } catch (problem) {
+      toast(problemOf(problem).error);
+    }
+    setBusy(false);
+  };
   return (
     <section className="s slim">
       <div className="wrap row quiet">
@@ -376,16 +388,8 @@ function Leave() {
             <button
               type="button"
               className="btn ghost small"
-              onClick={() =>
-                void call('/forget', { body: { sure: true } }).then(
-                  () => {
-                    setSure(false);
-                    refresh();
-                    toast('All deleted');
-                  },
-                  (problem: unknown) => toast(problemOf(problem).error),
-                )
-              }
+              disabled={busy}
+              onClick={() => void leave('/forget', { sure: true }, 'All deleted')}
             >
               Yes, delete it all
             </button>
@@ -398,12 +402,8 @@ function Leave() {
             <button
               type="button"
               className="txt"
-              onClick={() =>
-                void call('/sign-out', { body: {} }).then(() => {
-                  refresh();
-                  toast('Signed out on this device');
-                })
-              }
+              disabled={busy}
+              onClick={() => void leave('/sign-out', {}, 'Signed out on this device')}
             >
               Sign out here
             </button>

@@ -8,7 +8,7 @@ import { show } from './Dialog';
 import { toast } from './toast';
 
 /** Turns notifications on, and explains what to do when this browser won't allow it. */
-export function PushButton({ className = 'btn solid', quiet = false }: { className?: string; quiet?: boolean }) {
+export function PushButton() {
   const { name } = useSettings(),
     { data: me } = useQuery(meQuery),
     cache = useQueryClient(),
@@ -39,8 +39,9 @@ export function PushButton({ className = 'btn solid', quiet = false }: { classNa
     setBusy(false);
   };
 
-  if (state === 'on')
-    return quiet ? null : (
+  // The list may have been deleted from another device, and then nobody would send anything here
+  if (state === 'on' && me.push)
+    return (
       <div className="row">
         <p className="hint">{name} can notify you on this device.</p>
         <button
@@ -84,7 +85,7 @@ export function PushButton({ className = 'btn solid', quiet = false }: { classNa
   if (state === 'needs-install')
     return (
       <div>
-        <button type="button" className={className} onClick={() => show('install')}>
+        <button type="button" className="btn solid" onClick={() => show('install')}>
           Put {name} on my phone
         </button>
         <p className="hint">iPhones only allow notifications after that. Drops always show up in your list too.</p>
@@ -95,7 +96,7 @@ export function PushButton({ className = 'btn solid', quiet = false }: { classNa
       <p className="hint">This browser can't show notifications. Drops show up in your list, so check back here.</p>
     );
   return (
-    <button type="button" className={className} disabled={busy} onClick={() => void run(() => turnOn(me))}>
+    <button type="button" className="btn solid" disabled={busy} onClick={() => void run(() => turnOn(me))}>
       {busy ? 'One moment' : 'Notify me on this device'}
     </button>
   );
