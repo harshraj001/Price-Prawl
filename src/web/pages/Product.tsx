@@ -5,7 +5,7 @@ import { calendar, DAY, rupees, showDay, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import { tabTitle } from '../../shared/pages';
 import type { Offer, Product as Item, ProductView, Verdict } from '../../shared/types';
-import { WORDS } from '../../shared/verdict';
+import { ENOUGH_DAYS, WORDS } from '../../shared/verdict';
 import { call, listQuery, problemOf, productQuery, useChange } from '../lib/api';
 import { burst, chime, middle, roll } from '../lib/joy';
 import { seedOf } from '../lib/roofs';
@@ -40,7 +40,7 @@ export function Product() {
         <div className="loading" />
       </Page>
     );
-  if (error || !data) return <Broken error={error} retry={() => void refetch()} />;
+  if (!data) return <Broken error={error} retry={() => void refetch()} />;
   return <Found key={key} view={data} />;
 }
 
@@ -53,8 +53,10 @@ function why(item: Item, verdict: Verdict, name: string) {
       </>
     ) : item.source === 'shop' ? (
       <>
-        {item.shopName} doesn't publish old prices. {name} starts keeping them today, so track it and the answer gets
-        better every day.
+        {item.shopName} doesn't publish old prices.{' '}
+        {days > 1
+          ? `${name} has ${days} days of them so far and needs ${ENOUGH_DAYS} to judge. Track it, and none are missed.`
+          : `${name} starts keeping them today, so track it and the answer gets better every day.`}
       </>
     ) : (
       <>
@@ -79,7 +81,12 @@ function why(item: Item, verdict: Verdict, name: string) {
         months. It usually sells for <b>{rupees(usual!)}</b>.
       </>
     ) : (
-      <>It hasn't been cheaper in six months. The price hardly moves, so there's little to wait for.</>
+      <>
+        {item.price <= low!
+          ? "It hasn't been cheaper in six months."
+          : `It's within ${rupees(item.price - low! + 1)} of the lowest price in six months.`}{' '}
+        The price hardly moves, so there's little to wait for.
+      </>
     );
   if (!item.inStock)
     return (

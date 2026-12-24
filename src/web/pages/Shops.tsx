@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { levelOf, SHOPS } from '../../shared/shops';
+import { levelOf, shopForHost, SHOPS } from '../../shared/shops';
 import type { Level, Shop } from '../../shared/types';
 import { hasLink } from '../lib/links';
 import { useSettings } from '../lib/settings';
@@ -45,10 +45,12 @@ export function Shops() {
       .toLowerCase()
       .replace(/^https?:\/\/(www\.)?/, '')
       .split('/')[0]!,
-    found = useMemo(
-      () => SHOPS.filter((shop) => shop.name.toLowerCase().includes(q) || shop.hosts.some((host) => host.includes(q))),
-      [q],
-    ),
+    found = useMemo(() => {
+      const exact = /\.[a-z]{2,}$/.test(q) ? shopForHost(q) : null; // any of its addresses, such as dl.flipkart.com
+      return exact
+        ? [exact]
+        : SHOPS.filter((shop) => shop.name.toLowerCase().includes(q) || shop.hosts.some((host) => host.includes(q)));
+    }, [q]),
     only = found.length === 1 ? found[0]! : null;
   const answer = !q
     ? `${has('history')} with full history, ${has('live')} with live prices, and ${has('compare')} compared with the rest.`
