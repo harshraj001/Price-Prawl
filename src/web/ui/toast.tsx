@@ -28,6 +28,7 @@ export function Toaster() {
       };
     },
     () => note,
+    () => note,
   );
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {

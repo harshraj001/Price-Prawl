@@ -77,7 +77,7 @@ export function Find() {
     >
       <section className="s tight">
         <div className="wrap">
-          {shops.length > 1 && (
+          {(shops.length > 1 || (isFetching && !data)) && (
             <div className="chips" role="group" aria-label="Shop">
               <button type="button" aria-pressed={shop === 'All'} onClick={() => setShop('All')}>
                 All shops

@@ -82,4 +82,5 @@ export const useOpen = (): Open =>
       };
     },
     () => open,
+    () => open,
   );
