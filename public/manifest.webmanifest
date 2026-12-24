@@ -1,0 +1,29 @@
+{
+  "name": "Price-Prawl",
+  "short_name": "Price-Prawl",
+  "description": "Buy it now, or wait? Checks a product's old prices and tells you.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "en-IN",
+  "background_color": "#00695f",
+  "theme_color": "#00695f",
+  "categories": ["shopping", "utilities"],
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My list", "url": "/list" },
+    { "name": "Today's deals", "url": "/deals" },
+    { "name": "Play Pounce", "url": "/play" }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}
