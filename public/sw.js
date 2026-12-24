@@ -1,7 +1,11 @@
 /* Shows notifications, and opens the app when there's no internet. Prices are never served from here. */
-const SHELL = 'prawl-1';
+// The build fills these in
+const VERSION = 'dev',
+  BUILT = [];
+const SHELL = `prawl-${VERSION}`;
 const FIRST = [
   '/',
+  ...BUILT,
   '/fonts/anek-latin.woff2',
   '/fonts/anek-rupee.woff2',
   '/cats/calico-puzzled.webp',
@@ -44,8 +48,8 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // Built files carry a fingerprint in their name, so a saved copy is never out of date
-  if (/^\/(assets|fonts|cats|models|art)\//.test(url.pathname)) {
+  // Kept until the next version of the site clears everything out
+  if (/^\/(assets|fonts|cats|art)\//.test(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
         (saved) =>

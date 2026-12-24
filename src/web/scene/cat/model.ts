@@ -26,7 +26,8 @@ export interface Model {
   makeBones(): { root: Bone; bones: Record<string, Bone>; skeleton: Skeleton };
 }
 
-const cache = new Map<string, Promise<Model>>();
+const FILES = import.meta.glob<string>('./models/*.bin', { query: '?url', import: 'default', eager: true }),
+  cache = new Map<string, Promise<Model>>();
 
 /** Loads one of the sculpted models made by tools/models. The file layout is described there. */
 export function loadModel(name: string): Promise<Model> {
@@ -42,7 +43,7 @@ export function loadModel(name: string): Promise<Model> {
 }
 
 async function read(name: string): Promise<Model> {
-  const res = await fetch(`/models/${name}.bin`);
+  const res = await fetch(FILES[`./models/${name}.bin`]!);
   if (!res.ok || !res.body) throw new Error(`Model ${name}: ${res.status}`);
   const raw = await res.arrayBuffer(),
     first = new Uint8Array(raw, 0, 2);
