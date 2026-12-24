@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { PAGES, tabTitle } from '../../shared/pages';
 import { levelOf, SHOPS } from '../../shared/shops';
 import { useSettings } from '../lib/settings';
 import { CatSpot } from '../ui/CatSpot';
@@ -10,7 +11,7 @@ export function About() {
     live = SHOPS.filter((shop) => levelOf(shop) === 'live').length;
   return (
     <Page
-      title="How it works and privacy | Price-Prawl"
+      title={tabTitle(PAGES['/about'].title)}
       weather="buy"
       top={
         <div className="wrap ph">

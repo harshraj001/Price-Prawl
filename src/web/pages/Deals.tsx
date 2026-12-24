@@ -1,18 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
-import { dealsQuery, problemOf } from '../lib/api';
+import { PAGES, tabTitle } from '../../shared/pages';
+import { dealsQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useCalm, useSettings } from '../lib/settings';
 import { DealCard, Waiting } from '../ui/Cards';
 import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
+import { Broken } from './Broken';
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 export function Deals() {
   const { name } = useSettings(),
     calm = useCalm(),
-    { data, isPending, error } = useQuery(dealsQuery),
+    { data, isPending, error, refetch } = useQuery(dealsQuery),
     [group, setGroup] = useState('All'),
     [order, setOrder] = useState<'off' | 'price'>('off'),
     [lit, setLit] = useState<string | null>(null),
@@ -57,9 +59,10 @@ export function Deals() {
     }
     picking.current = false;
   };
+  if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   return (
     <Page
-      title="Cheaper than usual today | Price-Prawl"
+      title={tabTitle(PAGES['/deals'].title)}
       weather="buy"
       top={
         <div className="wrap ph">
@@ -76,54 +79,48 @@ export function Deals() {
     >
       <section className="s tight">
         <div className="wrap">
-          {error ? (
-            <p className="lead">{problemOf(error).error}</p>
-          ) : (
-            <>
-              <div className="chips" role="group" aria-label="Kind">
-                {groups.map((label) => (
-                  <button
-                    type="button"
-                    key={label}
-                    aria-pressed={label === group}
-                    onClick={() => {
-                      setGroup(label);
-                      setWon(null);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="seg" role="group" aria-label="Order">
-                <button type="button" aria-pressed={order === 'off'} onClick={() => setOrder('off')}>
-                  Biggest drop
-                </button>
-                <button type="button" aria-pressed={order === 'price'} onClick={() => setOrder('price')}>
-                  Lowest price
-                </button>
-              </div>
-              <h2 className="sr">Deals</h2>
-              <div className="grid" ref={grid}>
-                {isPending ? (
-                  <Waiting />
-                ) : (
-                  shown.map((deal) => (
-                    <DealCard
-                      deal={deal}
-                      key={deal.key}
-                      className={deal.key === lit ? 'lit' : deal.key === won ? 'won' : ''}
-                    />
-                  ))
-                )}
-              </div>
-              {data && data.at > 0 && (
-                <p className="cap">
-                  Prices read {new Date(data.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}.
-                  Open one to see its price now.
-                </p>
-              )}
-            </>
+          <div className="chips" role="group" aria-label="Kind">
+            {groups.map((label) => (
+              <button
+                type="button"
+                key={label}
+                aria-pressed={label === group}
+                onClick={() => {
+                  setGroup(label);
+                  setWon(null);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="seg" role="group" aria-label="Order">
+            <button type="button" aria-pressed={order === 'off'} onClick={() => setOrder('off')}>
+              Biggest drop
+            </button>
+            <button type="button" aria-pressed={order === 'price'} onClick={() => setOrder('price')}>
+              Lowest price
+            </button>
+          </div>
+          <h2 className="sr">Deals</h2>
+          <div className="grid" ref={grid}>
+            {isPending ? (
+              <Waiting />
+            ) : (
+              shown.map((deal) => (
+                <DealCard
+                  deal={deal}
+                  key={deal.key}
+                  className={deal.key === lit ? 'lit' : deal.key === won ? 'won' : ''}
+                />
+              ))
+            )}
+          </div>
+          {data && data.at > 0 && (
+            <p className="cap">
+              Prices read {new Date(data.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Open
+              one to see its price now.
+            </p>
           )}
         </div>
       </section>
