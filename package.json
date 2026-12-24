@@ -15,8 +15,8 @@
   },
   "scripts": {
     "dev": "node tools/dev.mjs",
-    "build": "vite build",
-    "preview": "vite build && wrangler dev",
+    "build": "vite build && node tools/first-frame.mjs",
+    "preview": "npm run build && wrangler dev",
     "typecheck": "wrangler types && tsc -p tsconfig.json && tsc -p tsconfig.worker.json",
     "lint": "oxlint",
     "test": "vitest run",

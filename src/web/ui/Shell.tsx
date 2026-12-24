@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useLayoutEffect } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import type { Answer } from '../../shared/types';
 import { meQuery } from '../lib/api';
 import { change, useCalm, useDark, useSettings } from '../lib/settings';
@@ -8,10 +8,17 @@ import { setCalm, setCoat } from '../scene/cat/live';
 import { catPicture } from './CatSpot';
 import { show, useOpen } from './Dialog';
 import { BellIcon, HalfMoon, Paw, SearchIcon, ShopIcon, TagIcon } from './icons';
-import { InstallDialog } from './InstallDialog';
-import { KeepDialog } from './KeepDialog';
-import { PetDialog } from './PetDialog';
 import { Toaster } from './toast';
+
+// Dialogs load after the page, so the first look is quick and the first click is too
+const load = {
+  pet: () => import('./PetDialog'),
+  install: () => import('./InstallDialog'),
+  keep: () => import('./KeepDialog'),
+};
+const PetDialog = lazy(async () => ({ default: (await load.pet()).PetDialog })),
+  InstallDialog = lazy(async () => ({ default: (await load.install()).InstallDialog })),
+  KeepDialog = lazy(async () => ({ default: (await load.keep()).KeepDialog }));
 
 /** Header, footer, dialogs, and whichever page is open. */
 export function Shell() {
@@ -21,10 +28,17 @@ export function Shell() {
     open = useOpen(),
     { data: me } = useQuery(meQuery),
     path = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => {
+    const timer = setTimeout(() => void Promise.allSettled(Object.values(load).map((get) => get())), 3000);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => setCalm(calm), [calm]);
   useEffect(() => setCoat(settings.coat), [settings.coat]);
+  const last = useRef(path);
   useEffect(() => {
-    document.getElementById('main')?.focus({ preventScroll: true });
+    // Moving to another page puts screen readers and the Tab key at its start. The first page is there already
+    if (last.current !== path) document.getElementById('main')?.focus({ preventScroll: true });
+    last.current = path;
   }, [path]);
   const unread = me?.unread ?? 0,
     checking = /^\/(p|find)(\/|$)/.test(path);
@@ -100,9 +114,11 @@ export function Shell() {
           </p>
         </div>
       </footer>
-      {open === 'pet' && <PetDialog onClose={() => show(null)} />}
-      {open === 'install' && <InstallDialog onClose={() => show(null)} />}
-      {open === 'keep' && <KeepDialog onClose={() => show(null)} />}
+      <Suspense fallback={null}>
+        {open === 'pet' && <PetDialog onClose={() => show(null)} />}
+        {open === 'install' && <InstallDialog onClose={() => show(null)} />}
+        {open === 'keep' && <KeepDialog onClose={() => show(null)} />}
+      </Suspense>
       <Toaster />
     </>
   );

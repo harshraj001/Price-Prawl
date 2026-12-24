@@ -10,7 +10,22 @@ export async function productPage(c: C): Promise<Response> {
   const page = await c.env.ASSETS.fetch(new URL('/', c.req.url)),
     key = c.req.param('key') ?? '',
     row = await c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key).first<{ data: string }>();
-  if (!row) return page;
+  // The home page is drawn into the file for a quick start. A product page starts empty, and asks for its prices at once
+  const out = new HTMLRewriter()
+    .on('#root', {
+      element: (e) => {
+        e.setInnerContent('');
+      },
+    })
+    .on('head', {
+      element: (e) => {
+        if (/^[\w-]+$/.test(key))
+          e.append(`<link rel="preload" href="/api/products/${key}" as="fetch" crossorigin="anonymous">`, {
+            html: true,
+          });
+      },
+    });
+  if (!row) return out.transform(page);
   const product = JSON.parse(row.data) as Product,
     verdict = judge(product),
     title = `${verdict.answer === 'unsure' ? 'Price of' : WORDS[verdict.answer]} ${product.name}`.slice(0, 110),
@@ -21,7 +36,7 @@ export async function productPage(c: C): Promise<Response> {
       e.setAttribute('content', value);
     },
   });
-  const out = new HTMLRewriter()
+  out
     .on('title', {
       element: (e) => {
         e.setInnerContent(`${product.name.slice(0, 80)} | Price-Prawl`);

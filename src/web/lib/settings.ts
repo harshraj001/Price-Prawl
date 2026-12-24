@@ -68,7 +68,12 @@ const onResize = (listener: () => void) => {
   addEventListener('resize', listener);
   return () => removeEventListener('resize', listener);
 };
-export const useWidth = (): number => useSyncExternalStore(onResize, () => innerWidth);
-export const useSettings = (): Settings => useSyncExternalStore(subscribe, settings);
-export const useCalm = (): boolean => useSyncExternalStore(subscribe, isCalm);
-export const useDark = (): boolean => useSyncExternalStore(subscribe, isDark);
+export const useWidth = (): number =>
+  useSyncExternalStore(
+    onResize,
+    () => innerWidth,
+    () => innerWidth,
+  );
+export const useSettings = (): Settings => useSyncExternalStore(subscribe, settings, settings);
+export const useCalm = (): boolean => useSyncExternalStore(subscribe, isCalm, isCalm);
+export const useDark = (): boolean => useSyncExternalStore(subscribe, isDark, isDark);
