@@ -40,14 +40,16 @@ export async function turnOn(me: Me): Promise<PushState> {
   await call('/push', { body: { endpoint, keys } });
   return 'on';
 }
+const subscribed = async (): Promise<PushSubscription | null> =>
+  (await (await worker())?.pushManager?.getSubscription()) ?? null;
 export async function turnOff(): Promise<void> {
-  const subscription = await (await worker())?.pushManager.getSubscription();
+  const subscription = await subscribed();
   if (!subscription) return;
   await call('/push', { method: 'DELETE', body: { endpoint: subscription.endpoint } }).catch(() => {});
   await subscription.unsubscribe();
 }
 export async function tryIt(): Promise<boolean> {
-  const subscription = await (await worker())?.pushManager.getSubscription();
+  const subscription = await subscribed();
   return (
     !!subscription && (await call<{ sent: boolean }>('/push/test', { body: { endpoint: subscription.endpoint } })).sent
   );
