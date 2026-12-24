@@ -1,0 +1,34 @@
+import { Hono } from 'hono';
+import { api } from './api';
+import { type App, type Bindings, Oops } from './env';
+import { productPage, sitemap } from './pages';
+import { goRound } from './round';
+
+const app = new Hono<App>();
+app.route('/api', api);
+app.all('/api/*', () => {
+  throw new Oops(404, { code: 'not-found', error: "There's nothing at that address." });
+});
+app.get('/p/:key/:name?', productPage);
+app.get('/sitemap.xml', sitemap);
+app.get('/robots.txt', (c) =>
+  c.text(`User-agent: *\nDisallow: /api/\nDisallow: /list\n\nSitemap: ${c.env.ORIGIN}/sitemap.xml\n`),
+);
+app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+
+app.onError((error, c) => {
+  if (error instanceof Oops)
+    return c.json(error.body, error.status, error.status === 429 ? { 'retry-after': '60' } : {});
+  console.error(c.req.method, new URL(c.req.url).pathname, error);
+  return c.json(
+    { code: 'broken', error: "Something broke on our side. Try again, and if it keeps happening, it's not you." },
+    500,
+  );
+});
+
+export default {
+  fetch: app.fetch,
+  scheduled: (event, env, ctx) => {
+    ctx.waitUntil(goRound(env, Math.floor(event.scheduledTime / 60_000)));
+  },
+} satisfies ExportedHandler<Bindings>;
