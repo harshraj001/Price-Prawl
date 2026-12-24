@@ -27,6 +27,7 @@ import {
   type Bone,
 } from 'three';
 import { Cat } from '../cat/Cat';
+import { breathe } from '../cat/fur';
 import { gloss, lightGloss } from '../cat/gloss';
 import { loadModel } from '../cat/model';
 import { build, type Festival, type Roof } from './build';
@@ -55,6 +56,8 @@ export class City {
   cat: Cat | null = null;
   still = false;
   W = 20;
+  wide = 600;
+  private high = 340;
   onStep: ((x: number) => void) | null = null;
   private readonly s = shared();
   private readonly wall = wallMaterial(this.s);
@@ -94,6 +97,8 @@ export class City {
   private run: { from: number; to: number; ms: number; t: number; end: () => void } | null = null;
   private grow = 1;
   private growing = false;
+  private ready = false;
+  private warming = false;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -141,7 +146,7 @@ export class City {
     this.walker.add(this.shadow);
     this.fish.add(sprite(this.glow, 2.6));
     void loadModel('fish')
-      .then((m) => {
+      .then(async (m) => {
         const { root, bones, skeleton } = m.makeBones(),
           g = new SkinnedMesh(m.geometry.clone(), this.fishMat);
         g.add(root);
@@ -149,6 +154,7 @@ export class City {
         g.frustumCulled = false;
         g.scale.setScalar(1.15);
         this.fishTail = bones['tail']!;
+        await this.renderer.compileAsync(g, this.camera, this.scene);
         this.fish.add(g);
         this.draw(0);
       })
@@ -158,9 +164,10 @@ export class City {
     if (!this.cat) {
       this.cat = new Cat(shells);
       this.cat.group.scale.setScalar(0.84);
-      this.walker.add(this.cat.group);
       await this.cat.setPose('walk');
       if (this.mood) this.cat.lit(catLight(this.mood));
+      await this.renderer.compileAsync(this.cat.group, this.camera, this.scene);
+      this.walker.add(this.cat.group);
     }
     this.cat.dress(coat);
     return this.cat;
@@ -285,11 +292,23 @@ export class City {
     this.growing = this.grow < 1;
     this.y = this.roofAt(this.x);
     this.renderer.shadowMap.needsUpdate = true;
+    if (this.ready) this.draw(0);
+    else void this.warm();
+  }
+  /** The graphics card prepares the first street in the background. Drawing at once would freeze the page until it's done. */
+  private async warm(): Promise<void> {
+    if (this.warming) return;
+    this.warming = true;
+    this.canvas.style.visibility = 'hidden';
+    await breathe();
+    await this.renderer.compileAsync(this.scene, this.camera);
+    this.canvas.style.visibility = '';
+    this.ready = true;
     this.draw(0);
   }
   private measure(): void {
-    const w = this.canvas.clientWidth || 600,
-      h = this.canvas.clientHeight || 340;
+    const w = (this.wide = this.canvas.clientWidth || 600),
+      h = (this.high = this.canvas.clientHeight || 340);
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(w, h, false);
     this.W = (VIEW.high * w) / h;
@@ -317,6 +336,7 @@ export class City {
       this.x = ratio * this.W;
       this.goal = g * this.W;
       this.set(this.data);
+      this.onStep?.(this.catX);
     }
   }
 
@@ -329,7 +349,7 @@ export class City {
   }
   /** Where a spot over the roofs appears, in CSS pixels from the canvas's top left. */
   toPixels(x01: number, y: number): [number, number] {
-    return [x01 * this.canvas.clientWidth, (1 - (y - VIEW.floor) / VIEW.high) * this.canvas.clientHeight];
+    return [x01 * this.wide, (1 - (y - VIEW.floor) / VIEW.high) * this.high];
   }
   get catX(): number {
     return this.x / this.W;
@@ -475,7 +495,7 @@ export class City {
   }
 
   draw(dt: number): void {
-    if (!this.data) return;
+    if (!this.data || !this.ready) return;
     this.step(this.still ? 0 : dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -507,7 +527,7 @@ export class City {
       this.slow = 0;
       this.count = 0;
       this.renderer.setPixelRatio(this.dpr);
-      this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false);
+      this.renderer.setSize(this.wide, this.high, false);
     }
   }
   dispose(): void {
