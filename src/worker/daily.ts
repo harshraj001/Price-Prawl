@@ -2,7 +2,7 @@ import { calendar, today } from '../shared/days';
 import type { Daily, DailyRound, Deal, Product, Stretch } from '../shared/types';
 import type { Bindings } from './env';
 import { readNote, writeNote } from './notes';
-import { save } from './products';
+import { record } from './record';
 import { dealList, readProduct } from './sources/buyhatke';
 
 const ROUNDS = 5,
@@ -41,9 +41,14 @@ export async function prepareGame(env: Bindings, day: number): Promise<number> {
     }
     return false;
   };
-  const { results } = await env.DB.prepare('SELECT data FROM products ORDER BY RANDOM() LIMIT 6').all<{
-    data: string;
-  }>();
+  // Starts somewhere at random, takes the next few that have a story to tell, and goes on from the top at the end
+  const last = await env.DB.prepare('SELECT MAX(rowid) AS n FROM products').first<{ n: number | null }>(),
+    start = Math.ceil(Math.random() * (last?.n ?? 0)),
+    some = (where: string) =>
+      `SELECT * FROM (SELECT data FROM products WHERE rowid ${where} AND json_array_length(data, '$.history') > 6 LIMIT 12)`;
+  const { results } = await env.DB.prepare(`${some('>= ?1')} UNION ALL ${some('< ?1')} LIMIT 12`)
+    .bind(start)
+    .all<{ data: string }>();
   let added = 0;
   for (const { data } of results) if (added < 1 && add(JSON.parse(data) as Product)) added++;
   if (!added) {
@@ -54,7 +59,7 @@ export async function prepareGame(env: Bindings, day: number): Promise<number> {
       try {
         const product = await readProduct(+key[1]!, +key[2]!);
         add(product);
-        await env.DB.batch(save(env, product));
+        await record(env, product);
       } catch {
         /* another one next time */
       }

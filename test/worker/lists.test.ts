@@ -49,7 +49,13 @@ describe('tracking', () => {
     expect((await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target: 1000 } })).status).toBe(400);
   });
   it('keeps lists apart', async () => {
-    await tracking();
+    listing('63-1002', { name: 'Another Kettle 2 L', price: 500 });
+    const one = await tracking(),
+      two = visitor();
+    await two.ask('/products/63-1002');
+    await two.ask('/list/63-1002', { method: 'PUT', body: { target: 400 } });
+    expect((await list(one)).watches.map((watch) => watch.key)).toEqual([KEY]);
+    expect((await list(two)).watches.map((watch) => watch.key)).toEqual(['63-1002']);
     expect((await list(visitor())).watches).toHaveLength(0);
   });
 });
@@ -88,12 +94,16 @@ describe('a price drop', () => {
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 99 });
     expect((await checkTracked(bindings, 5)).caught).toBe(0);
     expect((await list(who)).watches[0]!.price).toBe(1000);
+    // A minute later the price source would still hand us the same page
+    expect((await checkTracked(bindings, 5)).caught).toBe(0);
+    await env.DB.prepare('UPDATE products SET doubt_at = doubt_at - 600000').run();
     expect((await checkTracked(bindings, 5)).caught).toBe(1);
   });
   it('that was a mistake is forgotten', async () => {
     const who = await tracking();
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 99 });
     await checkTracked(bindings, 5);
+    await env.DB.prepare('UPDATE products SET doubt_at = doubt_at - 600000').run();
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 1000 });
     await checkTracked(bindings, 5);
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 99 });
@@ -136,6 +146,19 @@ describe('moving a list', () => {
     await laptop.ask('/list/63-1002', { method: 'PUT', body: { target: 400 } });
     await laptop.ask('/move/use', { method: 'POST', body: { code: await code(phone) } });
     expect((await list(phone)).watches.map((watch) => watch.key).sort()).toEqual([KEY, '63-1002']);
+  });
+  it('leaves the old list alone when another device still uses it', async () => {
+    listing('63-1002', { name: 'Another Kettle 2 L', price: 500 });
+    const phone = await tracking(),
+      laptop = visitor(),
+      partner = visitor();
+    await laptop.ask('/move/use', { method: 'POST', body: { code: await code(phone) } });
+    await partner.ask('/products/63-1002');
+    await partner.ask('/list/63-1002', { method: 'PUT', body: { target: 400 } });
+    await laptop.ask('/move/use', { method: 'POST', body: { code: await code(partner) } });
+    expect((await list(phone)).watches.map((watch) => watch.key)).toEqual([KEY]);
+    expect((await list(laptop)).watches.map((watch) => watch.key).sort()).toEqual([KEY, '63-1002']);
+    expect((await phone.ask<Me>('/me')).data.devices).toBe(1);
   });
   it('stops working after ten minutes', async () => {
     const phone = await tracking(),
