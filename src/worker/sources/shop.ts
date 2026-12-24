@@ -1,6 +1,7 @@
 import { today } from '../../shared/days';
 import type { Product, Shop } from '../../shared/types';
 import { Oops } from '../env';
+import { jsonUpTo, upTo } from './body';
 import { cleanName, safeUrl } from './buyhatke';
 
 type Any = any;
@@ -8,7 +9,13 @@ const HEAD = {
   accept: 'text/html,application/json;q=0.9',
   'accept-language': 'en-IN,en;q=0.9',
   'user-agent': 'Mozilla/5.0 (compatible; price-check/1.0)',
+  // Some shops ask more from visitors abroad, and our server can be anywhere
+  cookie: 'localization=IN; cart_currency=INR',
 };
+/** Far more than any real product needs. */
+const LONGEST_DATA = 1_500_000,
+  LONGEST_PAGE = 4_000_000,
+  LONGEST_ADDRESS = 1000;
 const money = (v: unknown): number => {
   const n = Number(
     String(v ?? '')
@@ -19,7 +26,8 @@ const money = (v: unknown): number => {
 };
 const abs = (v: unknown, base: string): string => {
   try {
-    return safeUrl(new URL(String(v), base).href);
+    const url = safeUrl(new URL(String(v), base).href);
+    return url.length <= LONGEST_ADDRESS ? url : '';
   } catch {
     return '';
   }
@@ -85,7 +93,7 @@ const make = (
   inStock: o.inStock ?? true,
   rating: o.rating ?? null,
   ratings: o.ratings ?? null,
-  brand: o.brand ?? null,
+  brand: typeof o.brand === 'string' ? o.brand.trim().slice(0, 80) || null : null,
   history: [[today(), today(), o.price]],
   offers: [],
   festivals: [],
@@ -104,19 +112,22 @@ export async function readFeed(key: string, shop: Pick<Shop, 'id' | 'name'>, url
   const r = await open(`${u.origin}/products/${h}.js`, (x) => sameSite(x, u.hostname));
   let d: Any;
   try {
-    d = await r.json();
+    d = await jsonUpTo(r, LONGEST_DATA);
   } catch {
     throw new Oops(503, { code: 'busy', error: "That shop isn't letting us read its prices right now." });
   }
   const want = u.searchParams.get('variant'),
-    v = ((d?.variants ?? []) as Any[]).find((x) => String(x?.id) === want),
+    all = Array.isArray(d?.variants) ? (d.variants as Any[]) : [],
+    chosen = all.find((x) => String(x?.id) === want),
+    // The product's own price is that of its cheapest size, even when that one is sold out
+    v = chosen ?? all.filter((x) => x?.available && x.price > 0).sort((a, b) => a.price - b.price)[0],
     price = Math.round(Number(v?.price ?? d?.price) / 100);
   if (!price || !d?.title)
     throw new Oops(404, { code: 'not-found', error: "We couldn't find a price for that product." });
   const images = ((d.images ?? []) as unknown[]).map((x) => abs(x, u.origin)).filter(Boolean);
   return make(key, shop, url, {
-    name: v && v.title && v.title !== 'Default Title' ? `${d.title}, ${v.title}` : d.title,
-    image: abs(v?.featured_image?.src ?? d.featured_image ?? images[0], u.origin),
+    name: chosen?.title && chosen.title !== 'Default Title' ? `${d.title}, ${chosen.title}` : String(d.title),
+    image: abs(chosen?.featured_image?.src ?? d.featured_image ?? images[0], u.origin),
     images,
     price,
     mrp: Math.round(Number(v?.compare_at_price ?? d.compare_at_price) / 100),
@@ -125,14 +136,13 @@ export async function readFeed(key: string, shop: Pick<Shop, 'id' | 'name'>, url
   });
 }
 /** A Shopify shop we don't know yet still counts, as long as it sells in rupees. */
-export async function sellsInRupees(origin: string): Promise<{ name: string } | null> {
+export async function sellsInRupees(origin: string): Promise<boolean> {
   try {
     const u = new URL(origin),
       r = await open(`${u.origin}/meta.json`, (x) => sameSite(x, u.hostname));
-    const d = (await r.json()) as Any;
-    return d?.currency === 'INR' && typeof d.name === 'string' ? { name: d.name.slice(0, 40) } : null;
+    return ((await jsonUpTo(r, LONGEST_DATA)) as Any)?.currency === 'INR';
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -165,10 +175,23 @@ export async function readPage(key: string, shop: Pick<Shop, 'id' | 'name'>, url
             ''
           ).toLowerCase(),
           c = e.getAttribute('content');
-        if (c && /^(og:title|og:image|product:price|og:price|price$|pricecurrency)/.test(k) && !meta[k]) meta[k] = c;
+        if (
+          c &&
+          /^(og:title|og:image|og:availability|product:availability|product:price|og:price|price$|pricecurrency)/.test(
+            k,
+          ) &&
+          !meta[k]
+        )
+          meta[k] = c;
       },
     });
-  await pick.transform(r).arrayBuffer();
+  // Prices are near the top, so whatever a very long page has after that isn't needed
+  const answer = pick.transform(
+    new Response(r.body?.pipeThrough(upTo(LONGEST_PAGE, 'stop')) ?? null, {
+      headers: { 'content-type': r.headers.get('content-type') ?? 'text/html' },
+    }),
+  );
+  await answer.body?.pipeTo(new WritableStream());
   const p = fromBlocks(blocks) ?? fromMeta(meta);
   if (!p) throw new Oops(404, { code: 'not-a-product', error: `We couldn't find a price on that ${shop.name} page.` });
   if (p.currency && p.currency !== 'INR')
@@ -185,7 +208,7 @@ interface Facts {
   image: string;
   images: string[];
   price: number;
-  mrp?: number;
+  mrp: number;
   currency: string | null;
   inStock: boolean;
   brand: string | null;
@@ -202,7 +225,7 @@ export function fromBlocks(blocks: string[]): Facts | null {
     }
     if (/Product/.test(String(o['@type'])) && o.offers) {
       const f = pickOffer(o.offers);
-      const price = money(f?.price ?? f?.lowPrice ?? spec(f)?.price);
+      const price = money(f?.price ?? f?.lowPrice ?? asked(f)?.price);
       if (price) {
         const im = (Array.isArray(o.image) ? o.image : [o.image])
           .map((x: Any) => (typeof x === 'string' ? x : (x?.url ?? x?.contentUrl)))
@@ -212,9 +235,9 @@ export function fromBlocks(blocks: string[]): Facts | null {
           image: im[0] ?? '',
           images: im,
           price,
-          mrp: money(f?.highPrice),
-          currency: f?.priceCurrency ?? spec(f)?.priceCurrency ?? null,
-          inStock: !/OutOfStock|SoldOut|Discontinued/i.test(String(f?.availability ?? '')),
+          mrp: money(crossedOut(f)?.price),
+          currency: f?.priceCurrency ?? asked(f)?.priceCurrency ?? null,
+          inStock: !GONE.test(String(f?.availability ?? '')),
           brand: typeof o.brand === 'string' ? o.brand : (o.brand?.name ?? null),
           rating: Number(o.aggregateRating?.ratingValue) || null,
           ratings: Number(o.aggregateRating?.ratingCount ?? o.aggregateRating?.reviewCount) || null,
@@ -231,10 +254,15 @@ export function fromBlocks(blocks: string[]): Facts | null {
     }
   return found[0] ?? null;
 }
-const spec = (f: Any): Any => (Array.isArray(f?.priceSpecification) ? f.priceSpecification[0] : f?.priceSpecification);
+const GONE = /out[-_ ]?of[-_ ]?stock|sold[-_ ]?out|discontinued/i;
+/** A shop can state several prices for one offer. The crossed-out one is marked as such. */
+const prices = (f: Any): Any[] => [f?.priceSpecification].flat().filter(Boolean),
+  isCrossedOut = (x: Any) => /ListPrice|StrikethroughPrice|SRP|MSRP/i.test(String(x?.priceType ?? '')),
+  asked = (f: Any): Any => prices(f).find((x) => !isCrossedOut(x)),
+  crossedOut = (f: Any): Any => prices(f).find(isCrossedOut);
 const pickOffer = (o: Any): Any => {
   if (!Array.isArray(o)) return o?.offers && !o.price && !o.lowPrice ? pickOffer(o.offers) : o;
-  return o.find((x) => money(x?.price) && !/OutOfStock/i.test(String(x?.availability ?? ''))) ?? o[0];
+  return o.find((x) => money(x?.price) && !GONE.test(String(x?.availability ?? ''))) ?? o[0];
 };
 export function fromMeta(m: Record<string, string>): Facts | null {
   const price = money(m['product:price:amount'] ?? m['og:price:amount'] ?? m['price']);
@@ -244,8 +272,9 @@ export function fromMeta(m: Record<string, string>): Facts | null {
         image: m['og:image'] ?? '',
         images: [],
         price,
+        mrp: 0,
         currency: m['product:price:currency'] ?? m['og:price:currency'] ?? m['pricecurrency'] ?? null,
-        inStock: true,
+        inStock: !GONE.test(m['product:availability'] ?? m['og:availability'] ?? ''),
         brand: null,
         rating: null,
         ratings: null,
