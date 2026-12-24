@@ -22,8 +22,9 @@ export async function goRound(env: Bindings, minute: number): Promise<void> {
     jobs.push([
       'game',
       async () => {
-        const now = today();
-        if ((await prepareGame(env, now)) >= 5) await prepareGame(env, now + 1);
+        const now = today(),
+          ready = await prepareGame(env, now);
+        return { today: ready, tomorrow: ready >= 5 ? await prepareGame(env, now + 1) : 0 };
       },
     ]);
   if (turn === 5) jobs.push(['tidy', () => tidyUp(env)]);
