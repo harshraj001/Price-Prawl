@@ -9,6 +9,10 @@ class Ref {
   }
 }
 type Any = any; // page data has no fixed shape until buyhatke.ts checks it
+// Sticky patterns read a whole run of letters at once. These pages are half a megabyte, and time on a Worker is short
+const NAME = /[\w$]*/y,
+  WORD = /[\w.+\-$]*/y,
+  PLAIN = { '"': /[^"\\]*/y, "'": /[^'\\]*/y } as const;
 const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
 
 export function readLiteral(s: string, start: number): Any {
@@ -22,41 +26,41 @@ export function readLiteral(s: string, start: number): Any {
     if (v instanceof Ref) patches!.push([o, k, v.name]);
     else o[k] = v;
   };
+  const run = (pattern: RegExp): string => {
+    pattern.lastIndex = i;
+    const found = pattern.exec(s)![0];
+    i += found.length;
+    return found;
+  };
   const ws = () => {
     while (s.charCodeAt(i) <= 32) i++;
   };
-  const str = (q: string): string => {
-    let out = '',
-      from = ++i;
+  const str = (q: '"' | "'"): string => {
+    i++;
+    let out = run(PLAIN[q]);
     for (;;) {
-      const c = s[i];
-      if (c === undefined) fail('unfinished text');
-      if (c === q) {
-        out += s.slice(from, i++);
+      if (i >= s.length) fail('unfinished text');
+      if (s[i] === q) {
+        i++;
         return out;
       }
-      if (c === '\\') {
-        out += s.slice(from, i);
-        const e = s[i + 1]!;
+      const e = s[i + 1]!; // the only other thing that ends a run is a backslash
+      i += 2;
+      if (e === 'u') {
+        out += String.fromCharCode(parseInt(s.slice(i, i + 4), 16));
+        i += 4;
+      } else if (e === 'x') {
+        out += String.fromCharCode(parseInt(s.slice(i, i + 2), 16));
         i += 2;
-        if (e === 'u') {
-          out += String.fromCharCode(parseInt(s.slice(i, i + 4), 16));
-          i += 4;
-        } else if (e === 'x') {
-          out += String.fromCharCode(parseInt(s.slice(i, i + 2), 16));
-          i += 2;
-        } else if (e !== '\n') out += ESCAPES[e] ?? e;
-        from = i;
-      } else i++;
+      } else if (e !== '\n') out += ESCAPES[e] ?? e;
+      out += run(PLAIN[q]);
     }
   };
   const value = (): Any => {
     if (++depth > 200) fail('too deep');
-    try {
-      return inner();
-    } finally {
-      depth--;
-    }
+    const v = inner();
+    depth--;
+    return v;
   };
   const inner = (): Any => {
     ws();
@@ -71,12 +75,9 @@ export function readLiteral(s: string, start: number): Any {
           return o;
         }
         let k: string;
-        if (s[i] === '"' || s[i] === "'") k = str(s[i]!);
-        else {
-          const f = i;
-          while (/[\w$]/.test(s[i] ?? '')) i++;
-          k = s.slice(f, i);
-        }
+        const q = s[i];
+        if (q === '"' || q === "'") k = str(q);
+        else k = run(NAME);
         ws();
         if (s[i++] !== ':') fail('expected :');
         const v = value();
@@ -117,9 +118,8 @@ export function readLiteral(s: string, start: number): Any {
       return new Date(v);
     }
     if (s.startsWith('(function(', i)) return fn();
-    const f = i;
-    while (/[\w.+\-$]/.test(s[i] ?? '')) i++;
-    const w = s.slice(f, i);
+    const f = i,
+      w = run(WORD);
     if (w === 'true') return true;
     if (w === 'false') return false;
     if (w === 'null') return null;
