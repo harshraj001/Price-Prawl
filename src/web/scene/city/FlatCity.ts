@@ -185,6 +185,12 @@ export class FlatCity implements Rooftops {
       pen.moveTo(x + s * 0.8, y);
       pen.lineTo(x + s * 1.6, y - s * 0.5);
       pen.lineTo(x + s * 1.6, y + s * 0.5);
+      pen.closePath();
+      // A pale edge, because one of the skies is as orange as the fish
+      pen.strokeStyle = '#fff7e6';
+      pen.lineWidth = Math.max(2, unit * 0.12);
+      pen.lineJoin = 'round';
+      pen.stroke();
       pen.fill();
     }
     if (this.here && this.cat?.complete && this.cat.naturalWidth) {
