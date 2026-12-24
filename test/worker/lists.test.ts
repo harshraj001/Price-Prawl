@@ -1,0 +1,183 @@
+import { env, SELF } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ListView, Me, ProductView } from '../../src/shared/types';
+import type { Bindings } from '../../src/worker/env';
+import { checkTracked } from '../../src/worker/watching';
+import { listing, Visitor } from './world';
+
+const bindings = env as unknown as Bindings;
+const visitor = () => new Visitor((url, init) => SELF.fetch(url, init));
+const KEY = '63-1001';
+const list = async (who: Visitor) => (await who.ask<ListView>('/list')).data;
+
+/** Someone opens a product at ₹1,000 and asks to hear at ₹800. */
+async function tracking(target = 800): Promise<Visitor> {
+  const who = visitor();
+  await who.ask(`/products/${KEY}`);
+  expect((await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target } })).status).toBe(200);
+  return who;
+}
+beforeEach(() => listing(KEY, { name: 'Test Kettle 1.5 L', price: 1000 }));
+
+describe('looking around', () => {
+  it('shows a product with an answer, and makes no account', async () => {
+    const who = visitor();
+    const { data } = await who.ask<ProductView>(`/products/${KEY}`);
+    expect(data).toMatchObject({
+      product: { name: 'Test Kettle 1.5 L', price: 1000 },
+      verdict: { answer: 'buy' },
+      stale: false,
+    });
+    expect(who.cookie).toBe('');
+    expect((await who.ask<Me>('/me')).data.signedIn).toBe(false);
+  });
+  it('says so when a product is unknown', async () => {
+    expect((await visitor().ask('/products/63-999')).status).toBe(404);
+    expect((await visitor().ask('/products/nonsense')).status).toBe(404);
+  });
+});
+
+describe('tracking', () => {
+  it('makes an account the first time something is saved', async () => {
+    const who = await tracking();
+    expect(who.cookie).toMatch(/^prawl=/);
+    expect((await list(who)).watches).toMatchObject([{ key: KEY, price: 1000, target: 800, caught: false }]);
+  });
+  it('refuses a target that is already reached', async () => {
+    const who = visitor();
+    await who.ask(`/products/${KEY}`);
+    expect((await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target: 1000 } })).status).toBe(400);
+  });
+  it('keeps lists apart', async () => {
+    await tracking();
+    expect((await list(visitor())).watches).toHaveLength(0);
+  });
+});
+
+describe('a price drop', () => {
+  it('is told once, and only once', async () => {
+    const who = await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 790 });
+    expect(await checkTracked(bindings, 5)).toMatchObject({ checked: 1, caught: 1 });
+    expect(await checkTracked(bindings, 5)).toMatchObject({ checked: 1, caught: 0 });
+    const { watches, catches } = await list(who);
+    expect(watches[0]).toMatchObject({ price: 790, caught: true });
+    expect(catches).toMatchObject([{ price: 790, target: 800, unread: true }]);
+    expect((await who.ask<Me>('/me')).data.unread).toBe(1);
+    await who.ask('/catches/read', { method: 'POST' });
+    expect((await who.ask<Me>('/me')).data.unread).toBe(0);
+  });
+  it('can be waited for again', async () => {
+    const who = await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 790 });
+    await checkTracked(bindings, 5);
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 950 });
+    await checkTracked(bindings, 5);
+    expect((await list(who)).watches[0]).toMatchObject({ price: 950, caught: true });
+    await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target: 800 } });
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 780 });
+    expect((await checkTracked(bindings, 5)).caught).toBe(1);
+  });
+  it('stays quiet above the target', async () => {
+    await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 801 });
+    expect(await checkTracked(bindings, 5)).toMatchObject({ checked: 1, caught: 0 });
+  });
+  it('that looks like a mistake has to be seen twice', async () => {
+    const who = await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 99 });
+    expect((await checkTracked(bindings, 5)).caught).toBe(0);
+    expect((await list(who)).watches[0]!.price).toBe(1000);
+    expect((await checkTracked(bindings, 5)).caught).toBe(1);
+  });
+  it('that was a mistake is forgotten', async () => {
+    const who = await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 99 });
+    await checkTracked(bindings, 5);
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 1000 });
+    await checkTracked(bindings, 5);
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 99 });
+    expect((await checkTracked(bindings, 5)).caught).toBe(0);
+    expect((await list(who)).catches).toHaveLength(0);
+  });
+  it('means nothing while out of stock', async () => {
+    await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 700, inStock: 0 });
+    expect((await checkTracked(bindings, 5)).caught).toBe(0);
+  });
+  it('is ignored while paused, and noticed again after', async () => {
+    const who = await tracking();
+    await who.ask(`/list/${KEY}`, { method: 'PATCH', body: { paused: true } });
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 700 });
+    expect((await checkTracked(bindings, 5)).checked).toBe(0);
+    await who.ask(`/list/${KEY}`, { method: 'PATCH', body: { paused: false } });
+    expect((await checkTracked(bindings, 5)).caught).toBe(1);
+  });
+});
+
+describe('moving a list', () => {
+  const code = async (who: Visitor) => (await who.ask<{ code: string }>('/move', { method: 'POST' })).data.code;
+
+  it('works with a code, once', async () => {
+    const phone = await tracking(),
+      laptop = visitor(),
+      stranger = visitor(),
+      secret = await code(phone);
+    expect((await laptop.ask('/move/use', { method: 'POST', body: { code: secret } })).status).toBe(200);
+    expect((await list(laptop)).watches).toHaveLength(1);
+    expect((await stranger.ask('/move/use', { method: 'POST', body: { code: secret } })).status).toBe(404);
+    expect((await phone.ask<Me>('/me')).data.devices).toBe(2);
+  });
+  it('brings along what was already saved', async () => {
+    listing('63-1002', { name: 'Another Kettle 2 L', price: 500 });
+    const phone = await tracking(),
+      laptop = visitor();
+    await laptop.ask('/products/63-1002');
+    await laptop.ask('/list/63-1002', { method: 'PUT', body: { target: 400 } });
+    await laptop.ask('/move/use', { method: 'POST', body: { code: await code(phone) } });
+    expect((await list(phone)).watches.map((watch) => watch.key).sort()).toEqual([KEY, '63-1002']);
+  });
+  it('stops working after ten minutes', async () => {
+    const phone = await tracking(),
+      secret = await code(phone);
+    await env.DB.prepare('UPDATE tickets SET expires_at = ?')
+      .bind(Date.now() - 1)
+      .run();
+    expect((await visitor().ask('/move/use', { method: 'POST', body: { code: secret } })).status).toBe(404);
+  });
+});
+
+describe('leaving', () => {
+  it('deletes everything when asked', async () => {
+    const who = await tracking();
+    await who.ask('/purchases', { method: 'POST', body: { key: KEY, name: 'Test Kettle', price: 900, usual: 1000 } });
+    expect((await list(who)).saved).toBe(100);
+    await who.ask('/forget', { method: 'POST', body: { sure: true } });
+    for (const table of ['users', 'sessions', 'watches', 'purchases', 'catches', 'pushes'])
+      expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n).toBe(0);
+  });
+  it('needs a clear yes', async () => {
+    const who = await tracking();
+    expect((await who.ask('/forget', { method: 'POST' })).status).toBe(400);
+    expect((await list(who)).watches).toHaveLength(1);
+  });
+});
+
+describe('other sites', () => {
+  it("can't change anything", async () => {
+    const who = await tracking(),
+      body = { target: 1 };
+    const foreign = await who.ask(`/list/${KEY}`, { method: 'PUT', body, headers: { origin: 'https://evil.example' } });
+    const form = await who.ask(`/list/${KEY}`, { method: 'PUT', body, headers: { 'content-type': 'text/plain' } });
+    expect([foreign.status, form.status]).toEqual([403, 403]);
+    expect((await list(who)).watches[0]!.target).toBe(800);
+  });
+  it("can't be used as notification addresses", async () => {
+    const who = await tracking(),
+      keys = { p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) };
+    const put = (endpoint: string) => who.ask('/push', { method: 'POST', body: { endpoint, keys } });
+    expect((await put('https://fcm.googleapis.com/fcm/send/abc')).status).toBe(200);
+    expect((await put('https://evil.example/hook')).status).toBe(400);
+    expect((await put('https://googleapis.com.evil.example/hook')).status).toBe(400);
+  });
+});
