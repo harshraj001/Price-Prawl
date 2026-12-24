@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
+import { PAGES, tabTitle } from '../../shared/pages';
 import { levelOf, SHOPS } from '../../shared/shops';
 import type { Level, Shop } from '../../shared/types';
 import { hasLink } from '../lib/links';
@@ -67,7 +68,7 @@ export function Shops() {
           : 'listen';
   return (
     <Page
-      title="Shops | Price-Prawl"
+      title={tabTitle(PAGES['/shops'].title)}
       weather="buy"
       top={
         <div className="wrap ph seek">

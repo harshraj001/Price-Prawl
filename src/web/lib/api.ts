@@ -38,6 +38,8 @@ export async function call<T>(
         ? (data as Problem)
         : { code: 'broken', error: 'Something went wrong. Try again in a moment.' },
     );
+  // A login page on hotel Wi-Fi answers "fine" too, with something that isn't ours
+  if (data === null) throw new Error(`No data from ${path}`);
   return data as T;
 }
 

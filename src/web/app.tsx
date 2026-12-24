@@ -7,6 +7,7 @@ import {
   useSearch,
 } from '@tanstack/react-router';
 import { client, dealsQuery, productQuery, searchQuery } from './lib/api';
+import { Broken } from './pages/Broken';
 import { Home } from './pages/Home';
 import { Missing } from './pages/Missing';
 import { Product } from './pages/Product';
@@ -92,7 +93,13 @@ const routes = [
 export const makeRouter = (
   options: { history?: RouterHistory; defaultViewTransition?: boolean; scrollRestoration?: boolean } = {},
 ) =>
-  createRouter({ routeTree: root.addChildren(routes), defaultPreload: 'intent', scrollRestoration: true, ...options });
+  createRouter({
+    routeTree: root.addChildren(routes),
+    defaultPreload: 'intent',
+    defaultErrorComponent: Broken,
+    scrollRestoration: true,
+    ...options,
+  });
 declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof makeRouter>;

@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { tabTitle } from '../../shared/pages';
 import { sampleStreet } from '../lib/roofs';
 import { CatSpot } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
@@ -7,7 +8,7 @@ import { Page } from '../ui/Shell';
 export function Missing() {
   return (
     <Page
-      title="Nothing here | Price-Prawl"
+      title={tabTitle('Nothing here')}
       weather="unsure"
       top={
         <>

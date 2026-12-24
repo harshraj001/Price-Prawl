@@ -1,5 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
+import { PAGES, tabTitle } from '../../shared/pages';
 import { call, client, problemOf } from '../lib/api';
 import { sampleStreet } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
@@ -37,7 +38,7 @@ export function Join() {
   const bad = code.length < 8 || !!problem;
   return (
     <Page
-      title="Open a list | Price-Prawl"
+      title={tabTitle(PAGES['/join'].title)}
       weather={bad ? 'unsure' : 'buy'}
       top={
         <>

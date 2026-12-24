@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PAGES, tabTitle } from '../../shared/pages';
 import { rupees, showDay } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import type { DailyRound } from '../../shared/types';
-import { call, dailyQuery, problemOf } from '../lib/api';
+import { call, dailyQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { plan, seedOf } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
@@ -14,6 +15,7 @@ import { CityView } from '../ui/CityView';
 import { Paw } from '../ui/icons';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
+import { Broken } from './Broken';
 
 const RUN = 9500,
   SAVED = 'prawl-game';
@@ -44,24 +46,21 @@ const cheer = (score: number): string =>
   score >= 97 ? 'Perfect!' : score >= 70 ? 'Nice catch!' : score >= 40 ? 'Close!' : 'Missed it!';
 
 export function Play() {
-  const { data, isPending, error } = useQuery(dailyQuery),
+  const { data, isPending, error, refetch } = useQuery(dailyQuery),
     [played, setPlayed] = useState(load),
     [again, setAgain] = useState(false),
     done = !!data && played?.day === data.day && played.scores.length === data.rounds.length;
-  if (isPending || error || !data?.rounds.length)
+  if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
+  if (isPending || !data?.rounds.length)
     return (
       <Page
-        title="Pounce | Price-Prawl"
+        title={tabTitle(PAGES['/play'].title)}
         weather="buy"
         top={
           <div className="wrap ph">
             <h1 className="big">Pounce!</h1>
             <p className={`t${isPending ? ' working' : ''}`}>
-              {isPending
-                ? "Setting up today's roofs"
-                : error
-                  ? problemOf(error).error
-                  : "Today's game isn't ready yet. Try again in a few minutes."}
+              {isPending ? "Setting up today's roofs" : "Today's game isn't ready yet. Try again in a few minutes."}
             </p>
             <div className="edge">
               <CatSpot mood={isPending ? 'listen' : 'asleep'} />
@@ -202,7 +201,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
 
   return (
     <Page
-      title={`Pounce #${number} | Price-Prawl`}
+      title={tabTitle(`Pounce #${number}`)}
       weather="buy"
       top={
         <>
@@ -299,7 +298,7 @@ function Result({
   };
   return (
     <Page
-      title={`${score}% in Pounce #${number} | Price-Prawl`}
+      title={tabTitle(`${score}% in Pounce #${number}`)}
       weather="buy"
       top={
         <div className="wrap game end">
