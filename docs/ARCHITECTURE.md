@@ -28,7 +28,7 @@ A product key says where its price lives:
 
 The history site's pages are built with SvelteKit, which writes its data into the page as a JavaScript expression rather than JSON. [`literal.ts`](../src/worker/sources/literal.ts) parses the few forms SvelteKit uses. It evaluates nothing, so a hostile page can only produce wrong data, never run code.
 
-Shop pages are read through the structured data they publish for search engines. We send an honest user agent, and a shop that says no is left alone.
+Shop pages are read through the structured data they publish for search engines. We send an honest user agent, and a shop that says no is left alone. Nothing longer than a few megabytes is read, and names, pictures and addresses are cut to a sensible length before they are saved.
 
 ## Deciding
 
@@ -36,13 +36,17 @@ Shop pages are read through the structured data they publish for search engines.
 
 - **Only days with a known price count.** A gap is not a price. With fewer than 30 known days the answer is "can't say yet".
 - **"Not here" needs a high bar.** The other listing has to match by name, be new, come from a shop we know, and cost at least 10% less. A price far below the rest is treated as a mistake. Everything else is still listed, just not used as the answer.
-- **A price that falls by more than 60% has to be seen twice** before anyone is notified. Pages show wrong prices more often than shops give things away.
+- **A price that falls by more than 60% has to be seen twice,** ten minutes apart, before anyone is notified. Pages show wrong prices more often than shops give things away.
 
 ## The round
 
-A cron trigger runs every five minutes. Each run checks the three tracked products that have waited longest, sends any waiting notifications, and does one of five small chores in turn: examples for the home page, deals, the daily game, or tidying up. Free Workers get very little processor time per run, so the work is cut into pieces that each stay small, and one failing piece doesn't stop the others.
+A cron trigger runs every five minutes. Each run checks the three tracked products that have waited longest, sends any waiting notifications, and does one of five small chores in turn: examples for the home page, deals, the daily game, or clearing out what nobody needs. Free Workers get very little processor time per run, so the work is cut into pieces that each stay small, and one failing piece doesn't stop the others.
 
-Reaching a target is recorded and marked as told in one D1 batch. If the notification then fails, the drop still shows in the list.
+A product is marked as tried before it is read, and one that keeps failing waits longer each time, so pages that no longer exist can't hold up the rest.
+
+Every reading goes through [`record.ts`](../src/worker/record.ts), whether the round made it or a visitor did, so a drop is noticed by whoever sees it first. Reaching a target is recorded and marked as told in one D1 batch. If the notification then fails, the drop still shows in the list. One device hearing about it is enough: trying again for a broken one would repeat it on the others.
+
+Tracked products are kept for as long as someone tracks them. Of all the others, the 8,000 looked at most recently stay.
 
 ## Getting pages to people
 
