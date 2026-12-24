@@ -1,0 +1,412 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import { rupees } from '../../shared/days';
+import { shortName } from '../../shared/names';
+import type { Watch } from '../../shared/types';
+import { call, client, listQuery, meQuery, productQuery, problemOf, useChange } from '../lib/api';
+import { burst, buzz, chime, middle, roll } from '../lib/joy';
+import { useCalm, useSettings } from '../lib/settings';
+import { AskDialog } from '../ui/AskDialog';
+import { CatSpot } from '../ui/CatSpot';
+import { show } from '../ui/Dialog';
+import { Fish, Paw } from '../ui/icons';
+import { Jar } from '../ui/Jar';
+import { PushButton } from '../ui/PushButton';
+import { Page } from '../ui/Shell';
+import { toast } from '../ui/toast';
+
+const ago = (at: number): string => {
+  const minutes = Math.round((Date.now() - at) / 60_000),
+    words = new Intl.RelativeTimeFormat('en-IN', { numeric: 'auto' });
+  return minutes < 60
+    ? words.format(-minutes, 'minute')
+    : minutes < 1440
+      ? words.format(-Math.round(minutes / 60), 'hour')
+      : words.format(-Math.round(minutes / 1440), 'day');
+};
+const nearness = (watch: Watch): number => (watch.price - watch.target) / watch.target;
+
+export function List() {
+  const { name } = useSettings(),
+    calm = useCalm(),
+    { data, isPending, error } = useQuery(listQuery),
+    { data: me } = useQuery(meQuery),
+    [asking, setAsking] = useState<string | null>(null),
+    jar = useRef<HTMLElement>(null),
+    total = useRef<HTMLDivElement>(null);
+  const { data: asked } = useQuery({ ...productQuery(asking ?? ''), enabled: !!asking });
+  const remove = useChange((key: string) => call(`/list/${key}`, { method: 'DELETE' })),
+    put = useChange(({ key, target }: { key: string; target: number }) =>
+      call(`/list/${key}`, { method: 'PUT', body: { target } }),
+    ),
+    pause = useChange(({ key, paused }: { key: string; paused: boolean }) =>
+      call(`/list/${key}`, { method: 'PATCH', body: { paused } }),
+    ),
+    buy = useChange((watch: Watch) =>
+      call('/purchases', {
+        body: {
+          key: watch.key,
+          name: watch.name,
+          price: watch.price,
+          usual: Math.max(watch.price, watch.usual ?? watch.start),
+        },
+      }),
+    ),
+    undo = useChange((id: number) => call(`/purchases/${id}`, { method: 'DELETE' })),
+    read = useChange(() => call('/catches/read', { body: {} }));
+  const watches = [...(data?.watches ?? [])].sort((a, b) => nearness(a) - nearness(b)),
+    ready = watches.filter((watch) => !watch.paused && watch.price <= watch.target).length,
+    unread = me?.unread ?? 0,
+    oops = (problem: unknown) => toast(problemOf(problem).error);
+  // Seeing the list is reading it. The dots stay for this visit, so nothing vanishes under the pointer
+  useEffect(() => {
+    if (unread > 0) {
+      const timer = setTimeout(() => read.mutate(undefined), 2500);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const got = (watch: Watch, at: Element) => {
+    const from = middle(at),
+      before = data?.saved ?? 0,
+      add = Math.max(0, Math.max(watch.price, watch.usual ?? watch.start) - watch.price);
+    buy.mutate(watch, {
+      onError: oops,
+      onSuccess: () => {
+        burst(from, ['coin'], 14);
+        buzz([10, 30, 10]);
+        chime('coin');
+        jar.current?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+        setTimeout(() => roll(total.current, before, before + add, 1300), 500);
+        toast(add ? `${rupees(add)} in the jar` : 'Noted');
+      },
+    });
+  };
+  const drop = (watch: Watch) =>
+    remove.mutate(watch.key, {
+      onError: oops,
+      onSuccess: () => {
+        if (watch.target < watch.price)
+          toast('Removed', {
+            label: 'Undo',
+            run: () => put.mutate({ key: watch.key, target: watch.target }, { onError: oops }),
+          });
+        else toast('Removed');
+      },
+    });
+
+  const title = isPending
+    ? 'My list'
+    : !watches.length
+      ? 'Nothing to watch yet'
+      : ready
+        ? ready === 1
+          ? 'One is ready to buy'
+          : `${ready} are ready to buy`
+        : 'Still watching';
+  return (
+    <Page
+      title="My list | Price-Prawl"
+      weather={isPending || ready ? 'buy' : watches.length ? 'wait' : 'unsure'}
+      top={
+        <div className="wrap ph">
+          <h1 className="big">{title}</h1>
+          <p className="t">
+            {error
+              ? problemOf(error).error
+              : watches.length
+                ? ready
+                  ? `At or under the price you asked for${watches.length > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
+                  : `${name} is watching ${watches.length} ${watches.length === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
+                : isPending
+                  ? 'One moment'
+                  : `Check a product, choose your price, and ${name} takes it from there.`}
+          </p>
+          {!isPending && !watches.length && (
+            <>
+              <Link className="btn solid" to="/">
+                Check a price
+              </Link>
+              {!me?.signedIn && (
+                <button type="button" className="txt" onClick={() => show('keep')}>
+                  Open a list from another device
+                </button>
+              )}
+            </>
+          )}
+          <div className="edge">
+            <CatSpot
+              mood={ready ? 'happy' : watches.length ? 'listen' : 'asleep'}
+              answer={ready || isPending ? 'buy' : watches.length ? 'wait' : 'unsure'}
+            />
+          </div>
+        </div>
+      }
+    >
+      {watches.length > 0 && (
+        <section className="s tight">
+          <div className="wrap">
+            {watches.map((watch) => (
+              <Item
+                key={watch.key}
+                watch={watch}
+                onAsk={() => setAsking(watch.key)}
+                onPause={() => pause.mutate({ key: watch.key, paused: !watch.paused }, { onError: oops })}
+                onRemove={() => drop(watch)}
+                onAgain={() =>
+                  put.mutate(watch, {
+                    onError: oops,
+                    onSuccess: () => toast(`Watching for ${rupees(watch.target)} again`),
+                  })
+                }
+                onGot={(at) => got(watch, at)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+      {!!data?.catches.length && (
+        <section className="s soft slim">
+          <div className="wrap">
+            <h2 className="mid">Caught so far</h2>
+            <ul className="catches">
+              {data.catches.slice(0, 12).map((one) => (
+                <li key={one.id} className={one.unread ? 'new' : ''}>
+                  <Link to="/p/$key" params={{ key: one.key }}>
+                    <Fish />
+                    <span>
+                      <b>{shortName(one.name)}</b> dropped to <b className="num">{rupees(one.price)}</b>
+                      <small>
+                        {ago(one.at)}. You asked for {rupees(one.target)}.
+                      </small>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+      {(watches.length > 0 || !!me?.signedIn) && (
+        <section className="s slim">
+          <div className="wrap two">
+            <div>
+              <h2 className="mid">Hear about it</h2>
+              <p className="lead">One notification when a price gets there. Nothing else, ever.</p>
+              <PushButton />
+            </div>
+            <div>
+              <h2 className="mid">Keep this list</h2>
+              <p className="lead">
+                {me?.passkeys
+                  ? 'Saved with a passkey. You can open it on any device.'
+                  : "It belongs to this browser. Save it so you don't lose it."}
+              </p>
+              <button type="button" className="btn ghost" onClick={() => show('keep')}>
+                {me?.passkeys ? 'Open it elsewhere' : 'Keep my list'}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+      <section className="s gold-f" ref={jar}>
+        <div className="wrap two middle">
+          <div>
+            <h2>{data?.saved ? "You've saved" : 'Your savings jar'}</h2>
+            {!!data?.saved && (
+              <div className="sum num" ref={total}>
+                {rupees(data.saved)}
+              </div>
+            )}
+            <p className="lead">
+              {data?.saved
+                ? "That's how far below the usual price you bought."
+                : data?.purchases.length
+                  ? 'Nothing in it yet. What you bought cost its usual price.'
+                  : 'Empty for now. Tap "I bought it" on a product, and the difference from its usual price drops in.'}
+            </p>
+            {!!data?.purchases.length && (
+              <details>
+                <summary>What's in it ({data.purchases.length})</summary>
+                <ul className="buys">
+                  {data.purchases.map((one) => (
+                    <li key={one.id}>
+                      <span>
+                        {shortName(one.name)}
+                        <small>
+                          {rupees(one.price)}, usually {rupees(one.usual)}
+                        </small>
+                      </span>
+                      <b className="num">{rupees(one.saved)}</b>
+                      <button
+                        type="button"
+                        className="txt"
+                        aria-label={`Remove ${shortName(one.name)}`}
+                        onClick={() => undo.mutate(one.id, { onError: oops })}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <Jar saved={data?.saved ?? 0} />
+        </div>
+      </section>
+      {me?.signedIn && <Leave />}
+      {asking && asked && <AskDialog product={asked.product} onClose={() => setAsking(null)} />}
+    </Page>
+  );
+}
+
+const STEPS = 8;
+function Item({
+  watch,
+  onAsk,
+  onPause,
+  onRemove,
+  onAgain,
+  onGot,
+}: {
+  watch: Watch;
+  onAsk: () => void;
+  onPause: () => void;
+  onRemove: () => void;
+  onAgain: () => void;
+  onGot: (at: Element) => void;
+}) {
+  const gap = watch.price - watch.target,
+    ready = gap <= 0 && !watch.paused,
+    near = gap <= 0 ? STEPS : Math.max(1, Math.min(STEPS - 1, Math.round(STEPS - (gap / watch.target) * 26)));
+  return (
+    <article className={`it${ready ? ' hit' : ''}${watch.paused ? ' off2' : ''}`}>
+      <Link className="im" to="/p/$key" params={{ key: watch.key }} tabIndex={-1} aria-hidden="true">
+        {watch.image && <img src={watch.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+      </Link>
+      <div>
+        <h3>
+          <Link to="/p/$key" params={{ key: watch.key }} preload="intent">
+            {shortName(watch.name)}
+          </Link>
+        </h3>
+        <div className="p num">{rupees(watch.price)}</div>
+        <small>
+          {watch.shopName}
+          {watch.price < watch.start
+            ? `, ${rupees(watch.start - watch.price)} less than when you added it`
+            : watch.price > watch.start
+              ? `, ${rupees(watch.price - watch.start)} more than when you added it`
+              : ''}
+        </small>
+      </div>
+      <div className="g">
+        <b>
+          {watch.paused
+            ? 'Paused'
+            : ready
+              ? 'Caught it!'
+              : watch.caught
+                ? 'It got there, then went back up'
+                : `${rupees(gap)} to go`}
+        </b>
+        <div className="trail" aria-hidden="true">
+          {Array.from({ length: STEPS }, (_, i) => (
+            <span key={i} className={i < near ? 'on' : ''} style={{ ['--i' as string]: i }}>
+              <Paw />
+            </span>
+          ))}
+          <Fish className="fi" />
+        </div>
+        <span className="mute">Your price {rupees(watch.target)}</span>
+      </div>
+      <div className="r">
+        {ready && (
+          <>
+            <a className="btn solid small" href={watch.url} target="_blank" rel="noopener noreferrer">
+              Buy at {watch.shopName}
+            </a>
+            <button type="button" className="btn ghost small" onClick={(event) => onGot(event.currentTarget)}>
+              I bought it
+            </button>
+          </>
+        )}
+        {watch.caught && !ready && (
+          <button type="button" className="btn ghost small" onClick={onAgain}>
+            Watch again
+          </button>
+        )}
+        <button type="button" className="txt" onClick={onAsk}>
+          Change price
+        </button>
+        {!ready && !watch.caught && (
+          <button type="button" className="txt" onClick={onPause}>
+            {watch.paused ? 'Resume' : 'Pause'}
+          </button>
+        )}
+        <button type="button" className="txt" onClick={onRemove}>
+          Remove
+        </button>
+      </div>
+    </article>
+  );
+}
+function Leave() {
+  const [sure, setSure] = useState(false),
+    refresh = () => {
+      client.removeQueries({ queryKey: ['list'] });
+      void client.invalidateQueries({ queryKey: ['me'] });
+      void client.invalidateQueries({ queryKey: ['list'] });
+    };
+  return (
+    <section className="s slim">
+      <div className="wrap row quiet">
+        {sure ? (
+          <>
+            <p>This deletes your list, alerts and savings from our side, for good.</p>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() =>
+                void call('/forget', { body: { sure: true } }).then(
+                  () => {
+                    setSure(false);
+                    refresh();
+                    toast('All deleted');
+                  },
+                  (problem: unknown) => toast(problemOf(problem).error),
+                )
+              }
+            >
+              Yes, delete it all
+            </button>
+            <button type="button" className="txt" onClick={() => setSure(false)}>
+              Keep it
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="txt"
+              onClick={() =>
+                void call('/sign-out', { body: {} }).then(() => {
+                  refresh();
+                  toast('Signed out on this device');
+                })
+              }
+            >
+              Sign out here
+            </button>
+            <button type="button" className="txt" onClick={() => setSure(true)}>
+              Delete everything
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
