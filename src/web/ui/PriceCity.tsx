@@ -1,4 +1,4 @@
-import { type PointerEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { type PointerEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rupees, showDay, today } from '../../shared/days';
 import type { Answer, Festival, Stretch } from '../../shared/types';
 import { plan } from '../lib/roofs';
@@ -14,6 +14,14 @@ interface Props {
   festivals: Festival[];
   seed: number;
   price: number;
+}
+
+interface Sizes {
+  day: number;
+  half: number;
+  high: number;
+  wide: number;
+  labels: { label: HTMLElement; at: number; half: number }[];
 }
 
 /* The cat is wider than a day, so it stops a little short of each end. These turn a day into its place, and back. */
@@ -41,9 +49,24 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
     slider = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
     [touched, setTouched] = useState(false),
-    latest = useRef(street);
+    latest = useRef(street),
+    sizes = useRef<Sizes | null>(null),
+    steered = useRef(false); // by the slider, which then keeps the day that was asked for while the cat walks there
   latest.current = street;
+  useLayoutEffect(() => {
+    sizes.current = null;
+  }, [street]);
 
+  /** Puts the slider on a day, in words a screen reader can say. */
+  const mark = (day: number) => {
+    const { price: then } = latest.current.priceAt(latest.current.placeOf(day));
+    if (!slider.current) return;
+    slider.current.value = String(day);
+    slider.current.setAttribute(
+      'aria-valuetext',
+      `${then === null ? 'No record' : rupees(then)} on ${showDay(day, true)}`,
+    );
+  };
   /** Keeps the price bubble over the cat without asking React to redraw. */
   const tell = useCallback((x: number) => {
     const bubble = say.current,
@@ -51,26 +74,37 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
       { priceAt, low } = latest.current,
       { day, price: then } = priceAt(dayAt(x));
     if (!bubble || !now) return;
-    bubble.innerHTML =
-      then === null
-        ? `<b class="num">No record</b><span>${showDay(day, true)}</span>`
-        : `<b class="num">${rupees(then)}</b><span>${low && then === low.price ? '<i>Lowest,</i> ' : ''}${showDay(day, true)}</span>`;
-    const wide = now.canvas.clientWidth,
-      half = bubble.offsetWidth / 2,
-      left = Math.max(half + 8, Math.min(wide - half - 8, x * wide)),
-      top = Math.max(-16, now.catTop - bubble.offsetHeight - 6);
-    bubble.style.transform = `translate(${left - half}px, ${top}px)`;
-    bubble.style.setProperty('--tip', `${Math.max(14, Math.min(bubble.offsetWidth - 14, x * wide - left + half))}px`);
-    // A festival's name steps aside while the bubble is over it
-    for (const label of box.current?.querySelectorAll<HTMLElement>('.fest') ?? [])
-      label.classList.toggle('shy', Math.abs(label.offsetLeft - left) < half + label.offsetWidth / 2 + 8 && top < 48);
-    if (slider.current) {
-      slider.current.value = String(day);
-      slider.current.setAttribute(
-        'aria-valuetext',
-        `${then === null ? 'No record' : rupees(then)} on ${showDay(day, true)}`,
-      );
+    // Measured when the day or the width changes, and not on every step the cat takes
+    const same = sizes.current?.wide === now.wide ? sizes.current : null,
+      moved = same?.day !== day;
+    if (moved) {
+      bubble.innerHTML =
+        then === null
+          ? `<b class="num">No record</b><span>${showDay(day, true)}</span>`
+          : `<b class="num">${rupees(then)}</b><span>${low && then === low.price ? '<i>Lowest,</i> ' : ''}${showDay(day, true)}</span>`;
+      sizes.current = {
+        day,
+        half: bubble.offsetWidth / 2,
+        high: bubble.offsetHeight,
+        wide: now.wide,
+        labels:
+          same?.labels ??
+          [...box.current!.querySelectorAll<HTMLElement>('.fest')].map((label) => ({
+            label,
+            at: label.offsetLeft,
+            half: label.offsetWidth / 2,
+          })),
+      };
     }
+    const { half, high, wide, labels } = sizes.current!,
+      left = Math.max(half + 8, Math.min(wide - half - 8, x * wide)),
+      top = Math.max(-16, now.catTop - high - 6);
+    bubble.style.transform = `translate(${left - half}px, ${top}px)`;
+    bubble.style.setProperty('--tip', `${Math.max(14, Math.min(half * 2 - 14, x * wide - left + half))}px`);
+    // A festival's name steps aside while the bubble is over it
+    for (const { label, at, half: reach } of labels)
+      label.classList.toggle('shy', Math.abs(at - left) < half + reach + 8 && top < 48);
+    if (moved && !steered.current) mark(day);
   }, []);
   // It walks in from the right, so it ends up facing the past
   const ready = useCallback(
@@ -91,6 +125,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
   };
   const drag = (event: PointerEvent) => {
     if (event.type === 'pointermove' && event.pointerType !== 'mouse' && !event.buttons) return;
+    steered.current = false;
     const area = box.current!.getBoundingClientRect();
     goTo(Math.max(STOP, Math.min(1 - STOP, (event.clientX - area.left) / area.width)));
   };
@@ -125,7 +160,12 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
           max={street.to}
           defaultValue={street.to}
           aria-label="Day in the price history"
-          onInput={(event) => goTo(place(street.placeOf(Number(event.currentTarget.value))))}
+          onInput={(event) => {
+            const day = Number(event.currentTarget.value);
+            steered.current = true;
+            mark(day);
+            goTo(place(street.placeOf(day)));
+          }}
         />
       </CityView>
       <div className="months" aria-hidden="true">
