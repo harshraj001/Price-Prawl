@@ -2,7 +2,7 @@ import { shopForHost } from '../shared/shops';
 import type { Shop } from '../shared/types';
 import { type Bindings, Oops } from './env';
 import { digest } from './secrets';
-import { byShopId, type FoundItem, searchItems } from './sources/buyhatke';
+import { byShopId, type FoundItem, searchItems } from './sources/history';
 import { feedHandle, sellsInRupees } from './sources/shop';
 
 /** Addresses that only forward to the real one. */

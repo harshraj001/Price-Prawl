@@ -4,7 +4,7 @@
   </a>
 </p>
 
-<h1 align="center">Price-Prawl</h1>
+<h1 align="center"><img src="public/icons/192.png" alt="" width="64" /><br />Price-Prawl</h1>
 
 <p align="center">
   Paste a product link. A cat tells you to buy it now, wait, or get it somewhere else.<br />
@@ -43,7 +43,7 @@ flowchart LR
   B[Browser<br/>React, three.js] -->|/api| W[Worker<br/>Hono]
   T((Every 5 minutes)) --> W
   W --> D[(D1<br/>products, lists, sessions)]
-  W --> H[BuyHatke<br/>price history]
+  W --> H[A public price site<br/>price history]
   W --> S[Shops' own pages<br/>today's price]
   W -->|encrypted web push| B
 ```
@@ -66,7 +66,7 @@ You need Node 22 or newer. Nothing has to be set up on Cloudflare to run it loca
 git clone https://github.com/harshraj001/Price-Prawl.git
 cd Price-Prawl
 npm install
-npm run keys > .dev.vars
+npm run keys > .dev.vars   # then fill in HISTORY_URL, the site to read old prices from
 npm run db:local
 npm run dev
 ```
@@ -85,11 +85,11 @@ To put your own copy online, create a D1 database, change its id and the address
 
 ## Honest limits
 
-- Price histories come from [BuyHatke](https://buyhatke.com)'s public pages. If those change or go away, 16 shops lose their past, and Price-Prawl falls back on what it has recorded itself.
+- Price histories are read from another site's public pages. If those change or go away, 16 shops lose their past, and Price-Prawl falls back on what it has recorded itself.
 - Shops without a public history start from the first day someone checks a product.
 - A rule about the past is not a prediction. Nobody knows what a shop will charge tomorrow.
 - Price-Prawl is not connected to any shop and earns nothing when you buy.
 
 ## License
 
-[MIT](LICENSE). The typeface is [Anek Latin](https://github.com/EkType/Anek) by Ek Type, under the [SIL Open Font License](public/fonts/OFL.txt).
+[MIT](LICENSE), except for the shops' logos in [`public/logos`](public/logos). Those belong to the shops and are only there to name them. The typeface is [Anek Latin](https://github.com/EkType/Anek) by Ek Type, under the [SIL Open Font License](public/fonts/OFL.txt).

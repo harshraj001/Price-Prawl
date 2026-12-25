@@ -13,6 +13,7 @@ export default defineConfig({
               bindings: {
                 MIGRATIONS: await readD1Migrations('./migrations'),
                 ORIGIN: 'https://prawl.test',
+                HISTORY_URL: 'https://history.test',
                 VAPID_PUBLIC: '',
                 VAPID_PRIVATE: '',
               },

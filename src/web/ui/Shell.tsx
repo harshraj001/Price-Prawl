@@ -7,7 +7,8 @@ import { change, useCalm, useDark, useSettings } from '../lib/settings';
 import { setCalm, setCoat } from '../scene/cat/live';
 import { catPicture } from './CatSpot';
 import { show, useOpen } from './Dialog';
-import { BellIcon, HalfMoon, Paw, SearchIcon, ShopIcon, TagIcon } from './icons';
+import { BellIcon, HalfMoon, SearchIcon, ShopIcon, TagIcon } from './icons';
+import { Mark } from './Logo';
 import { Toaster } from './toast';
 
 // Dialogs load after the page, so the first look is quick and the first click is too
@@ -51,9 +52,7 @@ export function Shell() {
       <header className="bar">
         <div className="wrap">
           <Link to="/" className="logo">
-            <span className="mark">
-              <Paw />
-            </span>
+            <Mark />
             Price-Prawl
           </Link>
           <nav aria-label="Main">
@@ -83,7 +82,7 @@ export function Shell() {
             aria-label={`Change ${settings.name}'s name, coat and movement`}
             onClick={() => show('pet')}
           >
-            <img src={catPicture(settings.coat, 'face')} alt="" width="40" height="40" />
+            <img src={catPicture(settings.coat, 'face')} alt="" width="40" height="40" decoding="sync" />
           </button>
           <button
             type="button"
@@ -99,19 +98,12 @@ export function Shell() {
       <footer>
         <div className="wrap">
           <p>
-            Price histories come from{' '}
-            <a href="https://buyhatke.com" target="_blank" rel="noopener">
-              BuyHatke
-            </a>{' '}
-            and from the shops themselves. Prices change, so check at the shop before you pay. Price-Prawl earns nothing
-            when you buy.
+            Price histories come from public price pages and from the shops themselves. Prices change, so check at the
+            shop before you pay. Price-Prawl earns nothing when you buy.
           </p>
           <p className="links">
             <Link to="/about">How it works and privacy</Link>
             <Link to="/play">Play Pounce</Link>
-            <a href="https://github.com/harshraj001/Price-Prawl" target="_blank" rel="noopener">
-              Source code
-            </a>
           </p>
         </div>
       </footer>

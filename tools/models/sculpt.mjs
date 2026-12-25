@@ -256,8 +256,25 @@ export function write(file, m, rows, meta) {
   );
 }
 
-/** Finish a sculpture: mesh it and work out what every point needs to know. */
-export function finish(file, parts, { lo, hi, h, bones, stripe = () => 0, marks = () => ({}), quiet = () => 1 }) {
+/** Finish a sculpture. Parts marked `apart` get a skin of their own, so they can move away without pulling at the rest. */
+export function finish(file, parts, { bones, ...rest }) {
+  const skins = [parts.filter((s) => !s.apart), parts.filter((s) => s.apart)]
+    .filter((group) => group.length)
+    .map((group) => skin(group, { bones, ...rest }));
+  const m = { pos: [], tri: [] },
+    rows = [];
+  for (const one of skins) {
+    const start = m.pos.length;
+    for (const p of one.m.pos) m.pos.push(p);
+    for (const i of one.m.tri) m.tri.push(start + i);
+    for (const row of one.rows) rows.push(row);
+  }
+  write(file, m, rows, { bones });
+  return { f: blend(parts), m };
+}
+
+/** Mesh one closed skin and work out what every point needs to know. */
+function skin(parts, { lo, hi, h, bones, stripe = () => 0, marks = () => ({}), quiet = () => 1 }) {
   const f = blend(parts),
     m = mesh(f, lo, hi, h),
     solid = parts.filter((s) => !s.cut),
@@ -300,7 +317,7 @@ export function finish(file, parts, { lo, hi, h, bones, stripe = () => 0, marks 
       comb: flow,
       open: o,
       fur: sum('fur', 0.06) * quiet(p, normal),
-      stripe: stripe(p, w),
+      stripe: stripe(p, w, solid),
       white: clamp(sum('white') + (mk.white ?? 0)),
       a: clamp(sum('a') + (mk.a ?? 0)),
       b: clamp(sum('b') + (mk.b ?? 0)),
@@ -315,6 +332,5 @@ export function finish(file, parts, { lo, hi, h, bones, stripe = () => 0, marks 
       weights,
     };
   });
-  write(file, m, rows, { bones });
-  return { f, m };
+  return { m, rows };
 }

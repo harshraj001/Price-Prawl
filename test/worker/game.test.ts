@@ -35,7 +35,7 @@ const product = (n: number, history = LIVELY): Product => ({
   festivals: [],
   coupons: [],
   checkedAt: Date.now(),
-  source: 'buyhatke',
+  source: 'history',
 });
 
 describe('the daily game', () => {

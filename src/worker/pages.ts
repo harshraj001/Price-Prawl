@@ -29,7 +29,7 @@ const write = (value: string) => ({
 async function dress(c: Ctx, card: Card | null, status = 200): Promise<Response> {
   const file = await c.env.ASSETS.fetch(new URL('/', c.req.url)),
     url = `${c.env.ORIGIN}${c.req.path}`,
-    out = new HTMLRewriter().on('#root', write(''));
+    out = new HTMLRewriter().on('#drawn', write(''));
   if (card)
     out
       .on('title', write(card.tab))

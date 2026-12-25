@@ -16,7 +16,7 @@ import { readNote } from './notes';
 import { create, createOptions, use, useOptions } from './passkeys';
 import { getProduct, isKey } from './products';
 import { isPushAddress, MOST_DEVICES, send } from './push';
-import { asHit, searchItems } from './sources/buyhatke';
+import { asHit, searchItems } from './sources/history';
 import { type Example, getExamples, refreshExamples } from './showcase';
 import { addWatch, getList } from './watching';
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { calendar, rupees, today } from '../../../shared/days';
 import { shortName } from '../../../shared/names';
 import type { Offer, Product } from '../../../shared/types';
-import { Awning } from '../../ui/Cards';
+import { ShopLogo } from '../../ui/ShopLogo';
 
 /** The same product at other shops, cheapest first, with this one among them. */
 export function Offers({ item }: { item: Product }) {
@@ -121,7 +121,7 @@ function Row({
   return (
     <li className={mine ? 'me' : ''}>
       <a href={offer.url} target="_blank" rel="noopener noreferrer">
-        <Awning index={offer.shop.length} width={80} />
+        <ShopLogo of={offer.shop} px={42} />
         <span className="n">
           <b>{offer.shop.charAt(0).toUpperCase() + offer.shop.slice(1)}</b>
           {(offer.used || named || !offer.known) && (

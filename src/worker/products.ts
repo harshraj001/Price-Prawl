@@ -4,7 +4,7 @@ import type { Product, ProductView, Shop, Stretch } from '../shared/types';
 import { judge } from '../shared/verdict';
 import { type Bindings, Oops } from './env';
 import { type Before, record } from './record';
-import { readProduct } from './sources/buyhatke';
+import { readProduct } from './sources/history';
 import { readFeed, readPage } from './sources/shop';
 
 interface Row extends Before {

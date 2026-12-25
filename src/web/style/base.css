@@ -311,16 +311,25 @@ h2.mid {
   min-height: 44px;
 }
 .mark {
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  border-radius: 10px;
-  background: var(--marigold);
-  color: #231800;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  fill: #231800;
+  & rect {
+    fill: var(--marigold);
+  }
+  & .pupils {
+    transition: transform 0.35s var(--spring);
+  }
+}
+.logo:hover .pupils {
+  transform: translateX(-1.8px);
 }
 body[data-a='wait'] .mark {
-  background: #231800;
-  color: #ffb71b;
+  fill: #ffb71b;
+  & rect {
+    fill: #231800;
+  }
 }
 nav {
   display: flex;
@@ -442,6 +451,13 @@ footer .links a {
   flex: none;
   margin-right: -4px;
   opacity: 0.75;
+}
+.btn .brand {
+  margin-left: -8px;
+}
+.chips .brand {
+  margin: 0 5px 0 -6px;
+  vertical-align: -0.38em;
 }
 .btn.small {
   min-height: 46px;

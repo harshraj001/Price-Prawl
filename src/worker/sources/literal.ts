@@ -8,7 +8,7 @@ class Ref {
     this.name = name;
   }
 }
-type Any = any; // page data has no fixed shape until buyhatke.ts checks it
+type Any = any; // page data has no fixed shape until history.ts checks it
 // Sticky patterns read a whole run of letters at once. These pages are half a megabyte, and time on a Worker is short
 const NAME = /[\w$]*/y,
   WORD = /[\w.+\-$]*/y,

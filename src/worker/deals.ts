@@ -3,7 +3,7 @@ import { isExtra, isUsed } from '../shared/same';
 import type { Deal } from '../shared/types';
 import type { Bindings } from './env';
 import { readNote, writeNote } from './notes';
-import { dealList, type RawDeal } from './sources/buyhatke';
+import { dealList, type RawDeal } from './sources/history';
 
 const MOST = 240;
 

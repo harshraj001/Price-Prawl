@@ -92,7 +92,7 @@ export function CatSpot({ mood, answer = 'buy', className = '' }: { mood: Mood; 
         love(7);
       }}
     >
-      <img src={catPicture(coat, LOOKS[mood] ?? 'idle')} alt="" decoding="async" fetchPriority="high" />
+      <img src={catPicture(coat, LOOKS[mood] ?? 'idle')} alt="" decoding="sync" fetchPriority="high" />
     </button>
   );
 }
