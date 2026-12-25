@@ -5,8 +5,7 @@ import type { Bindings } from './env';
 import { readNote, writeNote } from './notes';
 import { dealList, type RawDeal } from './sources/history';
 
-const TOO_OLD = 30 * 60_000,
-  MOST = 240;
+const MOST = 240;
 
 /** New things with a name that says what they are, biggest drop first. The same thing in five colours is listed once. */
 export function pickDeals(all: RawDeal[]): RawDeal[] {
@@ -21,9 +20,8 @@ export function pickDeals(all: RawDeal[]): RawDeal[] {
     .slice(0, MOST);
 }
 
+/** Runs every half hour (see round.ts), and once more when a new site has no deals yet. */
 export async function refreshDeals(env: Bindings): Promise<void> {
-  const note = await readNote<Deal[]>(env, 'deals');
-  if (note && Date.now() - note.at < TOO_OLD) return;
   const checkedAt = Date.now(),
     deals = pickDeals(await dealList()).map((deal): Deal => ({ ...deal, checkedAt }));
   if (deals.length) await writeNote(env, 'deals', deals);

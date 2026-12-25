@@ -4,6 +4,7 @@ import { today } from '../../src/shared/days';
 import type { Daily, Product, Stretch } from '../../src/shared/types';
 import { playable, prepareGame } from '../../src/worker/daily';
 import type { Bindings } from '../../src/worker/env';
+import { writeNote } from '../../src/worker/notes';
 import { save } from '../../src/worker/record';
 import { goRound } from '../../src/worker/round';
 import { Visitor } from './world';
@@ -74,5 +75,10 @@ describe('the round', () => {
       await goRound(bindings, turn * 5);
       expect(await health()).toMatchObject({ ok: true, failed: [], round: { tracked: { failed: 0 } } });
     }
+  });
+  it('reads the deals whenever it is their turn, or a timer that is a second early would skip them for an hour', async () => {
+    await writeNote(bindings, 'deals', []);
+    await goRound(bindings, 35);
+    expect((await visitor.ask<{ failed: string[] }>('/health')).data.failed).toEqual(['deals']); // it did try
   });
 });
