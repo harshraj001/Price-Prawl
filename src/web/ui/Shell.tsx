@@ -38,7 +38,14 @@ export function Shell() {
     checking = /^\/(p|find)(\/|$)/.test(path);
   return (
     <>
-      <a className="skip" href="#main">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault(); // the address of the join page ends in a code, which this would replace
+          document.getElementById('main')?.focus();
+        }}
+      >
         Skip to the page
       </a>
       <header className="bar">

@@ -99,6 +99,31 @@ describe('notifications', () => {
     }
     expect(sent).toBe(48);
   });
+  it('still go out after an hour if nobody got round to them, however many broken devices there are', async () => {
+    for (let i = 0; i < 4; i++) {
+      publish(`${AT}broken${i}`, () => new Response(null, { status: 500 }));
+      await waiting(`broken${i}`);
+    }
+    works('late');
+    await waiting('late');
+    await waiting(); // has no notifications, and needn't be waited for
+    await drop();
+    await env.DB.prepare('UPDATE catches SET at = at - 4000000').run();
+    await sendWaiting(bindings, 2); // tried, and given up after an hour
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM catches WHERE sent = 0').first('n')).toBe(3);
+    for (let i = 0; i < 2; i++) await sendWaiting(bindings, 2);
+    expect(heard('late')).toBe(1);
+  });
+  it('go to the working devices first', async () => {
+    publish(`${AT}broken`, () => new Response(null, { status: 500 }));
+    works('fine');
+    await waiting('broken');
+    await waiting('fine');
+    await drop();
+    await sendWaiting(bindings, 1);
+    await sendWaiting(bindings, 1);
+    expect(heard('fine')).toBe(1);
+  });
   it('go to the ten newest devices', async () => {
     const who = await waiting();
     for (let i = 0; i < 12; i++) {
