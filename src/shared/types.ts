@@ -56,7 +56,7 @@ export interface Product {
   festivals: Festival[];
   coupons: Coupon[];
   checkedAt: number;
-  source: 'buyhatke' | 'shop';
+  source: 'history' | 'shop';
 }
 export interface Verdict {
   answer: Answer;

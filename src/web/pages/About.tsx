@@ -47,13 +47,9 @@ export function About() {
 
           <h2>Where prices come from</h2>
           <p>
-            For {full} shops, including Amazon and Flipkart, old prices come from{' '}
-            <a href="https://buyhatke.com" target="_blank" rel="noopener">
-              BuyHatke
-            </a>
-            's public pages. For {live} more, we read today's price from the shop's own product page and keep one price
-            a day from then on. Offers from other shops are matched by name, so check the colour and size before you
-            pay.
+            For {full} shops, including Amazon and Flipkart, old prices come from public price pages. For {live} more,
+            we read today's price from the shop's own product page and keep one price a day from then on. Offers from
+            other shops are matched by name, so check the colour and size before you pay.
           </p>
           <p>
             Links go straight to the shop. Price-Prawl earns nothing when you buy, so it has no reason to say "buy it"
@@ -73,19 +69,6 @@ export function About() {
           </ul>
           <p>
             You can delete all of it with one button at the bottom of <Link to="/list">your list</Link>.
-          </p>
-
-          <h2>Made by</h2>
-          <p>
-            Price-Prawl is built by{' '}
-            <a href="https://github.com/harshraj001" target="_blank" rel="noopener">
-              harshraj001
-            </a>
-            . The{' '}
-            <a href="https://github.com/harshraj001/Price-Prawl" target="_blank" rel="noopener">
-              source code
-            </a>{' '}
-            is open, and that's also the place to report a problem.
           </p>
         </div>
       </section>

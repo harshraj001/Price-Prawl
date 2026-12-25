@@ -56,7 +56,7 @@ export function listing(
     .replace(/inStock:\d/, 'inStock:a');
   const script = `kit.start(app, element, {\ndata: [{type:"data",data:{country:"IN"},uses:{}},(function(a){return {type:"data",data:${literal},uses:{}}}(${inStock}))]});`;
   publish(
-    `https://buyhatke.com/x-price-in-india-${key}`,
+    `https://history.test/x-price-in-india-${key}`,
     () => new Response(`<html><script>${script}</script></html>`),
   );
 }

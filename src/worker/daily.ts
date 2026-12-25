@@ -4,7 +4,7 @@ import type { Daily, DailyRound, Deal, Product, Stretch } from '../shared/types'
 import type { Bindings } from './env';
 import { readNote } from './notes';
 import { record } from './record';
-import { readProduct } from './sources/buyhatke';
+import { readProduct } from './sources/history';
 
 const ROUNDS = 5,
   FIRST_GAME = 20_812; // 25 December 2026

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pickDeals } from '../../src/worker/deals';
-import type { RawDeal } from '../../src/worker/sources/buyhatke';
+import type { RawDeal } from '../../src/worker/sources/history';
 
 const deal = (name: string, off: number, price = 1000): RawDeal => ({
   key: `63-${name.length}`,

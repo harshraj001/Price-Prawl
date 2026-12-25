@@ -98,19 +98,12 @@ export function Shell() {
       <footer>
         <div className="wrap">
           <p>
-            Price histories come from{' '}
-            <a href="https://buyhatke.com" target="_blank" rel="noopener">
-              BuyHatke
-            </a>{' '}
-            and from the shops themselves. Prices change, so check at the shop before you pay. Price-Prawl earns nothing
-            when you buy.
+            Price histories come from public price pages and from the shops themselves. Prices change, so check at the
+            shop before you pay. Price-Prawl earns nothing when you buy.
           </p>
           <p className="links">
             <Link to="/about">How it works and privacy</Link>
             <Link to="/play">Play Pounce</Link>
-            <a href="https://github.com/harshraj001/Price-Prawl" target="_blank" rel="noopener">
-              Source code
-            </a>
           </p>
         </div>
       </footer>

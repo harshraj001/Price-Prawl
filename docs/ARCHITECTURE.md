@@ -12,7 +12,7 @@ tools         Scripts that sculpt the cat, photograph it, and finish the build
 migrations    The database, as plain SQL
 ```
 
-The browser never talks to a shop or to BuyHatke. It asks the Worker, which reads the source, keeps a copy for 30 minutes and answers. That removes the CORS proxy the first version of this project needed.
+The browser never talks to a shop or to the site that keeps old prices. It asks the Worker, which reads the source, keeps a copy for 30 minutes and answers. That removes the CORS proxy the first version of this project needed.
 
 ## Where prices come from
 
@@ -20,13 +20,13 @@ A product key says where its price lives:
 
 | Key                 | Source                                                                        |
 | ------------------- | ----------------------------------------------------------------------------- |
-| `63-82304931`       | BuyHatke's page for shop 63 (Amazon), with history                            |
+| `63-82304931`       | The history site's page for shop 63 (Amazon), with old prices                 |
 | `boat-3f9a0c1b2d4e` | The shop's own page or product feed. The second half is a hash of the address |
 | `web-3f9a0c1b2d4e`  | A shop we've never heard of that publishes a product feed and sells in rupees |
 
 [`find.ts`](../src/worker/find.ts) turns whatever was pasted into a key. It accepts a whole shared message, follows short links one hop at a time, drops tracking codes, and remembers each answer so the same link is never looked up twice.
 
-BuyHatke's pages are built with SvelteKit, which writes its data into the page as a JavaScript expression rather than JSON. [`literal.ts`](../src/worker/sources/literal.ts) parses the few forms SvelteKit uses. It evaluates nothing, so a hostile page can only produce wrong data, never run code.
+Old prices come from one public site, whose address is a setting (`HISTORY_URL`), so another source can take its place. Its pages are built with SvelteKit, which writes the data into the page as a JavaScript expression rather than JSON. [`literal.ts`](../src/worker/sources/literal.ts) parses the few forms SvelteKit uses. It evaluates nothing, so a hostile page can only produce wrong data, never run code.
 
 Shop pages are read through the structured data they publish for search engines. We send an honest user agent, and a shop that says no is left alone. Nothing longer than a few megabytes is read, and names, pictures and addresses are cut to a sensible length before they are saved.
 

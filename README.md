@@ -43,7 +43,7 @@ flowchart LR
   B[Browser<br/>React, three.js] -->|/api| W[Worker<br/>Hono]
   T((Every 5 minutes)) --> W
   W --> D[(D1<br/>products, lists, sessions)]
-  W --> H[BuyHatke<br/>price history]
+  W --> H[A public price site<br/>price history]
   W --> S[Shops' own pages<br/>today's price]
   W -->|encrypted web push| B
 ```
@@ -66,7 +66,7 @@ You need Node 22 or newer. Nothing has to be set up on Cloudflare to run it loca
 git clone https://github.com/harshraj001/Price-Prawl.git
 cd Price-Prawl
 npm install
-npm run keys > .dev.vars
+npm run keys > .dev.vars   # then fill in HISTORY_URL, the site to read old prices from
 npm run db:local
 npm run dev
 ```
@@ -85,7 +85,7 @@ To put your own copy online, create a D1 database, change its id and the address
 
 ## Honest limits
 
-- Price histories come from [BuyHatke](https://buyhatke.com)'s public pages. If those change or go away, 16 shops lose their past, and Price-Prawl falls back on what it has recorded itself.
+- Price histories are read from another site's public pages. If those change or go away, 16 shops lose their past, and Price-Prawl falls back on what it has recorded itself.
 - Shops without a public history start from the first day someone checks a product.
 - A rule about the past is not a prediction. Nobody knows what a shop will charge tomorrow.
 - Price-Prawl is not connected to any shop and earns nothing when you buy.

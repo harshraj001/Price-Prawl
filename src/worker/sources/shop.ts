@@ -3,7 +3,7 @@ import { cleanName } from '../../shared/names';
 import type { Product, Shop } from '../../shared/types';
 import { Oops } from '../env';
 import { jsonUpTo, keepFor, upTo } from './body';
-import { safeUrl } from './buyhatke';
+import { safeUrl } from './history';
 
 type Any = any;
 const HEAD = {

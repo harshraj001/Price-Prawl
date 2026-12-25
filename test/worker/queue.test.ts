@@ -113,7 +113,7 @@ describe('the shelves', () => {
     festivals: [],
     coupons: [],
     checkedAt,
-    source: 'buyhatke',
+    source: 'history',
   });
   it('lose what was looked at longest ago, but never what someone tracks', async () => {
     const now = Date.now(),

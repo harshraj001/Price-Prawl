@@ -2,3 +2,5 @@
 ORIGIN="http://localhost:5173"
 VAPID_PUBLIC=""
 VAPID_PRIVATE=""
+# The public site that old prices are read from. Without it, only prices from the shops themselves are known.
+HISTORY_URL=""
