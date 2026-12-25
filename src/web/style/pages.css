@@ -661,8 +661,9 @@
 .facts {
   margin: 30px 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 42%), 1fr));
   gap: 18px 28px;
+  align-items: end; /* labels may take two lines, but the prices stay level */
 }
 .facts dt {
   color: var(--mute);
@@ -823,6 +824,8 @@
 .it small {
   color: var(--mute);
   font-size: 15px;
+  display: block;
+  line-height: 1.4;
   text-wrap: pretty;
 }
 .it .g b {

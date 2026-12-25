@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shortName } from '../../src/shared/names';
-import { isUsed, sameProduct } from '../../src/shared/same';
+import { cleanName, isClear, shortName } from '../../src/shared/names';
+import { isExtra, isUsed, sameProduct } from '../../src/shared/same';
 
 describe('short names', () => {
   it.each([
@@ -16,6 +16,25 @@ describe('short names', () => {
 
   it('never cuts a word in half', () => {
     expect(shortName('Boldfit Yoga Mats For Women And Men Exercise', 24)).toBe('Boldfit Yoga Mats For…');
+  });
+});
+
+describe('names as shops write them', () => {
+  it.each([
+    ['Buds Air 5 Bluetooth &amp; Wired | Flipkart.com', 'Buds Air 5 Bluetooth & Wired'],
+    ['Philips Air Fryer 4 L Price in India - Buy Online', 'Philips Air Fryer 4 L'],
+    ['Fastrack Fastrack Revoltt FS1 Pro Smartwatch', 'Fastrack Revoltt FS1 Pro Smartwatch'],
+    [
+      'Samsung Galaxy S24 Ultra 5g (Gray, 512 Gb)*##*Titanium Gray~512 GB',
+      'Samsung Galaxy S24 Ultra 5g (Gray, 512 Gb)',
+    ],
+    ['Tic Tic Toy', 'Tic Tic Toy'],
+  ])('%s', (written, clean) => expect(cleanName(written)).toBe(clean));
+
+  it('knows when a name says nothing', () => {
+    expect(isClear('Tech IT')).toBe(false);
+    expect(isClear('?????? ???? 5420 | i5 11th Gen')).toBe(false);
+    expect(isClear('OnePlus 13R 5g')).toBe(true);
   });
 });
 
@@ -52,6 +71,13 @@ describe('telling products apart', () => {
   it('spots second-hand listings', () => {
     expect(isUsed('Apple iPhone 13 (Refurbished)')).toBe(true);
     expect(isUsed('https://shop.example/open-box-tv')).toBe(true);
+    expect(isUsed('Latitude 5420 i5 11th Gen (Refab)')).toBe(true);
     expect(isUsed('Focused Light Lamp')).toBe(false);
+  });
+  it('spots things made for a product', () => {
+    expect(isExtra('Earbuds VD Nano Glass for JBL TOUR PRO 2 TWS Earbuds')).toBe(true);
+    expect(isExtra('Spigen Case Cover for Apple iPhone 16')).toBe(true);
+    expect(isExtra('Wired Earphones with PET Diaphragm, 2Pin Cable for Audiophiles')).toBe(false);
+    expect(isExtra('Fastrack Revoltt Smartwatch (Beige Strap, Free Size)')).toBe(false);
   });
 });

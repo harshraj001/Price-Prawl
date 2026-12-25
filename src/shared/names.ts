@@ -1,3 +1,20 @@
+/** Listings carry shop boilerplate such as "Buy X Online at Best Price | Flipkart.com", and sometimes name the brand twice. */
+export function cleanName(name: string): string {
+  const text = name
+    .replace(/&amp;/g, '&')
+    .replace(/&#x20;|&nbsp;/g, ' ')
+    .replace(/&#0?39;|&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\*##\*.*$/, '') // Flipkart's own notes
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(\p{L}{4,}) \1(?= )/iu, '$1');
+  const match = /^(.*?)\s*(?:[-|:]\s*Buy .*|Price in India.*|\|\s*[\w. ]+$|Online at (?:Best|Lowest) Price.*)$/i.exec(
+    text,
+  );
+  return (match && match[1]!.length > 12 ? match[1]! : text).slice(0, 240);
+}
+
 /** Shops pack whole paragraphs into a product's name. This keeps the part people would say out loud. */
 export function shortName(name: string, most = 64): string {
   let depth = 0,
@@ -31,3 +48,6 @@ export function shortName(name: string, most = 64): string {
     text = first.length > 7 ? first : name.trim();
   return text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, '')}…` : text;
 }
+
+/** Whether people could tell what it is. Some listings are called "Tech IT", or lost their letters on the way: "???? 5420". */
+export const isClear = (name: string): boolean => name.length >= 12 && !name.includes('???');

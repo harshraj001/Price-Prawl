@@ -61,6 +61,7 @@ export interface Product {
 export interface Verdict {
   answer: Answer;
   /** Days with a known price in the last 180. */ days: number;
+  /** Whether days are missing since the first one. */ gaps: boolean;
   low: number | null;
   lowDay: number | null;
   usual: number | null;

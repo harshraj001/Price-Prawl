@@ -162,4 +162,9 @@ export function sameProduct(one: string, two: string): boolean {
 }
 /** A second-hand, opened or display item isn't the same deal as a new one. */
 export const isUsed = (text: string): boolean =>
-  /refurb|renewed|pre-?owned|unboxed|open[- ]box|display unit|second[- ]hand|\bused\b/i.test(text);
+  /refurb|\brefab|renewed|pre-?owned|unboxed|open[- ]box|display unit|second[- ]hand|\bused\b/i.test(text);
+/** Made for a product, rather than the product: "Nano Glass for JBL earbuds". */
+export const isExtra = (name: string): boolean =>
+  /\b(glass|guard|film|case|cover|protector|skin|strap|charger|adapter|cable|holder|spare|sticker|mount|pouch|sleeve)s?\b.{0,16}\bfor\b/i.test(
+    name.split(/[,|(]/)[0]!,
+  );

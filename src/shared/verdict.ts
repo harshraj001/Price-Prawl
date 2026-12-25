@@ -5,12 +5,31 @@ import type { Offer, Product, Verdict } from './types';
 export const ENOUGH_DAYS = 30;
 /** Close enough to the lowest price to count as the lowest. */
 export const NEAR_LOW = 1.02;
+/** How an old price compares with today's. A difference of 2% is no difference. */
+export const compare = (old: number, now: number): 'less' | 'same' | 'more' =>
+  old * NEAR_LOW < now ? 'less' : old > now * NEAR_LOW ? 'more' : 'same';
 /** Another shop has to be this much cheaper before we send anyone there. */
 export const MUCH_LESS = 0.9;
+
+/** Whether days are missing after the first one with a price. */
+export const hasGaps = (days: (number | null)[]): boolean =>
+  days
+    .slice(
+      Math.max(
+        0,
+        days.findIndex((day) => day !== null),
+      ),
+    )
+    .includes(null);
+/** "The last 180 days" would be wrong when nobody looked on some of them. */
+export const daysInWords = (days: number, gaps: boolean): string =>
+  gaps ? `${days} known days` : `the last ${days} days`;
 
 export function judge(
   p: Pick<Product, 'price' | 'history' | 'offers' | 'shopName' | 'inStock'>,
   now = today(),
+  /** The last day in the source's own record, when `history` also holds a reading of ours. */
+  seen = p.history.at(-1)?.[1] ?? null,
 ): Verdict {
   const days = calendar(p.history, now),
     known = days.filter((d): d is number => d !== null),
@@ -25,23 +44,23 @@ export function judge(
         break;
       }
   const best = bestElsewhere(p),
-    seen = p.history.at(-1)?.[1] ?? null,
     old = seen === null || now - seen > 14;
   const answer =
     known.length < ENOUGH_DAYS || old
       ? 'unsure'
       : best && best.price < p.price * (p.inStock ? MUCH_LESS : 1)
         ? 'else'
-        : p.inStock && p.price <= low! * NEAR_LOW
+        : p.inStock && compare(low!, p.price) !== 'less'
           ? 'buy'
           : 'wait'; // also when it's sold out, whatever it cost
   return {
     answer,
     days: known.length,
+    gaps: hasGaps(days),
     low,
     lowDay,
     usual,
-    cheaper: known.filter((d) => d < p.price * 0.98).length,
+    cheaper: known.filter((d) => compare(d, p.price) === 'less').length,
     best,
     seen,
     old,

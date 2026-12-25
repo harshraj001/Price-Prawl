@@ -1,9 +1,10 @@
 import { calendar, today } from '../shared/days';
+import { isClear } from '../shared/names';
 import type { Daily, DailyRound, Deal, Product, Stretch } from '../shared/types';
 import type { Bindings } from './env';
-import { readNote, writeNote } from './notes';
+import { readNote } from './notes';
 import { record } from './record';
-import { dealList, readProduct } from './sources/buyhatke';
+import { readProduct } from './sources/buyhatke';
 
 const ROUNDS = 5,
   FIRST_GAME = 20_812; // 25 December 2026
@@ -15,7 +16,7 @@ export function playable(
 ): DailyRound | null {
   const days = calendar(product.history, now, 180),
     known = days.filter((day): day is number => day !== null);
-  if (known.length < 60 || !product.image) return null;
+  if (known.length < 60 || !product.image || !isClear(product.name)) return null;
   const low = Math.min(...known),
     high = Math.max(...known),
     changes = known.filter((price, i) => i > 0 && price !== known[i - 1]).length,
@@ -105,25 +106,4 @@ export async function addScore(env: Bindings, day: number, score: number): Promi
     plays = results.reduce((sum, row) => sum + row.players, 0),
     below = results.reduce((sum, row) => sum + (row.score < score ? row.players : 0), 0);
   return { plays, better: plays > 1 ? Math.round((below / (plays - 1)) * 100) : 100 };
-}
-
-const DEALS_AGE = 30 * 60_000;
-export async function refreshDeals(env: Bindings): Promise<void> {
-  const note = await readNote<Deal[]>(env, 'deals');
-  if (note && Date.now() - note.at < DEALS_AGE) return;
-  const at = Date.now(),
-    deals = (await dealList())
-      .filter((deal) => deal.off >= 8 && deal.off <= 85)
-      .sort((a, b) => b.off - a.off)
-      .slice(0, 240)
-      .map((deal): Deal => ({ ...deal, checkedAt: at }));
-  if (deals.length) await writeNote(env, 'deals', deals);
-}
-export async function getDeals(env: Bindings): Promise<{ deals: Deal[]; at: number }> {
-  let note = await readNote<Deal[]>(env, 'deals');
-  if (!note) {
-    await refreshDeals(env);
-    note = await readNote<Deal[]>(env, 'deals');
-  }
-  return { deals: note?.value ?? [], at: note?.at ?? 0 };
 }
