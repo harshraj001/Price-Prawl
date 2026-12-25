@@ -1,5 +1,5 @@
 // Prints what .dev.vars needs: the address of the local site, a new pair of keys for browser notifications, and a place for
-// the address that old prices are read from.
+// the address that old prices are read from. `npm run -s keys > .dev.vars`, because without -s npm writes lines of its own.
 const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
   'sign',
   'verify',
