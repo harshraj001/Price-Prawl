@@ -23,6 +23,8 @@ const lift = (time: number, late: number): number =>
 export class Paw {
   /** How far the paw is up, from 0 to 1. */
   up = 0;
+  /** From 0 to 1, how much further out it waves, to leave room for what hangs from the mouth. */
+  aside = 0;
   private time = LONG;
   private readonly pads = new Group();
   private readonly skin = gloss('skin', '#f0908c');
@@ -70,7 +72,7 @@ export class Paw {
 
   move(dt: number, bones: Record<string, Bone>): void {
     this.time = Math.min(LONG, this.time + dt);
-    const { time } = this,
+    const { time, aside } = this,
       shoulder = lift(time, 0),
       elbow = lift(time, 0.06),
       wrist = lift(time, 0.12),
@@ -81,9 +83,9 @@ export class Paw {
     this.up = elbow;
     this.pads.visible = wrist > 0.1;
     // Each part is turned as seen from the body, so the paw stays upright whatever the shoulder does
-    arm.setFromEuler(euler.set(-1.02 * shoulder, 1.0 * shoulder, 0, 'YXZ'));
-    fore.setFromEuler(euler.set(-2.5 * elbow, 0, -(0.3 + swing(0) * 0.3) * elbow, 'ZXY'));
-    paw.setFromEuler(euler.set(-1.75 * wrist, 0, -(0.22 + swing(0.05) * 0.52) * wrist, 'ZXY'));
+    arm.setFromEuler(euler.set(-1.02 * shoulder, (1 + aside * 0.22) * shoulder, 0, 'YXZ'));
+    fore.setFromEuler(euler.set(-2.5 * elbow, 0, -(0.3 + aside * 0.31 + swing(0) * 0.3) * elbow, 'ZXY'));
+    paw.setFromEuler(euler.set(-1.75 * wrist, 0, -(0.22 + aside * 0.2 + swing(0.05) * 0.52) * wrist, 'ZXY'));
     bones['armR']!.quaternion.copy(arm);
     bones['armR2']!.quaternion.copy(arm.invert().multiply(fore));
     bones['pawR']!.quaternion.copy(fore.invert().multiply(paw));

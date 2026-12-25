@@ -1,5 +1,15 @@
-import { Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3, Vector4 } from 'three';
+import {
+  Color,
+  CustomBlending,
+  Matrix4,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  ShaderMaterial,
+  Vector3,
+  Vector4,
+} from 'three';
 import type { Coat } from './coats';
+import { LIPS } from './Face';
 import { FOLLOW_BONES, lightUniforms } from './light';
 import { strandTexture } from './strands';
 
@@ -29,6 +39,11 @@ export function furMaterial(shells: number): ShaderMaterial {
       /** Where a hand is, and how firmly it presses. */
       uHand: { value: new Vector4() },
       uStroke: { value: new Vector3() },
+      /** How far the mouth is open for a fish, where the fish is, and the way from the body to the head and back. */
+      uBite: { value: 0 },
+      uFish: { value: [new Vector4(), new Vector4(), new Vector4()] },
+      uHead: { value: new Matrix4() },
+      uUnhead: { value: new Matrix4() },
       uStrands: { value: strandTexture() },
       uBase: { value: new Color() },
       uUnder: { value: new Color() },
@@ -52,24 +67,59 @@ export function furMaterial(shells: number): ShaderMaterial {
       attribute vec4 marks;  // white, patch A, patch B, bare skin
       attribute vec4 more;   // dark points like a Siamese has
       uniform float uShells, uTime, uWind;
-      uniform vec4 uHand;
+      uniform vec4 uHand, uFish[3];
+      uniform mat4 uHead, uUnhead;
+      uniform float uBite;
+      uniform vec3 uKeyDir;
       uniform vec3 uStroke;
       varying vec3 vRest, vNormalAt, vAlong, vWorld;
       varying vec4 vMarks;
-      varying float vStripe, vOpen, vLength, vHeight, vPoints;
+      varying float vStripe, vOpen, vLength, vHeight, vPoints, vShade;
+
+      float within(vec3 p, vec3 middle, vec3 size) {
+        return 1. - smoothstep(.1, 1., length((p - middle) / size));
+      }
+      /** The mouth holds something: the jaw goes down, the lips up and over it, and the cheeks bulge. */
+      vec3 bitten(vec3 p) {
+        vec3 at = (uUnhead * vec4(p, 1.)).xyz, twin = vec3(abs(at.x), at.yz);
+        float way = at.x < 0. ? -1. : 1., middle = smoothstep(0., .05, twin.x);
+        float lip = smoothstep(-.256, -.228, at.y), chin = smoothstep(-.31, -.4, at.y);
+        vec3 moved = within(at, vec3(0., -.34, .42), vec3(.3, .17, .32)) * vec3(0., -.15, mix(-.2, .08, chin)) * (1. - lip);
+        moved += within(twin, vec3(.1, -.2, .5), vec3(.22, .15, .24)) * vec3(way * middle * .02, ${LIPS.up}, ${LIPS.out}) * 1.25 * lip;
+        moved += within(twin, vec3(.42, -.16, .24), vec3(.34, .3, .36)) * vec3(way * .05, .02, .02);
+        return p + mat3(uHead) * moved * uBite;
+      }
+      /** How far a point is from the skin of the fish. */
+      float toFish(vec3 p) {
+        float near = 1e3;
+        for (int i = 0; i < 2; i++) {
+          vec3 from = uFish[i].xyz, along = uFish[i + 1].xyz - from, to = p - from;
+          float part = clamp(dot(to, along) / dot(along, along), 0., 1.);
+          near = min(near, length(to - along * part) - mix(uFish[i].w, uFish[i + 1].w, part));
+        }
+        return near;
+      }
 
       void main() {
         float height = uShells > 1. ? float(gl_InstanceID) / (uShells - 1.) : 0.; // 0 at the skin, 1 at the tips
         #include <skinbase_vertex>
         ${FOLLOW_BONES}
         mat3 turn = mat3(modelMatrix) * mat3(follow);
-        vec3 skin = (modelMatrix * follow * vec4(position, 1.)).xyz, outward = normalize(turn * normal);
+        vec3 skin = (modelMatrix * follow * vec4(uBite > 0. ? bitten(position) : position, 1.)).xyz, outward = normalize(turn * normal);
         float size = length(modelMatrix[0].xyz);
 
         // a stroking hand presses the fur down and combs it along
         vec3 toHand = skin - uHand.xyz;
         float press = uHand.w * exp(-dot(toHand, toHand) / (.075 * size * size));
         float hairLength = body.x * size * (1. - .45 * press);
+        vShade = 1.;
+        if (uBite > 0. && distance(skin, uFish[1].xyz) < size * 1.2) {
+          // hair next to the fish lies flat, and what's under it is in its shadow
+          hairLength *= mix(1., .3 + .7 * smoothstep(-.02, .12, toFish(skin) / size), uBite);
+          vec3 sun = normalize(uKeyDir);
+          for (float i = 1.; i < 5.; i++) vShade = min(vShade, smoothstep(-.06, .035 + .03 * i, toFish(skin + sun * size * .11 * i) / size));
+          vShade = 1. - uBite * .5 * (1. - vShade);
+        }
         vec3 sway = vec3(sin(uTime * 1.3 + skin.x * 3. + skin.y * 2.), 0., cos(uTime * 1.1 + skin.z * 3.));
         vec3 lean = turn * comb * .85 + vec3(0., -.22, 0.) + sway * .09 * uWind + uStroke * press * 1.6;
         lean -= outward * min(0., dot(lean, outward)); // never into the body
@@ -97,7 +147,7 @@ export function furMaterial(shells: number): ShaderMaterial {
       uniform vec3 uKey, uKeyDir, uSky, uGround, uRim;
       varying vec3 vRest, vNormalAt, vAlong, vWorld;
       varying vec4 vMarks;
-      varying float vStripe, vOpen, vLength, vHeight, vPoints;
+      varying float vStripe, vOpen, vLength, vHeight, vPoints, vShade;
 
       float noise(vec3 p) {
         vec3 i = floor(p), f = fract(p);
@@ -141,8 +191,8 @@ export function furMaterial(shells: number): ShaderMaterial {
         float facing = dot(bent, sun), wrapped = clamp((facing + .45) / 1.45, 0., 1.);
         float open = mix(.35, 1., vOpen);
         float deep = vLength < .02 ? 1. : mix(.5, 1.12, pow(vHeight, .7)); // darker between the hairs
-        vec3 light = uKey * wrapped * wrapped * mix(.55, 1., open);
-        light += mix(uGround, uSky, bent.y * .5 + .5) * .95 * open;
+        vec3 light = uKey * wrapped * wrapped * mix(.55, 1., open) * vShade;
+        light += mix(uGround, uSky, bent.y * .5 + .5) * .95 * open * (.6 + .4 * vShade);
         float across = dot(along, normalize(sun + view));
         float shine = pow(max(0., 1. - across * across), 28.) * clamp(facing + .3, 0., 1.);
         float edge = pow(1. - clamp(dot(N, view), 0., 1.), 2.6);

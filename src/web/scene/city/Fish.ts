@@ -1,8 +1,7 @@
-import { type Bone, type Camera, Group, Mesh, PlaneGeometry, type Scene, SkinnedMesh } from 'three';
+import { type Camera, Group, Mesh, PlaneGeometry, type Scene } from 'three';
 import type { ShaderMaterial, WebGLRenderer } from 'three';
+import { FishBody } from '../cat/fish';
 import { applyLight, type Light } from '../cat/light';
-import { gloss } from '../cat/gloss';
-import { loadModel } from '../cat/model';
 import { prepare } from '../prepare';
 import { seenAt } from './view';
 
@@ -11,41 +10,33 @@ export class Fish {
   readonly body = new Group();
   /** The roof it hangs over, in units, or null when no price is the lowest. */
   over: { x: number; y: number } | null = null;
-  private readonly skin = gloss('fish', '#ff8a3c');
-  private swimmer: SkinnedMesh | null = null;
-  private tail: Bone | null = null;
+  private readonly swimmer = new FishBody();
 
   constructor(glow: ShaderMaterial) {
     const shine = new Mesh(new PlaneGeometry(2.6, 2.6), glow);
     shine.position.z = -0.25;
     shine.renderOrder = 4;
+    this.swimmer.mesh.scale.setScalar(1.15);
     this.body.add(shine);
     this.body.visible = false;
   }
   async load(renderer: WebGLRenderer, camera: Camera, scene: Scene): Promise<void> {
-    const model = await loadModel('fish'),
-      { root, bones, skeleton } = model.makeBones(),
-      swimmer = new SkinnedMesh(model.geometry.clone(), this.skin);
-    swimmer.add(root);
-    swimmer.bind(skeleton);
-    swimmer.frustumCulled = false;
-    swimmer.scale.setScalar(1.15);
-    await prepare(renderer, swimmer, camera, scene);
-    this.swimmer = swimmer;
-    this.tail = bones['tail']!;
-    this.body.add(swimmer);
+    await prepare(renderer, this.swimmer.mesh, camera, scene);
+    this.body.add(this.swimmer.mesh);
   }
   light(light: Light): void {
-    applyLight(this.skin, light);
+    applyLight(this.swimmer.skin, light);
   }
   update(time: number, across: number, show: boolean): void {
     this.body.visible = show && !!this.over;
     if (!this.over) return;
     this.body.position.set(...seenAt(this.over.x, this.over.y + 0.62 + Math.sin(time * 2) * 0.08, 0.42, across));
-    if (this.swimmer) this.swimmer.rotation.y = Math.sin(time * 0.9) * 0.5;
-    if (this.tail) this.tail.rotation.y = Math.sin(time * 7) * 0.35;
+    this.swimmer.mesh.rotation.y = Math.sin(time * 0.9) * 0.5;
+    // it swims: the whole body swings a little, and the tail most
+    const beat = Math.sin(time * 7);
+    this.swimmer.bend({ head: 0, tail: 0, wrap: Math.sin(time * 7 + 1.2) * 0.25, flap: beat * 0.55 });
   }
   dispose(): void {
-    this.skin.dispose();
+    this.swimmer.skin.dispose();
   }
 }
