@@ -13,7 +13,7 @@ export function InstallDialog({ onClose }: { onClose: () => void }) {
     return (
       <Dialog title={`${name} lives here now`} mood="happy" onClose={onClose}>
         <p className="say-it">
-          Look for {name} on your home screen. In any shop's app, tap Share and pick Price-Prawl to check a product.
+          Look for {name} on your home screen. In any shop's app, tap Share and pick PricePrawl to check a product.
         </p>
         <PushButton />
       </Dialog>
@@ -42,7 +42,7 @@ export function InstallDialog({ onClose }: { onClose: () => void }) {
           <li>
             Choose <b>Add to Home Screen</b>.
           </li>
-          <li>Open Price-Prawl from there and turn on notifications.</li>
+          <li>Open PricePrawl from there and turn on notifications.</li>
         </ol>
       ) : (
         <ol className="steps">

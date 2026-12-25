@@ -52,7 +52,7 @@ export function About() {
             other shops are matched by name, so check the colour and size before you pay.
           </p>
           <p>
-            Links go straight to the shop. Price-Prawl earns nothing when you buy, so it has no reason to say "buy it"
+            Links go straight to the shop. PricePrawl earns nothing when you buy, so it has no reason to say "buy it"
             when you shouldn't.
           </p>
 

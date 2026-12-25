@@ -107,7 +107,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
     const text = `${WORDS[verdict.answer]} ${shortName(item.name)} is ${rupees(item.price)} at ${item.shopName}.`,
       url = `${location.origin}/p/${item.key}`;
     try {
-      if (navigator.share) await navigator.share({ title: 'Price-Prawl', text, url });
+      if (navigator.share) await navigator.share({ title: 'PricePrawl', text, url });
       else {
         await navigator.clipboard.writeText(`${text} ${url}`);
         toast('Link copied');

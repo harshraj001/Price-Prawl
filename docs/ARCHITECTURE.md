@@ -1,4 +1,4 @@
-# How Price-Prawl is put together
+# How PricePrawl is put together
 
 This is the reasoning behind the code, for anyone about to change it.
 

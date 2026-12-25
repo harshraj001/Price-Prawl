@@ -159,7 +159,7 @@ export function Shops() {
             </p>
           )}
           <p className="cap">
-            Names and logos belong to the shops. Price-Prawl isn't connected to any of them, and earns nothing when you
+            Names and logos belong to the shops. PricePrawl isn't connected to any of them, and earns nothing when you
             buy.
           </p>
         </div>

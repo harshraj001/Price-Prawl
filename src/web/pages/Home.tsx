@@ -33,7 +33,7 @@ export function Home({ start = '' }: { start?: string }) {
     .slice(0, 4);
   return (
     <Page
-      title="Price-Prawl: buy it now, or wait?"
+      title="PricePrawl: buy it now, or wait?"
       weather="buy"
       top={
         <>
@@ -145,7 +145,7 @@ export function Home({ start = '' }: { start?: string }) {
                   <ShareIcon />
                 </span>
                 <div>
-                  <b>Share from any shop's app</b>On Android, tap Share on a product, pick Price-Prawl, and the answer
+                  <b>Share from any shop's app</b>On Android, tap Share on a product, pick PricePrawl, and the answer
                   opens.
                 </div>
               </li>

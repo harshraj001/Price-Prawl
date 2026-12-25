@@ -1,6 +1,6 @@
 {
-  "name": "Price-Prawl",
-  "short_name": "Price-Prawl",
+  "name": "PricePrawl",
+  "short_name": "PricePrawl",
   "description": "Buy it now, or wait? Checks a product's old prices and tells you.",
   "id": "/",
   "start_url": "/",
