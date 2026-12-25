@@ -11,6 +11,11 @@ const SIZES: [host: RegExp, size: (url: string, px: number) => string][] = [
     /^assets\.myntassets\.com$/,
     (url, px) => url.replace(/\/h_\d+,q_\d+,w_\d+\//, `/h_${Math.round((px * 4) / 3)},q_80,w_${px}/`),
   ],
+  // Their picture server makes the size that's asked for
+  [
+    /^www\.titan\.co\.in$/,
+    (url, px) => url.replace(/(\.in)(\/on\/demandware\.static\/[^?]+)$/, `$1/dw/image/v2/BKDD_PRD$2?sw=${px}&sh=${px}`),
+  ],
   [/(^|\.)jiomartjcp\.com$/, (url, px) => url.replace(/\bt\.resize\(w:\d+\)/, `t.resize(w:${px})`)],
   [
     /^cdn\.shopify\.com$/,

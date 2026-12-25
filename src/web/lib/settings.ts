@@ -17,7 +17,9 @@ const less = matchMedia('(prefers-reduced-motion: reduce)'),
 function read(): Settings {
   try {
     const saved = { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) };
-    return COATS.some((coat) => coat.id === saved.coat) ? saved : { ...saved, coat: START.coat };
+    if (typeof saved.name !== 'string' || !saved.name.trim()) saved.name = START.name;
+    if (!COATS.some((coat) => coat.id === saved.coat)) saved.coat = START.coat;
+    return saved;
   } catch {
     return START;
   }
@@ -29,6 +31,13 @@ const tell = () => {
   for (const listener of listeners) listener();
 };
 
+/** Calls back at every change, whether it was made here, in another tab, or on the device. */
+export const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
 export const settings = (): Settings => now;
 export const isCalm = (): boolean => (now.movement ? now.movement === 'calm' : less.matches);
 export const isDark = (): boolean => (now.theme ? now.theme === 'dark' : night.matches);
@@ -48,12 +57,6 @@ function apply(): void {
   else delete root.dataset['theme'];
   root.classList.toggle('calm', isCalm());
 }
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
 less.addEventListener('change', tell);
 night.addEventListener('change', tell);
 addEventListener('storage', (event) => {

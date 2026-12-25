@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { makeRouter } from './app';
 import { client } from './lib/api';
 import { worker } from './lib/push';
-import { isCalm } from './lib/settings';
+import { isCalm, subscribe } from './lib/settings';
 
 // After an update, the files this tab knows about are gone, and one reload brings the new ones. Leaving a page while
 // it's still loading looks the same from here, so this first asks whether there really is an update
@@ -33,14 +33,22 @@ const router = makeRouter();
 // Pages slide in, except the first: it has nothing to slide in from, and Safari's engine can crash on that
 const settled = router.subscribe('onRendered', () => {
   settled();
-  router.options.defaultViewTransition = !isCalm() && 'startViewTransition' in document;
+  const slide = () => {
+    router.options.defaultViewTransition = !isCalm() && 'startViewTransition' in document;
+  };
+  slide();
+  subscribe(slide);
 });
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
+// React replaces the page the build has drawn. Once the router is ready it can do that in one go, and a letter someone
+// types at that moment isn't lost
+void router.load().finally(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );
 if (import.meta.env.PROD) addEventListener('load', () => void worker());

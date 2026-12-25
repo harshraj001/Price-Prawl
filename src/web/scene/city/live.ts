@@ -26,6 +26,8 @@ export interface Rooftops {
   dash(ms: number, end: () => void): void;
   /** Ends the run with a jump. */
   pounce(): void;
+  /** Shows the rest of a street that had `mist`. */
+  liftMist(): void;
   draw(dt: number): void;
   start(): void;
   stop(): void;

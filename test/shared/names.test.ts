@@ -47,6 +47,16 @@ describe('telling products apart', () => {
     ['OnePlus 13R 5G (12GB RAM, 256GB)', 'OnePlus 13R (256 GB) (12 GB RAM)'],
     ['LG 1.5 Ton 5 Star Split AC', 'LG 1.5 Ton 5-Star Inverter Split AC'],
     ['Sony WH-1000XM5 Wireless Headphones', 'Sony WH-1000XM5 Wireless ANC Headphones'],
+    [
+      'boAt Airdopes 141 Gen 2, 4 Mics ENx Tech, 48 Hrs Playback Bluetooth Earbuds',
+      'boAt Airdopes 141 Gen 2 48Hrs Playback Bluetooth Earbuds',
+    ],
+    ['boAt Airdopes 141 Gen 2 Bluetooth Earbuds', 'boAt Airdopes 141 (2nd Gen) Bluetooth Earbuds'],
+    ['Amazon Echo Dot (5th Gen) Smart Speaker', 'Amazon Echo Dot 5 Smart Speaker'],
+    ['Apple AirPods Pro (2nd generation) Bluetooth Headset', 'Apple AirPods Pro 2 Bluetooth Headset'],
+    ['HP 15s Laptop 12th Gen Intel Core i5 16GB 512GB SSD', 'HP 15s Laptop Intel Core i5 16GB 512GB SSD'],
+    ['ASUS TUF Gaming F15 Core i5 12th Gen 16 GB 512 GB SSD', 'ASUS TUF Gaming F15 Core i5 16 GB 512 GB SSD'],
+    ['OnePlus 11R 5G Snapdragon 8 Gen 2 16GB 256GB', 'OnePlus 11R 5G 16GB 256GB'],
   ])('%s is %s', (one, two) => expect(sameProduct(one, two)).toBe(true));
 
   it.each([
@@ -64,6 +74,9 @@ describe('telling products apart', () => {
     ['boAt Airdopes 141 Bluetooth Earbuds', 'boAt Airdopes 141 ANC Bluetooth Earbuds'],
     ['Redmi Note 13 5G 128GB', 'Redmi Note 13 4G 128GB'],
     ['Apple iPad 10th Gen 64GB Wi-Fi', 'Apple iPad 9th Gen 64GB Wi-Fi'],
+    ['boAt Airdopes 141 Gen 2, 4 Mics ENx Tech, 48 Hrs Playback, Bluetooth Earbuds, TWS', 'boAt Airdopes 141'],
+    ['Apple AirPods Pro (2nd generation) with MagSafe Case', 'Apple AirPods Pro with MagSafe Case'],
+    ['Lenovo ThinkPad E14 Gen 5 Intel Core i5 13th Gen', 'Lenovo ThinkPad E14 Gen 4 Intel Core i5 13th Gen'],
   ])('%s is not %s', (one, two) => {
     expect(sameProduct(one, two)).toBe(false);
     expect(sameProduct(two, one)).toBe(false);

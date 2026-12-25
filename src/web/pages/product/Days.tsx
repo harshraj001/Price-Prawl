@@ -26,13 +26,15 @@ export function Days({ item, verdict }: { item: Product; verdict: Verdict }) {
           ? 'Not enough days yet'
           : verdict.cheaper
             ? `${verdict.cheaper} ${verdict.cheaper === 1 ? 'day was' : 'days were'} cheaper`
-            : 'No day was cheaper'}
+            : verdict.low !== null && verdict.low < item.price
+              ? 'No day was much cheaper'
+              : 'No day was cheaper'}
       </h2>
-      <p className="lead">Each window is one day of the last six months. Touch one to see its price.</p>
+      <p className="lead">Each window is one day of the last six months. Pick one to see its price.</p>
       <div
         className="flats"
         role="img"
-        aria-label={`${verdict.cheaper} of ${verdict.days} days were cheaper than today`}
+        aria-label={`${verdict.cheaper} of ${verdict.days} days were clearly cheaper than today`}
         onPointerMove={pick}
         onPointerDown={pick}
       >
@@ -75,6 +77,12 @@ export function Days({ item, verdict }: { item: Product; verdict: Verdict }) {
           <i className="more" />
           Dearer
         </span>
+        {days.includes(null) && (
+          <span>
+            <i className="none" />
+            No record
+          </span>
+        )}
       </div>
     </div>
   );

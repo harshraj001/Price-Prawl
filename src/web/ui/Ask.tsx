@@ -1,20 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Problem } from '../../shared/types';
 import { findKey, problemOf, productQuery } from '../lib/api';
 import { buzz } from '../lib/joy';
-import { hasLink, shopIn } from '../lib/links';
-import { useSettings } from '../lib/settings';
+import { hasLink, keyIn, shopIn } from '../lib/links';
+import { useSettings, useWidth } from '../lib/settings';
 import type { Mood } from '../scene/cat/moods';
 import { catNow } from '../scene/cat/live';
 import { CatSpot, lookTowards } from './CatSpot';
 import { Paw } from './icons';
 
-// The box is on screen before the scripts are, so whatever was typed into it by then is kept
-const early = typeof document === 'undefined' ? null : (document.querySelector?.('#q') as HTMLInputElement | null);
-let typed = early?.value ?? '';
-const eager = !!early && early === document.activeElement;
+// The box is on screen before the scripts are, and someone may be typing in it until the moment ours takes its place
+let early = typeof document === 'undefined' ? null : (document.querySelector?.('#q') as HTMLInputElement | null),
+  held = !!early && early === document.activeElement;
+early?.addEventListener('focus', () => (held = true));
+early?.addEventListener('blur', ({ target }) =>
+  // Being taken away looks like leaving, but only someone who left leaves the box behind
+  setTimeout(() => (held &&= !(target as Element).isConnected)),
+);
 
 /** The box you paste into, with the cat sitting on it. */
 export function Ask({ start = '' }: { start?: string }) {
@@ -23,12 +27,13 @@ export function Ask({ start = '' }: { start?: string }) {
     cache = useQueryClient(),
     input = useRef<HTMLInputElement>(null),
     run = useRef(0);
-  const [text, setText] = useState(() => typed),
+  const [text, setText] = useState(''),
     [mood, setMood] = useState<Mood>('listen'),
     [busy, setBusy] = useState(false),
     [note, setNote] = useState(''),
     [problem, setProblem] = useState<Problem | null>(null),
-    canPaste = typeof navigator.clipboard?.readText === 'function' && matchMedia('(pointer: coarse)').matches;
+    canPaste = typeof navigator.clipboard?.readText === 'function' && matchMedia('(pointer: coarse)').matches,
+    narrow = useWidth() < 350;
 
   const refuse = useCallback((next: Problem) => {
     setProblem(next);
@@ -57,7 +62,7 @@ export function Ask({ start = '' }: { start?: string }) {
       setMood('listen');
       setNote(shop ? `Finding it at ${shop}` : 'Reading that page');
       try {
-        const { key } = await findKey(words);
+        const key = keyIn(words) ?? (await findKey(words)).key;
         if (mine !== run.current) return;
         setNote('Going through its old prices');
         await cache.ensureQueryData(productQuery(key));
@@ -68,17 +73,25 @@ export function Ask({ start = '' }: { start?: string }) {
     },
     [cache, navigate, refuse],
   );
-  useEffect(() => {
-    if (eager && !start) input.current?.focus({ preventScroll: true });
-    typed = '';
+  useLayoutEffect(() => {
+    const old = early,
+      box = input.current!;
+    early = null;
+    if (!old || start) return;
+    box.value = old.value; // right away, because the caret can't go where there's no text yet
+    setText(old.value);
+    if (!held) return;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(old.selectionStart, old.selectionEnd);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (start) {
       setText(start);
       void check(start, true);
     }
+    const runs = run; // a counter, and leaving makes whatever is under way too old
     return () => {
-      run.current++;
+      runs.current++;
     };
   }, [start, check]);
 
@@ -103,7 +116,7 @@ export function Ask({ start = '' }: { start?: string }) {
             name="q"
             ref={input}
             value={text}
-            placeholder={canPaste ? 'Link or product name' : 'Paste a link or type a name'}
+            placeholder={narrow ? 'Link or name' : canPaste ? 'Link or product name' : 'Paste a link or type a name'}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -154,16 +167,16 @@ export function Ask({ start = '' }: { start?: string }) {
           <p>
             {problem.error}
             {problem.code === 'unknown-shop' && problem.shop ? ` (${problem.shop})` : ''}{' '}
-            {problem.words && problem.words.length > 3 && (
+            {problem.words && (
               <Link to="/find" search={{ q: problem.words }}>
-                Look for it in other shops
+                {problem.code === 'not-a-product' ? `Search for ${problem.words}` : 'Look for it in other shops'}
               </Link>
             )}
           </p>
         ) : busy ? (
           <p className="working">{note}</p>
         ) : (
-          <p>{name} checks what it really sold for, then tells you straight.</p>
+          <p>{name} checks months of old prices at Amazon, Flipkart and more, then tells you straight.</p>
         )}
       </div>
     </>

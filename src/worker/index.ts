@@ -6,6 +6,16 @@ import { anyPage, homePage, productPage, sitemap } from './pages';
 import { goRound } from './round';
 
 const app = new Hono<App>();
+/**
+ * Nothing is answered over plain http, where the cookie that opens a list would be lost. Only Cloudflare knows how the visitor came:
+ * on a developer's machine this header is missing, and the address can still look like the live one.
+ */
+app.use(async (c, next) => {
+  if (!c.req.header('cf-visitor')?.includes('"http"')) return next();
+  const url = new URL(c.req.url);
+  url.protocol = 'https:';
+  return c.redirect(url.href, 301);
+});
 app.route('/api', api);
 app.all('/api/*', () => {
   throw new Oops(404, { code: 'not-found', error: "There's nothing at that address." });

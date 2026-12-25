@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { rupees } from '../../shared/days';
 import { shortName } from '../../shared/names';
-import { SHOPS } from '../../shared/shops';
+import { levelOf, SHOPS } from '../../shared/shops';
 import { WORDS } from '../../shared/verdict';
-import { bestDealsQuery, examplesQuery } from '../lib/api';
+import { bestDealsQuery, bestSalesQuery, examplesQuery } from '../lib/api';
 import { useInstalled } from '../lib/app';
 import { sampleStreet } from '../lib/roofs';
 import { useDark, useSettings } from '../lib/settings';
 import { Ask } from '../ui/Ask';
-import { DealCard, Waiting } from '../ui/Cards';
+import { DealCard, isChecked, SaleCard, Waiting } from '../ui/Cards';
 import { catPicture } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
 import { show } from '../ui/Dialog';
@@ -20,15 +20,50 @@ import { ShopLogo, Stalls } from '../ui/ShopLogo';
 
 /** How many logos are in the row below the street. */
 const SHOWN = 9;
+/** Shops with only today's price: what their own page says, and no history before that. */
+const LIVE = SHOPS.filter((shop) => levelOf(shop) === 'live').length;
+
+/** A row with one or two cards looks like something broke. */
+const FULL_ROW = 4;
+/** Drops the cat has checked, or what the brands have marked down when it has too few of those. Nothing at all beats an empty shelf. */
+function Picks() {
+  const { data: best, isPending, isError } = useQuery(bestDealsQuery),
+    deals = best?.deals.filter(isChecked) ?? [],
+    few = !isPending && deals.length < FULL_ROW,
+    { data: sold, isPending: isSalePending } = useQuery({ ...bestSalesQuery, enabled: few || isError }),
+    sales = few ? (sold?.sales ?? []) : [];
+  if (few && !isSalePending && sales.length < FULL_ROW) return null;
+  return (
+    <section className="s">
+      <div className="wrap">
+        <h2>{few ? 'Marked down by the brands' : 'Well below their usual price'}</h2>
+        <p className="lead">
+          {few
+            ? "Straight from their own shops. Each cut is measured against the price the brand prints, which isn't always what people pay."
+            : 'Compared with what each one usually sells for, not the crossed-out price on the box.'}
+        </p>
+        <div className="grid">
+          {few
+            ? sales.map((sale) => <SaleCard sale={sale} key={sale.key} />)
+            : deals.map((deal) => <DealCard deal={deal} key={deal.key} />)}
+          {(isPending || (few && isSalePending)) && <Waiting count={8} />}
+        </div>
+        <p className="after">
+          <Link className="btn ghost" to="/deals" search={few ? { at: 'brands' } : {}}>
+            {few ? 'See all brand sales' : 'See all deals'}
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
 
 export function Home({ start = '' }: { start?: string }) {
   const { name, coat } = useSettings(),
     dark = useDark(),
     installed = useInstalled(),
     { data: examples } = useQuery(examplesQuery),
-    { data: best, isPending } = useQuery(bestDealsQuery),
-    full = SHOPS.filter((shop) => shop.history),
-    more = SHOPS.filter((shop) => shop.read).length + full.length - SHOWN;
+    full = SHOPS.filter((shop) => shop.history);
   return (
     <Page
       title="PricePrawl: buy it now, or wait?"
@@ -44,7 +79,7 @@ export function Home({ start = '' }: { start?: string }) {
             <Ask start={start} />
             <div className="tags">
               {examples?.examples.map((item) => (
-                <Link key={item.key} className="tag" to="/p/$key" params={{ key: item.key }} preload="intent">
+                <Link key={item.key} className="tag" to="/p/$key" params={{ key: item.key }}>
                   <Photo src={item.image} px={120} now />
                   <b>{shortName(item.name, 30)}</b>
                   <span className={item.answer}>{WORDS[item.answer].replace('.', '')}</span>
@@ -66,24 +101,13 @@ export function Home({ start = '' }: { start?: string }) {
               </li>
             ))}
           </ul>
-          <Link to="/shops">or {more} more shops</Link>
+          <Link to="/shops">
+            {full.length} shops with full price history, and {LIVE} more with today's price
+          </Link>
         </div>
       </section>
 
-      <section className="s">
-        <div className="wrap">
-          <h2>Well below their usual price</h2>
-          <p className="lead">Compared with what each one normally sells for, not the crossed-out price on the box.</p>
-          <div className="grid">
-            {isPending ? <Waiting count={8} /> : best?.deals.map((deal) => <DealCard deal={deal} key={deal.key} />)}
-          </div>
-          <p className="after">
-            <Link className="btn ghost" to="/deals">
-              See all deals
-            </Link>
-          </p>
-        </div>
-      </section>
+      <Picks />
 
       <section className="s rani-f">
         <div className="wrap two middle">
@@ -110,22 +134,22 @@ export function Home({ start = '' }: { start?: string }) {
           <h2>How {name} decides</h2>
           <ol className="rules">
             <li className="buy">
-              <img src={catPicture(coat, 'happy')} alt="" loading="lazy" />
+              <img src={catPicture(coat, 'happy-small')} alt="" width="400" height="400" loading="lazy" />
               <b>Buy it.</b>
-              <p>Today's price is the lowest in six months, or within 2% of it.</p>
+              <p>Today's price is the lowest in six months or close to it, or clearly below usual and rarely beaten.</p>
             </li>
             <li className="wait">
-              <img src={catPicture(coat, 'asleep')} alt="" loading="lazy" />
+              <img src={catPicture(coat, 'asleep-small')} alt="" width="528" height="400" loading="lazy" />
               <b>Wait.</b>
               <p>It has been cheaper. You'll see how often, and by how much.</p>
             </li>
             <li className="else">
-              <img src={catPicture(coat, 'away')} alt="" loading="lazy" />
+              <img src={catPicture(coat, 'away-small')} alt="" width="400" height="400" loading="lazy" />
               <b>Not here.</b>
               <p>Another shop sells the same thing new for at least 10% less.</p>
             </li>
             <li className="unsure">
-              <img src={catPicture(coat, 'puzzled')} alt="" loading="lazy" />
+              <img src={catPicture(coat, 'puzzled-small')} alt="" width="400" height="400" loading="lazy" />
               <b>Can't say yet.</b>
               <p>There are fewer than 30 days of prices. {name} won't guess.</p>
             </li>

@@ -98,8 +98,8 @@ async function film(size: number, count: number, rate: number): Promise<string[]
 const phone = (shot: string) => `<img class="phone" src="${shot}" alt="">`;
 const answers = ({ buy, wait, other }: Shots) =>
   add('answers', [buy, wait, other].map((shot) => `<div>${phone(shot!)}</div>`).join(''));
-const phones = ({ ask, list, shops, game }: Shots) =>
-  add('phones', [ask, list, shops, game].map((shot) => phone(shot!)).join(''));
+const phones = ({ ask, list, deals, game }: Shots) =>
+  add('phones', [ask, list, deals, game].map((shot) => phone(shot!)).join(''));
 
 async function street(): Promise<void> {
   const HIGH = 820,

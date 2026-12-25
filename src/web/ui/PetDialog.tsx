@@ -87,7 +87,7 @@ export function PetDialog({ onClose }: { onClose: () => void }) {
       </div>
       <button
         type="button"
-        className="btn solid full"
+        className="btn solid full stay"
         onClick={(event) => event.currentTarget.closest('dialog')?.close()}
       >
         Done

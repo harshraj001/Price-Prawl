@@ -4,6 +4,7 @@ import type { Bindings } from './env';
 import { readNote, writeNote } from './notes';
 import { readFresh } from './products';
 import { record } from './record';
+import { restingUntil, sourceFailed, sourceWorks } from './rest';
 
 /** Things most people have heard of, so the first page has real answers to show. */
 const KEYS = [
@@ -36,6 +37,7 @@ const NOTE = 'examples',
 
 /** Checks the ones that have waited longest, so all of them are seen a few times a day. */
 export async function refreshExamples(env: Bindings, count = 1): Promise<number> {
+  if (await restingUntil(env)) return 0;
   const known = (await readNote<Record<string, Entry>>(env, NOTE))?.value ?? {};
   const next = [...KEYS].sort((a, b) => (known[a]?.tried ?? 0) - (known[b]?.tried ?? 0)).slice(0, count);
   await Promise.all(
@@ -49,9 +51,11 @@ export async function refreshExamples(env: Bindings, count = 1): Promise<number>
           tried: Date.now(),
           example: { key, name, image, price, shop, shopName, answer: judge(product).answer },
         };
+        await sourceWorks(env);
       } catch (error) {
         console.warn('example skipped', key, String(error));
         known[key] = { at: known[key]?.at ?? 0, tried: Date.now(), example: known[key]?.example ?? null };
+        await sourceFailed(env, error);
       }
     }),
   );

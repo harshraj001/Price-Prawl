@@ -1,8 +1,9 @@
 import { SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { linkIn } from '../../src/shared/links';
 import { shopForHost } from '../../src/shared/shops';
 import type { Problem } from '../../src/shared/types';
-import { linkIn, ownId, wordsIn } from '../../src/worker/find';
+import { ownId, wordsIn } from '../../src/worker/find';
 import { plainLink } from '../../src/worker/link';
 import { publish, Visitor } from './world';
 
@@ -58,6 +59,35 @@ describe('links that go nowhere', () => {
       shop: 'unknown-shop.example',
     });
     expect((await ask('https://www.amazon.in/gp/cart')).data.code).toBe('not-a-product');
+  });
+  it.each([
+    ['https://www.flipkart.com/search?q=iphone+15', 'iphone 15'],
+    ['https://www.amazon.in/s?k=tv&ref=nb_sb_noss', 'tv'],
+    ['https://www.myntra.com/men-tshirts', 'men tshirts'],
+    ['https://www.amazon.in/gp/cart', ''],
+    ['https://www.flipkart.com/search', ''],
+  ])('offers what someone was looking for at %s', async (link, words) => {
+    const { data } = await ask(link);
+    expect(data).toMatchObject({ code: 'not-a-product', words });
+    expect(data.error).toMatch(/not to a product\. Open the product and copy its link\.$/);
+  });
+  it('leave out words that only belong to the address', async () => {
+    expect((await ask('https://video.example/watch?v=abc')).data).toMatchObject({ code: 'unknown-shop', words: '' });
+    expect((await ask('https://lamps.example/thing/some-nice-lamp')).data.words).toBe('some nice lamp');
+  });
+  it.each(['amazon.in', 'www.amazon.in/', 'https://www.amazon.in/?tag=x'])('know the front page: %s', async (text) => {
+    expect((await ask(text)).data).toMatchObject({
+      code: 'not-a-product',
+      error: "That's the front page of Amazon. Open the product and copy its link.",
+    });
+  });
+  it('still look for a product whose number is missing', async () => {
+    expect((await ask('https://www.flipkart.com/sony-wh-ch720n/p/itm123')).data.code).not.toBe('not-a-product');
+  });
+  it('lead back to our own pages', async () => {
+    expect((await ask('Look: https://prawl.test/p/63-82304931')).data).toEqual({ key: '63-82304931' });
+    expect((await ask('https://prawl.test/deals')).data.code).toBe('not-a-product');
+    expect((await ask('https://prawl.test/p/nonsense')).data.code).toBe('not-a-product');
   });
   it('get as far as the forwarding goes', async () => {
     publish(

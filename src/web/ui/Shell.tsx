@@ -123,11 +123,14 @@ let before: { path: string; held: boolean } | null = null;
 /** One page: a coloured top that sets the weather, and the rest underneath. */
 export function Page({
   title,
+  label = title.replace(/ \| PricePrawl$/, ''),
   weather,
   top,
   children,
 }: {
   title: string;
+  /** What a screen reader says on arriving here. */
+  label?: string;
   weather: Answer | 'plain';
   top: ReactNode;
   children?: ReactNode;
@@ -153,7 +156,7 @@ export function Page({
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', location.origin + location.pathname);
   }, [title]);
   return (
-    <main id="main" tabIndex={-1} ref={main}>
+    <main id="main" tabIndex={-1} ref={main} aria-label={label}>
       <div className="field">{top}</div>
       {children}
     </main>

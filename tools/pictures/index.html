@@ -21,7 +21,6 @@
     width: 1200px;
     height: 630px;
     overflow: hidden;
-    background: #00695f;
     color: #fff;
     font-family: 'Anek Latin';
   }
@@ -53,10 +52,15 @@
   #share svg {
     width: 60px;
   }
-  #share canvas {
+  #share canvas,
+  #share .street {
     position: absolute;
     left: 0;
+    right: auto;
+    top: auto;
     bottom: 0;
+    width: 1200px;
+    z-index: 1;
   }
   #share img {
     position: absolute;
@@ -64,6 +68,53 @@
     top: 26px;
     width: 372px;
     z-index: 2;
+  }
+  /* One for each answer */
+  #share.buy h1,
+  #share.wait h1 {
+    left: 56px;
+    top: 128px;
+    font-size: 262px;
+  }
+  #share.else h1,
+  #share.unsure h1 {
+    left: 58px;
+    top: 122px;
+    font-size: 176px;
+    line-height: 0.76;
+  }
+  #share.wait {
+    color: #231800;
+  }
+  /* The logo's own yellow would vanish in this sky */
+  #share.wait rect {
+    fill: #231800;
+  }
+  #share.wait g {
+    fill: #ffb71b;
+  }
+  #share.unsure h1 {
+    font-size: 166px;
+  }
+  #share.unsure {
+    color: #0d2320;
+  }
+  #share:not(.site) p {
+    left: 60px;
+    top: 34px;
+    gap: 16px;
+    font-size: 58px;
+  }
+  #share:not(.site) p svg {
+    width: 76px;
+  }
+  #share:not(.site) > img:not(.street) {
+    right: 22px;
+    top: 28px;
+    width: 440px;
+  }
+  #share.wait > img:not(.street) {
+    width: 560px;
   }
 </style>
 <body>

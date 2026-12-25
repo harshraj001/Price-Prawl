@@ -1,6 +1,7 @@
 /** Draws the site's still pictures from the same 3D cat and city the pages use. Run with `npm run pictures`. */
 import { plan, SAMPLE } from '../../src/web/lib/roofs';
 import { Vector3 } from 'three';
+import type { Answer } from '../../src/shared/types';
 import type { Pose } from '../../src/web/scene/cat/Cat';
 import type { Mood } from '../../src/web/scene/cat/moods';
 import { CatStage, FRAMES, type Framing } from '../../src/web/scene/cat/CatStage';
@@ -118,28 +119,40 @@ async function scenes(): Promise<void> {
   view.remove();
 }
 
-async function share(): Promise<void> {
-  const card = document.createElement('div');
+/** What a shared link shows. For a product it's the answer, in words as large as they get: a chat shows them at a quarter of the size. */
+const CARDS: Record<'site' | Answer, [words: string, look: string, sky: Answer, high: number, seed: number]> = {
+  site: ['Buy it now,<br>or wait?', 'happy', 'buy', 380, 7],
+  buy: ['Buy it.', 'happy', 'buy', 300, 7],
+  wait: ['Wait.', 'asleep', 'wait', 300, 4],
+  else: ['Not<br>here.', 'away', 'else', 300, 9],
+  unsure: ["Can't<br>say yet.", 'puzzled', 'unsure', 300, 5],
+};
+async function share(name: keyof typeof CARDS): Promise<void> {
+  const [words, look, sky, high, seed] = CARDS[name],
+    card = document.createElement('div');
   card.id = 'share';
-  card.innerHTML = `<h1>Buy it now,<br>or wait?</h1><p>${logo()}PricePrawl</p><img src="/cats/calico-happy.webp" alt="">`;
+  card.className = name;
+  card.style.background = SKIES.light[sky].top;
+  card.innerHTML = `<h1>${words}</h1><p>${logo()}PricePrawl</p><img src="/cats/calico-${look}.webp" alt="">`;
+  document.getElementById('share')?.remove();
   document.body.append(card);
-  const view = canvas(1200, 380);
+  const view = canvas(1200, high);
   card.append(view);
   const city = new City(view);
-  city.paint(SKIES.light.buy);
-  city.set(street(330, 7));
+  city.paint(SKIES.light[sky]);
+  city.set(street(330, seed));
   await city.warm();
   city.resize();
   for (let i = 0; i < 90; i++) city.draw(1 / 60);
   const image = new Image();
   image.src = view.toDataURL();
-  image.style.cssText = 'left:0;right:auto;top:auto;bottom:0;width:1200px;z-index:1';
+  image.className = 'street';
   await image.decode();
   view.replaceWith(image);
   await document.fonts.ready;
   await card.querySelector('img')!.decode();
 }
 
-const only = new URLSearchParams(location.search).get('only')?.split(',') ?? ['icons', 'scenes', 'share'];
-for (const [name, make] of Object.entries({ cats, icons, scenes, share })) if (only.includes(name)) await make();
-Object.assign(window, { done: true });
+const only = new URLSearchParams(location.search).get('only')?.split(',') ?? ['icons', 'scenes'];
+for (const [name, make] of Object.entries({ cats, icons, scenes })) if (only.includes(name)) await make();
+Object.assign(window, { share, done: true });

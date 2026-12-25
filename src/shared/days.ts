@@ -17,6 +17,11 @@ export const showDay = (d: number, year = false): string =>
     timeZone: 'UTC',
   });
 export const rupees = (n: number): string => '₹' + Math.round(n).toLocaleString('en-IN');
+/** A price as people type it: "1,299", "₹ 1299" or "Rs. 1,299.00". Null when it isn't one. */
+export function readPrice(typed: string): number | null {
+  const found = /^(?:₹|rs\.?|inr)?(\d+(?:\.\d*)?)$/i.exec(typed.replace(/[,\s]/g, ''));
+  return found ? Math.round(Number(found[1])) : null;
+}
 
 /** Puts stretches in order, drops nonsense, and joins neighbours at the same price. */
 export function tidy(raw: Stretch[]): Stretch[] {
@@ -57,10 +62,10 @@ export function extend(history: Stretch[], own: Stretch[]): Stretch[] {
     ...own.filter((s) => s[1] > end).map(([a, b, p]) => [Math.max(a, end + 1), b, p] as Stretch),
   ]);
 }
-/** Price records often stop a few days early. The price we just read is also a record, for the day we read it. */
+/** Price records often stop a few days early, or hold this morning's price. What we just read counts for the day we read it. */
 export function withReading(history: Stretch[], price: number, day: number): Stretch[] {
   const end = history.at(-1)?.[1];
-  return end === undefined || end >= day ? history : extend(history, [[day, day, price]]);
+  return end === undefined || end > day ? history : tidy([...history, [day, day, price]]);
 }
 /** The price on a day, or null when nobody looked. A gap of up to `carry` days keeps the last price. */
 export function priceOn(h: Stretch[], day: number, carry = 3): number | null {

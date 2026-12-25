@@ -35,6 +35,6 @@ describe('answers that are the same for everyone', () => {
     await who.ask('/list/63-2002', { method: 'PUT', body: { target: 400 } });
     const response = await SELF.fetch('https://prawl.test/api/products/63-2002', { headers: { cookie: who.cookie } });
     expect(response.headers.get('set-cookie')).toBeNull();
-    expect(Object.keys(await response.json<object>()).sort()).toEqual(['product', 'stale', 'verdict']);
+    expect(Object.keys(await response.json<object>()).sort()).toEqual(['doubted', 'product', 'stale', 'verdict']);
   });
 });

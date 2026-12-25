@@ -1,7 +1,7 @@
 import type { CityData } from './City';
 import type { Rooftops } from './live';
 import type { Sky } from './moods';
-import { RUN, VIEW } from './view';
+import { mistFrom, RUN, VIEW } from './view';
 
 const WALLS = ['#d9724a', '#3f8f86', '#e2a63d', '#5f9a72', '#d77a7f', '#4f7d99', '#cfae86'];
 /** The same rooftops without 3D, for devices that can't draw them smoothly. */
@@ -23,6 +23,9 @@ export class FlatCity implements Rooftops {
   private last = 0;
   private time = 0;
   private grown = 1;
+  /** How much of the mist is gone, from 0 to 1. */
+  private gone = 1;
+  private lifting = false;
   private cat: HTMLImageElement | null = null;
   private run: { ms: number; t: number; from: number; to: number; end: () => void } | null = null;
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -50,6 +53,11 @@ export class FlatCity implements Rooftops {
     this.draw(0);
   }
   set(data: CityData, animate = false): void {
+    if (!data.mist) this.gone = 1;
+    else if (data !== this.data) {
+      this.gone = 0;
+      this.lifting = false;
+    }
     this.data = data;
     this.grown = animate && !this.still ? 0 : 1;
     this.y = this.roofAt(this.x);
@@ -102,6 +110,9 @@ export class FlatCity implements Rooftops {
     this.run = null;
     this.goal = this.x;
   }
+  liftMist(): void {
+    this.lifting = true;
+  }
   start(): void {
     if (this.raf) return;
     this.last = performance.now();
@@ -120,6 +131,7 @@ export class FlatCity implements Rooftops {
   private move(dt: number): void {
     this.time += dt;
     this.grown = Math.min(1, this.grown + dt / 0.9);
+    if (this.lifting) this.gone = this.still ? 1 : Math.min(1, this.gone + dt / 0.9);
     const before = this.x;
     if (this.run) {
       const run = this.run;
@@ -207,5 +219,34 @@ export class FlatCity implements Rooftops {
       pen.drawImage(this.cat, -s / 2, -s * 0.91, s, s);
       pen.restore();
     }
+    if (this.gone < 1) this.drawMist(sky, w, h);
+  }
+  /** Puffs of low cloud over everything ahead of the cat. */
+  private drawMist(sky: Sky, w: number, h: number): void {
+    const { pen } = this,
+      from = mistFrom(this.here ? this.x : RUN.from, w / h) * h + (w + h * 0.2) * this.gone ** 1.6,
+      size = h * 0.09,
+      fade = (color: string, strength: string) => {
+        const across = pen.createLinearGradient(from, 0, from + h * 0.2, 0);
+        across.addColorStop(0, `${color}00`);
+        across.addColorStop(1, color + strength);
+        return across;
+      };
+    pen.fillStyle = fade(sky.haze, 'ff');
+    pen.fillRect(from, h * 0.14, w, h * (0.86 - (-0.1 - VIEW.floor) / VIEW.high) + 1); // down to the road
+    // Counted from the right, so that they stay where they are while the edge moves on
+    for (let i = 0; w - i * size > from - size; i++) {
+      pen.beginPath();
+      pen.arc(w - i * size, h * (0.14 + ((i * 7) % 5) * 0.008), size * (0.75 + ((i * 3) % 4) * 0.12), 0, 7);
+      pen.fill();
+    }
+    pen.fillStyle = fade(sky.cloud, '4d');
+    for (let row = 0; row < 4; row++)
+      for (let i = 0; w - i * size * 3 > from - size * 2; i++) {
+        const x = w - (i + (row % 2) / 2 + ((i * 5 + row) % 3) / 9) * size * 3;
+        pen.beginPath();
+        pen.ellipse(x, h * (0.24 + row * 0.165), size * 1.7, size * (0.5 + ((i + row) % 3) * 0.12), 0, 0, 7);
+        pen.fill();
+      }
   }
 }

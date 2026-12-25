@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { rupees, showDay, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import { tabTitle } from '../../shared/pages';
 import type { ProductView } from '../../shared/types';
-import { WORDS } from '../../shared/verdict';
+import { inShort, otherListing, WORDS } from '../../shared/verdict';
 import { call, listQuery, productQuery, useChange } from '../lib/api';
 import { burst, chime, middle, roll } from '../lib/joy';
-import { seedOf } from '../lib/roofs';
+import { plan, seedOf } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
 import { AskDialog } from '../ui/AskDialog';
 import { CatSpot, MOOD } from '../ui/CatSpot';
@@ -22,6 +22,7 @@ import { Broken } from './Broken';
 import { Coupons } from './product/Coupons';
 import { Days } from './product/Days';
 import { Offers } from './product/Offers';
+import { Outline } from './product/Outline';
 import { Why } from './product/Why';
 
 export function Product() {
@@ -42,14 +43,14 @@ export function Product() {
           </div>
         }
       >
-        <div className="loading" />
+        <Outline />
       </Page>
     );
   if (!data) return <Broken error={error} retry={() => void refetch()} />;
   return <Found key={key} view={data} />;
 }
 
-function Found({ view: { product: item, verdict, stale } }: { view: ProductView }) {
+function Found({ view: { product: item, verdict, stale, doubted } }: { view: ProductView }) {
   const { name } = useSettings(),
     now = today(),
     [asking, setAsking] = useState(false),
@@ -63,16 +64,24 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
       { days: Math.min(540, Math.max(age, 14)), label: 'All' },
     ],
     [span, setSpan] = useState((spans.find((option) => option.days === 183) ?? spans.at(-1)!).days);
+  // Where we send people, which is also where they most likely bought it
+  const best = verdict.answer === 'else' ? verdict.best : null,
+    paid = best?.price ?? item.price,
+    kept = doubted || verdict.old ? 0 : (verdict.usual ?? 0) - paid,
+    other = verdict.answer === 'unsure' ? null : otherListing(item),
+    unfinished = useMemo(
+      () => plan(item.history, span, now).city.roofs.some((roof) => roof.gap),
+      [item.history, span, now],
+    );
   const bought = useChange(() =>
-    call('/purchases', {
-      body: {
-        key: item.key,
-        name: item.name,
-        price: item.price,
-        usual: Math.max(item.price, verdict.usual ?? item.price),
-      },
-    }),
-  );
+      call<{ was: object | null; id: number | null }>('/purchases', {
+        body: { key: item.key, name: item.name, price: paid, usual: Math.max(paid, verdict.usual ?? paid) },
+      }),
+    ),
+    // Buying also takes it off the list, so undoing that has to put it back
+    unbuy = useChange(({ was, id }: { was: object | null; id: number }) =>
+      was ? call('/list/undo', { body: { was, purchase: id } }) : call(`/purchases/${id}`, { method: 'DELETE' }),
+    );
   useEffect(() => {
     if (verdict.answer === 'buy' && verdict.usual && verdict.usual > item.price)
       roll(price.current, verdict.usual, item.price, 1100);
@@ -104,7 +113,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
     </button>
   );
   const share = async () => {
-    const text = `${WORDS[verdict.answer]} ${shortName(item.name)} is ${rupees(item.price)} at ${item.shopName}.`,
+    const text = inShort(item, verdict, shortName(item.name)),
       url = `${location.origin}/p/${item.key}`;
     try {
       if (navigator.share) await navigator.share({ title: 'PricePrawl', text, url });
@@ -118,16 +127,22 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
   };
   const gotIt = (at: Element) =>
     bought.mutate(undefined, {
-      onSuccess: () => {
+      onSuccess: ({ was, id }) => {
         burst(middle(at), ['coin'], 14);
         chime('coin');
-        toast('Added to your savings jar');
+        toast(
+          'Added to your savings jar',
+          id === null
+            ? undefined
+            : { label: 'Undo', run: () => unbuy.mutate({ was, id }, { onSuccess: () => bought.reset() }) },
+        );
       },
     });
 
   return (
     <Page
       title={tabTitle(shortName(item.name))}
+      label={`${WORDS[verdict.answer]} ${shortName(item.name)}`}
       weather={verdict.answer}
       top={
         <>
@@ -152,7 +167,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
               </div>
               <div className="rest">
                 <p className="why">
-                  <Why item={item} verdict={verdict} name={name} />
+                  <Why item={item} verdict={verdict} doubted={doubted} name={name} />
                 </p>
                 <div className="acts">
                   {verdict.answer === 'else' ? (
@@ -176,13 +191,22 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
                     </>
                   )}
                 </div>
-                {verdict.answer === 'wait' && verdict.best && (
+                {(verdict.answer === 'wait' || verdict.answer === 'buy') && verdict.best && (
                   <p className="alt">
-                    Can't wait?{' '}
+                    {verdict.answer === 'wait' ? "Can't wait?" : 'Cheaper still:'}{' '}
                     <a href={verdict.best.url} target="_blank" rel="noopener noreferrer">
                       {verdict.best.shop} has it for {rupees(verdict.best.price)}
                     </a>
-                    .
+                    . Check that it's the same one.
+                  </p>
+                )}
+                {other && other.price < (best?.price ?? item.price) && (
+                  <p className="alt">
+                    {item.shopName} also has{' '}
+                    <a href={other.url} target="_blank" rel="noopener noreferrer">
+                      a separate listing for {rupees(other.price)}
+                    </a>
+                    . It may be another colour or seller.
                   </p>
                 )}
               </div>
@@ -239,10 +263,8 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
       }
     >
       <div className="wrap cap">
-        Taller buildings are higher prices, and the fish marks the lowest. The ground isn't zero.
-        {verdict.answer === 'unsure' || item.history.length < 3
-          ? ' Buildings under scaffolding are days nobody recorded.'
-          : ''}
+        Taller buildings are higher prices, and the fish marks the lowest. The street doesn't start at ₹0, so
+        differences look bigger.{unfinished && ' Buildings under scaffolding are days nobody recorded.'}
       </div>
       <section className="s first">
         <div className="wrap two">
@@ -256,8 +278,10 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
           <div>
             <h2>Did you buy it?</h2>
             <p className="lead">
-              {verdict.usual && verdict.usual > item.price
-                ? `At this price you keep ${rupees(verdict.usual - item.price)} compared with the usual one.`
+              {kept > 0
+                ? best
+                  ? `For ${rupees(paid)} at ${best.shop} you keep ${rupees(kept)} compared with the usual price at ${item.shopName}.`
+                  : `At this price you keep ${rupees(kept)} compared with the usual one.`
                 : 'Keep a note of what you paid and what it usually costs.'}
             </p>
           </div>
@@ -265,8 +289,10 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
             <button
               type="button"
               className="btn solid"
-              disabled={bought.isPending || bought.isSuccess}
-              onClick={(event) => gotIt(event.currentTarget)}
+              aria-disabled={bought.isPending || bought.isSuccess}
+              onClick={(event) => {
+                if (!bought.isPending && !bought.isSuccess) gotIt(event.currentTarget);
+              }}
             >
               {bought.isSuccess ? 'In your jar' : 'I bought it'}
             </button>

@@ -21,14 +21,14 @@
 
 Online shops in India love a crossed-out price. PricePrawl ignores it and looks at what the product really sold for, day by day, over the last six months. Then it gives one plain answer.
 
-![Three phones, one for each answer. Buy it: AirPods at their lowest price in six months. Wait: a Nintendo Switch that has been cheaper. Not here: a JBL speaker that costs ₹1,000 less at JioMart](docs/images/answers.webp)
+![Three phones, one for each answer. Buy it: AirPods at their lowest price in six months. Wait: Sony headphones that were cheaper on 42 of the last 180 days. Not here: a JBL speaker that costs ₹1,000 less at JioMart](docs/images/answers.webp)
 
-| Answer            | When                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| **Buy it**        | Today's price is the lowest in six months, or within 2% of it                               |
-| **Wait**          | It has been cheaper. You see on how many days, and how low it went                          |
-| **Not here**      | A shop we know sells the same thing, new, for at least 10% less                             |
-| **Can't say yet** | Fewer than 30 days of prices, or nobody has seen a price for two weeks. No guess is made up |
+| Answer            | When                                                                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Buy it**        | Today's price is the lowest in six months, or within 2% of it. Also when it is at least 3% below usual and was cheaper on no more than 1 day in 25 |
+| **Wait**          | It has been cheaper. You see on how many days, and how low it went                                                                                 |
+| **Not here**      | A shop we know sells the same thing, new, for at least 10% less                                                                                    |
+| **Can't say yet** | Fewer than 30 days of prices, or nobody has seen a price for two weeks. No guess is made up                                                        |
 
 ## The price history is a street
 
@@ -44,8 +44,9 @@ Every product gets its own. Walk the cat along the roofs to read any day of it.
 
 ## What else it does
 
-![Four phones: choosing a target price, the list of watched products, the shops page, and the game at night](docs/images/phones.webp)
+![Four phones: choosing a target price, the list of watched products, the deals page, and the game at night](docs/images/phones.webp)
 
+- **Finds deals by itself.** Every minute it takes one small step: a search, one product's old prices, or one brand's shop. [The deals page](https://priceprawl.project67.qzz.io/deals) then lists what sells for at least 8% below its own usual price. The crossed-out price never counts, and a drop we only heard about stands apart until we've read the price ourselves. Sales that a brand announces in its own shop are kept in a list of their own, because there the brand's word is all we have.
 - **Tells you when it drops.** Pick a target from prices the product really had. You hear once, by browser notification, when it gets there.
 - **Needs no sign-up.** Saving something creates an anonymous list. Keep it with a passkey, or open it on another device with a QR code that works once.
 - **Has a daily game.** Pounce is made of five real price histories. Tap when you think the price is at its lowest.
@@ -61,7 +62,7 @@ It is all made here. The cat is [sculpted in code](tools/models/sculpt.mjs), its
 
 ## How it works
 
-One Cloudflare Worker serves the pages, answers the API, and looks at tracked products every five minutes. There is no other server.
+One Cloudflare Worker serves the pages, answers the API, looks at tracked products every five minutes, and hunts for deals every minute. There is no other server.
 
 ![Your browser talks to one Cloudflare Worker, which reads today's price from the shops' own pages and old prices from a public price site, keeps products, lists and sessions in a D1 database, and sends alerts by web push](docs/images/how.webp)
 
@@ -83,12 +84,14 @@ You need Node 22 or newer. Nothing has to be set up on Cloudflare to run it loca
 git clone https://github.com/harshraj001/Price-Prawl.git
 cd Price-Prawl
 npm install
-npm run keys > .dev.vars   # then fill in HISTORY_URL, the site to read old prices from
+npm run -s keys > .dev.vars
 npm run db:local
 npm run dev
 ```
 
 Then open http://localhost:5173.
+
+`HISTORY_URL` in `.dev.vars` is the site that old prices are read from. It can stay empty. Then only prices from the shops themselves are known, starting on the day you first check a product. Paste a link from boAt, Westside or another shop that is read live to try it. Links from the 16 shops with a full history, the search and the deals need the address.
 
 | Command            | What it does                                                               |
 | ------------------ | -------------------------------------------------------------------------- |
@@ -96,7 +99,7 @@ Then open http://localhost:5173.
 | `npm test`         | Build and tests. The Worker's run in the real Workers runtime, no internet |
 | `npm run preview`  | The built site, as it will be deployed                                     |
 | `npm run models`   | Sculpts the cat again                                                      |
-| `npm run pictures` | Photographs the cat and the city for icons and first frames                |
+| `npm run pictures` | Photographs the cat and the city for icons, first frames and shared links  |
 | `npm run readme`   | Draws the pictures on this page, while `npm run dev` is running            |
 
 To put your own copy online, create a D1 database, change its id and the address in `wrangler.jsonc`, store the two keys and `HISTORY_URL` with `npx wrangler secret put`, and run `npm run deploy`.

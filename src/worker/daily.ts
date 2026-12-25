@@ -4,6 +4,7 @@ import type { Daily, DailyRound, Deal, Product, Stretch } from '../shared/types'
 import type { Bindings } from './env';
 import { readNote } from './notes';
 import { record } from './record';
+import { sourceFailed, sourceWorks } from './rest';
 import { readProduct } from './sources/history';
 
 const ROUNDS = 5,
@@ -27,8 +28,11 @@ export function playable(
   return { name: product.name.slice(0, 80), image: product.image, shopName: product.shopName, history, low, high };
 }
 
-/** Builds up tomorrow's game a product at a time, from things people looked at and today's deals. */
-export async function prepareGame(env: Bindings, day: number): Promise<number> {
+/**
+ * Builds up tomorrow's game a product at a time, from things people looked at and today's deals.
+ * While the price source wants to be left alone, what we already have has to do.
+ */
+export async function prepareGame(env: Bindings, day: number, resting = false): Promise<number> {
   const row = await env.DB.prepare('SELECT rounds FROM games WHERE day = ?').bind(day).first<{ rounds: string }>(),
     rounds = row ? (JSON.parse(row.rounds) as DailyRound[]) : [];
   if (rounds.length >= ROUNDS) return rounds.length;
@@ -52,7 +56,7 @@ export async function prepareGame(env: Bindings, day: number): Promise<number> {
     .all<{ data: string }>();
   let added = 0;
   for (const { data } of results) if (added < 1 && add(JSON.parse(data) as Product)) added++;
-  if (!added) {
+  if (!added && !resting) {
     const deals = (await readNote<{ deals: Deal[] }>(env, 'deals'))?.value.deals ?? [],
       pick = deals[Math.floor(Math.random() * deals.length)],
       key = pick && /^(\d+)-(\d+)$/.exec(pick.key);
@@ -61,8 +65,9 @@ export async function prepareGame(env: Bindings, day: number): Promise<number> {
         const product = await readProduct(+key[1]!, +key[2]!);
         add(product);
         await record(env, product);
-      } catch {
-        /* another one next time */
+        await sourceWorks(env);
+      } catch (error) {
+        await sourceFailed(env, error); // another one next time
       }
   }
   await env.DB.prepare(
@@ -72,12 +77,18 @@ export async function prepareGame(env: Bindings, day: number): Promise<number> {
     .run();
   return rounds.length;
 }
+/** What was played lately. A game that still isn't ready on its own day may repeat something from last week: that beats having none. */
 async function recentNames(env: Bindings, day: number): Promise<string[]> {
+  const back = day > today() ? 14 : 3;
   const { results } = await env.DB.prepare('SELECT rounds FROM games WHERE day >= ? AND day <> ?')
-    .bind(day - 14, day)
+    .bind(day - back, day)
     .all<{ rounds: string }>();
   return results.flatMap((row) => (JSON.parse(row.rounds) as DailyRound[]).map((round) => round.name));
 }
+
+/** Whether a score still counts: the game of today, of a visitor around midnight, or an older one that we still hand out. */
+export const isOpen = async (env: Bindings, day: number): Promise<boolean> =>
+  Math.abs(day - today()) <= 1 || day === (await getGame(env)).day;
 
 export async function getGame(env: Bindings): Promise<Daily> {
   const now = today(),

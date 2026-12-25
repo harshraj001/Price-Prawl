@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { createServer } from 'vite';
 
 const SITE = process.env.SITE ?? 'http://localhost:5173',
-  PRODUCTS = { buy: '2-140602153', wait: '63-69759328', other: '63-58942137', ask: '63-81700457' },
+  PRODUCTS = { buy: '2-140602153', wait: '2-166257614', other: '63-58942137', ask: '63-81700457' },
   RATE = 15, // pictures a second
   COUNT = 64,
   CAT = { size: 720, left: 862, top: 14 },
@@ -37,7 +37,7 @@ async function screens() {
   const shoot = async (context, path, act) => {
     const page = await context.newPage();
     await page.goto(SITE + path);
-    await page.waitForTimeout(5200); // the cat has waved and the street has risen
+    await page.waitForTimeout(8000); // the cat has waved and the street has risen
     await act?.(page);
     const shot = await page.screenshot({ type: 'png' });
     await page.close();
@@ -65,23 +65,24 @@ async function screens() {
     });
     return { ask, list: await shoot(owner, '/list') };
   };
-  const [buy, wait, other, shops, game, mine] = await Promise.all([
+  const [buy, wait, other, deals, game, mine] = await Promise.all([
     shoot(day, `/p/${PRODUCTS.buy}`),
     shoot(day, `/p/${PRODUCTS.wait}`),
     shoot(day, `/p/${PRODUCTS.other}`),
-    shoot(day, '/shops', (page) =>
-      page.evaluate(() => {
-        const chips = document.querySelector('.chips');
-        scrollTo({ top: chips.getBoundingClientRect().top + scrollY - 26, behavior: 'instant' });
-      }),
-    ),
+    shoot(day, '/deals', async (page) => {
+      await page.evaluate(() => {
+        const kinds = document.querySelector('.seg');
+        scrollTo({ top: kinds.getBoundingClientRect().top + scrollY - 26, behavior: 'instant' });
+      });
+      await page.waitForTimeout(1500); // the photos below have loaded
+    }),
     shoot(night, '/play', async (page) => {
       await page.locator('.play .btn').click();
       await page.waitForTimeout(3300);
     }),
     own(),
   ]);
-  return { buy, wait, other, shops, game, ...mine };
+  return { buy, wait, other, deals, game, ...mine };
 }
 
 const server = await createServer({ server: { port: 5198, host: '127.0.0.1' }, logLevel: 'error' });

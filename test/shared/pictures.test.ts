@@ -13,6 +13,10 @@ describe('asking a shop for a smaller picture', () => {
     ['https://rukminim2.flixcart.com/image/800/1070/xif0q/a/b.jpeg?q=90', '/image/400/400/xif0q/a/b.jpeg?q=90'],
     ['https://assets.myntassets.com/h_720,q_90,w_540/v1/a/b.jpg', '/h_533,q_80,w_400/v1/a/b.jpg'],
     ['https://cdn1.jiomartjcp.com/v2/x/t.resize(w:1540)/y/a.jpg', '/v2/x/t.resize(w:400)/y/a.jpg'],
+    [
+      'https://www.titan.co.in/on/demandware.static/-/Sites-titan-master-catalog/default/dwa0/images/1.jpg',
+      '/dw/image/v2/BKDD_PRD/on/demandware.static/-/Sites-titan-master-catalog/default/dwa0/images/1.jpg?sw=400&sh=400',
+    ],
     ['https://cdn.shopify.com/s/files/1/2/a.jpg?v=17', '/s/files/1/2/a.jpg?v=17&width=400'],
   ])('%s', (url, end) => {
     expect(sized(url, 400)).toBe(new URL(url).origin + end);

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tabTitle } from '../../shared/pages';
-import { problemOf, searchQuery } from '../lib/api';
+import { headline, problemOf, searchQuery } from '../lib/api';
 import { hasLink } from '../lib/links';
 import { useSettings } from '../lib/settings';
 import { Card, Waiting } from '../ui/Cards';
@@ -17,7 +17,7 @@ export function Find() {
   const { q, shop: asked = 'All', all } = useSearch({ strict: false }) as { q: string; shop?: string; all?: true },
     navigate = useNavigate(),
     { name } = useSettings(),
-    { data, isFetching, error } = useQuery(searchQuery(q)),
+    { data, isFetching, error, refetch } = useQuery(searchQuery(q)),
     [text, setText] = useState(q),
     grid = useRef<HTMLDivElement>(null),
     opened = useRef(false);
@@ -40,7 +40,10 @@ export function Find() {
     }, [data]),
     found = shop === 'All' ? hits : hits.filter((hit) => hit.shopName === shop),
     shown = all || found.length <= FIRST + 4 ? found : found.slice(0, FIRST),
-    none = !isFetching && !error && hits.length === 0;
+    unasked = q.trim().length < 2,
+    failed = error && !data ? problemOf(error) : null,
+    none = !unasked && !isFetching && !failed && hits.length === 0,
+    lost = none || !!failed;
   // The button is gone after a tap, so the keyboard goes on at the first new card
   useEffect(() => {
     if (all && opened.current) grid.current?.querySelectorAll('a')[FIRST]?.focus({ preventScroll: true });
@@ -54,19 +57,34 @@ export function Find() {
   return (
     <Page
       title={tabTitle(q)}
-      weather={none || error ? 'unsure' : 'buy'}
+      weather={lost ? 'unsure' : 'buy'}
       top={
-        <div className="wrap ph seek">
-          <h1 className="big">{none ? 'Nothing by that name' : 'Which one?'}</h1>
+        <div className="wrap ph seek look">
+          <h1 className="big">
+            {unasked
+              ? 'What are you looking for?'
+              : failed
+                ? headline(failed, name)
+                : none
+                  ? 'Nothing by that name'
+                  : 'Which one?'}
+          </h1>
           <p className="t">
-            {error
-              ? problemOf(error).error
-              : none
-                ? 'Try fewer words, or paste a link from the shop.'
-                : `Pick the exact one and ${name} tells you whether to buy it.`}
+            {unasked
+              ? 'Type at least two letters.'
+              : failed
+                ? failed.error
+                : none
+                  ? 'Try fewer words, or paste a link from the shop.'
+                  : `Pick the exact one and ${name} tells you whether to buy it.`}
           </p>
+          {failed && (
+            <button type="button" className="btn solid" onClick={() => void refetch()}>
+              Try again
+            </button>
+          )}
           <div className="askw">
-            <CatSpot mood={none || error ? 'puzzled' : 'listen'} answer={none || error ? 'unsure' : 'buy'} />
+            <CatSpot mood={lost ? 'puzzled' : 'listen'} answer={lost ? 'unsure' : 'buy'} />
             <form
               className="ask"
               onSubmit={(event) => {
@@ -81,6 +99,7 @@ export function Find() {
                 id="q2"
                 type="search"
                 value={text}
+                placeholder="Product name or link"
                 enterKeyHint="search"
                 autoComplete="off"
                 onChange={(event) => setText(event.target.value)}
@@ -111,7 +130,7 @@ export function Find() {
           )}
           <h2 className="sr">Results</h2>
           <div className="grid" ref={grid}>
-            {isFetching && !data ? <Waiting /> : shown.map((hit) => <Card hit={hit} key={hit.key} />)}
+            {isFetching && !data ? <Waiting /> : shown.map((hit) => <Card hit={hit} key={hit.key} preload={false} />)}
           </div>
           {shown.length < found.length && (
             <p className="after">
@@ -127,7 +146,7 @@ export function Find() {
               </button>
             </p>
           )}
-          {none && (
+          {(lost || unasked) && (
             <p className="lead">
               Looking for something to buy anyway? <Link to="/deals">See what's cheap today</Link>.
             </p>

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useMemo, useRef, useState } from 'react';
-import { calendar, rupees, today } from '../../shared/days';
+import { useId, useMemo, useRef, useState } from 'react';
+import { calendar, readPrice, rupees, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import type { Product } from '../../shared/types';
-import { daysAtOrUnder, daysInWords, ENOUGH_DAYS, hasGaps, targets } from '../../shared/verdict';
+import { daysAtOrUnder, daysInWords, ENOUGH_DAYS, hasGaps, span, targets } from '../../shared/verdict';
 import { call, listQuery, useChange } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useSettings } from '../lib/settings';
@@ -12,6 +12,7 @@ import { Dialog } from './Dialog';
 import { PushButton } from './PushButton';
 
 const BARS = 24;
+const fits = (price: number | null, max: number): price is number => price !== null && price >= 1 && price <= max;
 /** Asks for a price, showing how often it really got there. */
 export function AskDialog({
   product,
@@ -26,7 +27,8 @@ export function AskDialog({
   const { name } = useSettings(),
     { data: list } = useQuery(listQuery),
     had = list?.watches.find((watch) => watch.key === product.key),
-    slider = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    help = useId();
   const { picks, min, max, days, gaps, bars } = useMemo(() => {
     const picks = targets(product),
       all = calendar(product.history, today()),
@@ -41,7 +43,15 @@ export function AskDialog({
   }, [product]);
   const [target, setTarget] = useState<number | null>(null),
     price = Math.min(max, target ?? had?.target ?? picks[Math.min(1, picks.length - 1)]?.price ?? max),
-    [done, setDone] = useState(false);
+    [done, setDone] = useState(false),
+    // What is in the field while someone types. It turns back into a tidy price when they leave it
+    [typed, setTyped] = useState<string | null>(null),
+    wrong = typed !== null && !fits(readPrice(typed), max),
+    text = typed ?? price.toLocaleString('en-IN');
+  const choose = (value: number) => {
+    setTyped(null);
+    setTarget(value);
+  };
   const watch = useChange((value: number) => call(`/list/${product.key}`, { method: 'PUT', body: { target: value } }));
   const hits = daysAtOrUnder(product, price),
     tallest = Math.max(1, ...bars);
@@ -77,17 +87,44 @@ export function AskDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          save();
+          if (wrong) field.current?.focus();
+          else save();
         }}
       >
         {named && <p className="which">{shortName(product.name)}</p>}
-        <div className="tgt num">{rupees(price)}</div>
-        <p className="odds" aria-live="polite">
-          {hits
-            ? `It was at or below this on ${hits} of ${daysInWords(days, gaps)}.`
-            : days < ENOUGH_DAYS
-              ? "There isn't enough history yet to say how likely this is."
-              : "It hasn't been this low in the last six months."}
+        <label className="tgt num">
+          <span aria-hidden="true">₹</span>
+          <input
+            ref={field}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            enterKeyHint="done"
+            maxLength={14}
+            style={{ width: `${Math.max(2, text.length)}ch` }}
+            value={text}
+            aria-label="Target price in rupees"
+            aria-invalid={wrong}
+            aria-describedby={help}
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => {
+              const value = readPrice(event.target.value);
+              setTyped(event.target.value);
+              if (fits(value, max)) setTarget(value);
+            }}
+            onBlur={() => {
+              if (!wrong) setTyped(null);
+            }}
+          />
+        </label>
+        <p className="odds" id={help} aria-live="polite">
+          {wrong
+            ? `Type a price from ₹1 to ${rupees(max)}. It costs ${rupees(product.price)} now.`
+            : hits
+              ? `It was at or below this on ${hits} of ${daysInWords(days, gaps)}.`
+              : days < ENOUGH_DAYS
+                ? "There isn't enough history yet to say how likely this is."
+                : `It hasn't been this low in ${span(days)}.`}
         </p>
         <div className="hist" aria-hidden="true">
           {bars.map((count, i) => (
@@ -99,7 +136,6 @@ export function AskDialog({
           ))}
         </div>
         <input
-          ref={slider}
           className="sl"
           type="range"
           min={min}
@@ -107,7 +143,7 @@ export function AskDialog({
           value={price}
           aria-label="Target price"
           aria-valuetext={rupees(price)}
-          onChange={(event) => setTarget(Number(event.target.value))}
+          onChange={(event) => choose(Number(event.target.value))}
         />
         <div className="picks">
           {picks.map((pick) => (
@@ -116,7 +152,7 @@ export function AskDialog({
               type="button"
               aria-pressed={pick.price === price}
               onClick={() => {
-                setTarget(pick.price);
+                choose(pick.price);
                 buzz(8);
                 chime('tap');
               }}

@@ -6,8 +6,14 @@ const FILE = 'dist/sw.js',
   BLANK = "const VERSION = 'dev',\n  BUILT = [];";
 // The cat and the city are kept as they are used. Everything else is small
 const built = (await readdir('dist/assets')).filter((name) => /\.(js|css)$/.test(name)).sort(),
-  page = await readFile('dist/index.html'),
-  version = createHash('sha256').update(page).update(built.join()).digest('hex').slice(0, 10),
+  hash = createHash('sha256')
+    .update(await readFile('dist/index.html'))
+    .update(built.join());
+// These keep their names when they change, so what's in them counts
+for (const folder of ['art', 'cats', 'fonts', 'logos'])
+  for (const name of (await readdir(`dist/${folder}`)).sort())
+    hash.update(name).update(await readFile(`dist/${folder}/${name}`));
+const version = hash.digest('hex').slice(0, 10),
   script = await readFile(FILE, 'utf8');
 if (!script.includes(BLANK)) throw new Error(`${FILE} has no place for the list of files`);
 await writeFile(

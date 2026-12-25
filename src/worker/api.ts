@@ -7,7 +7,7 @@ import { shopForPos } from '../shared/shops';
 import type { Hit, Me } from '../shared/types';
 import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } from './account';
 import { getSales } from './brands';
-import { addScore, getGame } from './daily';
+import { addScore, getGame, isOpen } from './daily';
 import { getDeals, notice, oneOfEach } from './deals';
 import { type App, Oops } from './env';
 import { find } from './find';
@@ -20,11 +20,12 @@ import { isPushAddress, MOST_DEVICES, send } from './push';
 import { restingUntil } from './rest';
 import { type Example, getExamples, refreshExamples } from './showcase';
 import { asHit, searchItems } from './sources/history';
-import { addWatch, getList } from './watching';
+import { addWatch, getList, priceAbove, putBack, removeWatch } from './watching';
 
 type C = Context<App>;
 const price = z.number().int().min(1).max(100_000_000),
   key = z.string().refine(isKey);
+const isText = (v: unknown): boolean => typeof v === 'string';
 async function body<T>(c: C, shape: z.ZodType<T>): Promise<T> {
   const read = shape.safeParse(await c.req.json().catch(() => null));
   if (!read.success) throw new Oops(400, { code: 'bad-input', error: "Something in that request wasn't right." });
@@ -70,8 +71,10 @@ api.get('/products/:key', async (c) => {
       120,
       async () => {
         const view = await getProduct(c.env, key);
-        if (!view.stale)
-          c.executionCtx.waitUntil(notice(c.env, view.product).catch((error) => console.error('notice', key, error)));
+        if (!view.stale && !view.doubted)
+          c.executionCtx.waitUntil(
+            notice(c.env, view.product, view.verdict).catch((error) => console.error('notice', key, error)),
+          );
         return view;
       },
       (view) => !view.stale,
@@ -95,7 +98,8 @@ api.get('/examples', async (c) => {
   const isEnough = (examples: Example[]) => examples.length >= 3,
     examples = await nearby(c, `examples ${today()}`, 600, () => getExamples(c.env, today()), isEnough),
     enough = isEnough(examples);
-  if (!enough) c.executionCtx.waitUntil(refreshExamples(c.env, 4)); // only on a brand new site
+  // On a brand new site, and after days without the price source
+  if (!enough) c.executionCtx.waitUntil(refreshExamples(c.env, 4).catch((error) => console.error('examples', error)));
   c.header('cache-control', enough ? 'public, max-age=600' : 'no-store');
   return c.json({ examples });
 });
@@ -111,18 +115,23 @@ api.get('/deals', async (c) => {
         const all = await getDeals(c.env);
         return few ? { ...all, deals: oneOfEach(all.deals) } : all;
       },
-      ({ deals }) => deals.length > 0,
+      // Having nothing good enough for the home page is an answer too, and an expensive one to find out
+      ({ deals, at }) => deals.length > 0 || (few && at > 0),
     ),
   );
 });
 api.get('/sales', async (c) => {
   c.header('cache-control', 'public, max-age=300');
+  const few = c.req.query('few') !== undefined;
   return c.json(
     await nearby(
       c,
-      'sales',
+      few ? 'sales few' : 'sales',
       300,
-      () => getSales(c.env),
+      async () => {
+        const all = await getSales(c.env);
+        return few ? { ...all, sales: all.sales.slice(0, 8) } : all;
+      },
       ({ sales }) => sales.length > 0,
     ),
   );
@@ -141,7 +150,7 @@ api.get('/daily', async (c) => {
 });
 api.post('/daily', async (c) => {
   const { day, score } = await body(c, z.object({ day: z.number().int(), score: z.number().int().min(0).max(500) }));
-  if (Math.abs(day - today()) > 1)
+  if (!(await isOpen(c.env, day)))
     throw new Oops(400, { code: 'bad-input', error: "That game is over. Today's is ready." });
   return c.json(await addScore(c.env, day, score));
 });
@@ -159,7 +168,7 @@ api.get('/health', async (c) => {
     );
   return c.json({
     ok: !!round && Date.now() - round.at < 20 * 60_000 && !failed.length && !resting,
-    /** Until when we leave the price source alone, because it refused us. */
+    /** Until when we leave the price source alone, because it refused us or is down. */
     resting,
     failed,
     lastRound: round?.at ?? null,
@@ -208,14 +217,12 @@ api.get('/list', async (c) => {
   return c.json(user ? await getList(c.env, user.id) : { watches: [], catches: [], purchases: [], saved: 0 });
 });
 api.put('/list/:key', async (c) => {
-  const { target, start, paused } = await body(
-      c,
-      z.object({ target: price, start: price.optional(), paused: z.boolean().optional() }), // the last two when a removal is undone
-    ),
+  const { target } = await body(c, z.strictObject({ target: price })), // a page from before this update undoes with more than that
     id = c.req.param('key');
   if (!isKey(id)) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
-  const user = await needUser(c);
-  await addWatch(c.env, user.id, id, target, start, paused);
+  const start = await priceAbove(c.env, id, target), // first, so being refused doesn't leave an account behind
+    user = await needUser(c);
+  await addWatch(c.env, user.id, id, target, start);
   return c.json({ ok: true });
 });
 api.patch('/list/:key', async (c) => {
@@ -226,9 +233,20 @@ api.patch('/list/:key', async (c) => {
   return c.json({ ok: true });
 });
 api.delete('/list/:key', async (c) => {
-  await c.env.DB.prepare('DELETE FROM watches WHERE user_id = ? AND key = ?')
-    .bind(mustBe(c).id, c.req.param('key'))
-    .run();
+  const { was } = await removeWatch(c.env, mustBe(c).id, c.req.param('key'));
+  return c.json({ ok: true, was });
+});
+/** Undoes a removal, or a purchase that wasn't one. */
+api.post('/list/undo', async (c) => {
+  const time = z.number().int().min(0),
+    { was, purchase } = await body(
+      c,
+      z.object({
+        was: z.object({ key, start: price, target: price, paused: time, caught_at: time.nullable(), added_at: time }),
+        purchase: time.optional(),
+      }),
+    );
+  await putBack(c.env, mustBe(c).id, was, purchase);
   return c.json({ ok: true });
 });
 api.post('/catches/read', async (c) => {
@@ -245,15 +263,14 @@ api.post('/purchases', async (c) => {
       .first<{ n: number }>();
   if ((had?.n ?? 0) >= 200)
     throw new Oops(409, { code: 'bad-input', error: 'Your savings jar is full. Remove something to make room.' });
-  await c.env.DB.batch([
+  const { was, others } = await removeWatch(c.env, user.id, buy.key, [
     // Two quick taps are one purchase
     c.env.DB.prepare(
       `INSERT INTO purchases (user_id, key, name, price, usual, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
-       WHERE NOT EXISTS (SELECT 1 FROM purchases WHERE user_id = ?1 AND key = ?2 AND at > ?6 - 5000)`,
+       WHERE NOT EXISTS (SELECT 1 FROM purchases WHERE user_id = ?1 AND key = ?2 AND at > ?6 - 5000) RETURNING id`,
     ).bind(user.id, buy.key, buy.name, buy.price, buy.usual, Date.now()),
-    c.env.DB.prepare('DELETE FROM watches WHERE user_id = ? AND key = ?').bind(user.id, buy.key),
   ]);
-  return c.json({ ok: true });
+  return c.json({ ok: true, was, id: (others[0]!.results[0] as { id: number } | undefined)?.id ?? null });
 });
 api.delete('/purchases/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM purchases WHERE user_id = ? AND id = ?')
@@ -269,9 +286,7 @@ api.post('/passkeys', async (c) => {
     c,
     await body(
       c,
-      z.custom<RegistrationResponseJSON>(
-        (v) => typeof (v as RegistrationResponseJSON)?.response?.attestationObject === 'string',
-      ),
+      z.custom<RegistrationResponseJSON>((v) => isText((v as RegistrationResponseJSON)?.response?.attestationObject)),
     ),
   );
   return c.json({ ok: true });
@@ -283,7 +298,9 @@ api.post('/sign-in', async (c) => {
     await body(
       c,
       z.custom<AuthenticationResponseJSON>(
-        (v) => typeof (v as AuthenticationResponseJSON)?.response?.signature === 'string',
+        (v) =>
+          isText((v as AuthenticationResponseJSON)?.id) &&
+          isText((v as AuthenticationResponseJSON).response?.signature),
       ),
     ),
   );

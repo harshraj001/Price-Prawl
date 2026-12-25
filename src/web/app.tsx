@@ -8,17 +8,19 @@ import {
 } from '@tanstack/react-router';
 import { client, dealsQuery, productQuery, searchQuery } from './lib/api';
 import { Broken } from './pages/Broken';
-import { DEAL_FILTERS, Deals } from './pages/Deals';
+import { Deals } from './pages/Deals';
 import { Find } from './pages/Find';
 import { Home } from './pages/Home';
 import { Missing } from './pages/Missing';
-import { Play } from './pages/Play';
 import { Product } from './pages/Product';
-import { Shops } from './pages/Shops';
 import { Shell } from './ui/Shell';
 
 const text = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value).slice(0, 2000) : '';
+/** What the deals page keeps in its address, so Back finds it as it was, and a link shows someone else the same. */
+const DEAL_WORDS = ['at', 'kind', 'shop', 'low', 'by'] as const;
+export type Filters = Partial<Record<(typeof DEAL_WORDS)[number], string>> & { under?: number };
+
 const root = createRootRoute({ component: Shell, notFoundComponent: Missing });
 const routes = [
   createRoute({
@@ -67,8 +69,10 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/deals',
-    validateSearch: (search: Record<string, unknown>): Partial<Record<(typeof DEAL_FILTERS)[number], string>> =>
-      Object.fromEntries(DEAL_FILTERS.flatMap((name) => (search[name] ? [[name, text(search[name])]] : []))),
+    validateSearch: (search: Record<string, unknown>): Filters => ({
+      ...Object.fromEntries(DEAL_WORDS.flatMap((name) => (search[name] ? [[name, text(search[name])]] : []))),
+      ...(Number(search['under']) > 0 && { under: Number(search['under']) }),
+    }),
     loader: () => {
       void client.prefetchQuery(dealsQuery);
     },
@@ -79,8 +83,16 @@ const routes = [
     path: '/list',
     component: lazyRouteComponent(() => import('./pages/List'), 'List'),
   }),
-  createRoute({ getParentRoute: () => root, path: '/shops', component: Shops }),
-  createRoute({ getParentRoute: () => root, path: '/play', component: Play }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/shops',
+    component: lazyRouteComponent(() => import('./pages/Shops'), 'Shops'),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/play',
+    component: lazyRouteComponent(() => import('./pages/Play'), 'Play'),
+  }),
   createRoute({
     getParentRoute: () => root,
     path: '/about',
@@ -95,7 +107,8 @@ const routes = [
 export const makeRouter = (options: { history?: RouterHistory; scrollRestoration?: boolean } = {}) =>
   createRouter({
     routeTree: root.addChildren(routes),
-    defaultPreload: 'intent',
+    // Where there's no mouse, a finger that starts to scroll would count as an intention
+    defaultPreload: matchMedia('(hover: hover)').matches && 'intent',
     defaultPreloadDelay: 200, // passing over cards isn't an intention yet
     defaultErrorComponent: Broken,
     scrollRestoration: true,

@@ -3,7 +3,6 @@ import { prepareGame } from './daily';
 import { readLists } from './deals';
 import type { Bindings } from './env';
 import { writeNote } from './notes';
-import { sendWaiting } from './push';
 import { restingUntil } from './rest';
 import { refreshExamples } from './showcase';
 import { checkTracked } from './watching';
@@ -14,20 +13,17 @@ import { checkTracked } from './watching';
  */
 export async function goRound(env: Bindings, minute: number): Promise<void> {
   const resting = await restingUntil(env);
-  const jobs: [string, () => Promise<unknown>][] = [
-    ['tracked', () => checkTracked(env, 3, !!resting)],
-    ['push', () => sendWaiting(env)],
-  ];
+  const jobs: [string, () => Promise<unknown>][] = [['tracked', () => checkTracked(env, 3, !!resting)]];
   const turn = Math.floor(minute / 5) % 6;
   if (!resting && (turn === 0 || turn === 3)) jobs.push(['examples', () => refreshExamples(env)]);
   if (turn === 1) jobs.push(['deals', () => readLists(env)]);
-  if (!resting && (turn === 2 || turn === 4))
+  if (turn === 2 || turn === 4)
     jobs.push([
       'game',
       async () => {
         const now = today(),
-          ready = await prepareGame(env, now);
-        return { today: ready, tomorrow: ready >= 5 ? await prepareGame(env, now + 1) : 0 };
+          ready = await prepareGame(env, now, !!resting);
+        return { today: ready, tomorrow: ready >= 5 ? await prepareGame(env, now + 1, !!resting) : 0 };
       },
     ]);
   if (turn === 5) jobs.push(['tidy', () => tidyUp(env)]);
@@ -66,16 +62,20 @@ async function tidyUp(env: Bindings): Promise<void> {
   ]);
 }
 
-/** Products nobody tracks are only kept so the next visitor gets a quick answer. This stops them from filling the database. */
+/**
+ * Products nobody tracks are only kept so the next visitor gets a quick answer. This stops them from filling the database.
+ * One whose price we wrote down on two days of the last week stays: that record is growing, and nobody else has it.
+ */
 const SHELF = 8000,
   AT_ONCE = 2000;
 export async function clearShelves(env: Bindings, shelf = SHELF): Promise<number> {
   const { results } = await env.DB.prepare(
     `SELECT key FROM products WHERE key NOT IN (SELECT key FROM watches) AND key NOT IN (SELECT key FROM catches)
      AND key NOT IN (SELECT key FROM sales)
-     ORDER BY checked_at DESC LIMIT ? OFFSET ?`,
+     AND (key GLOB '[0-9]*' OR (SELECT COUNT(*) FROM prices WHERE prices.key = products.key AND day > ?3) < 2)
+     ORDER BY checked_at DESC LIMIT ?1 OFFSET ?2`,
   )
-    .bind(AT_ONCE, shelf)
+    .bind(AT_ONCE, shelf, today() - 7)
     .all<{ key: string }>();
   if (!results.length) return 0;
   const keys = JSON.stringify(results.map((row) => row.key)),

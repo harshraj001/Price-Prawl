@@ -41,6 +41,28 @@ const FACTS = [
 /** Things made for a product, rather than the product. */
 const EXTRA =
   /\b(case|cover|protector|tempered|skin|strap|band|charger|adapter|cable|stand|holder|refill|spare|sticker|mount|pouch|sleeve)\b/;
+/** "Snapdragon 8 Gen 2", "i5 12th Gen" and "Gen 4 NVMe" are about a part inside, not about the thing itself. */
+const PART_GENERATION =
+  /\b(?:intel|core|i[3579]|ryzen|snapdragon|sd|dimensity|usb|pcie|nvme|ssd)\b[^,|()]{0,16}?\bgen(?:eration)?\b[\s-]*\d*|\bgen[\s-]*\d+ (?:nvme|pcie|ssd)\b/g;
+/** On a computer, "12th Gen" is the processor's. */
+const COMPUTER = /\b(?:intel|core [3579]|i[3579]|ryzen|celeron|pentium|laptop|notebook|desktop)\b/;
+/** Which generation a name says it is, and the word before it. */
+function generation(name: string): { after: string; number: string } | null {
+  const text = name.toLowerCase().replace(PART_GENERATION, ' '),
+    found =
+      /([a-z0-9]+)[^a-z0-9]+gen(?:eration)?[\s-]*(\d{1,2})\b/.exec(text) ??
+      (COMPUTER.test(text) ? null : /([a-z0-9]+)[^a-z0-9]+(\d{1,2})(?:st|nd|rd|th)[\s-]*gen/.exec(text));
+  return found && { after: found[1]!, number: found[2]! };
+}
+/** "Airdopes 141 Gen 2" isn't "Airdopes 141", but "Echo Dot (5th Gen)" is "Echo Dot 5". A name that says nothing means the first one. */
+function sameGeneration(one: string, two: string): boolean {
+  const a = generation(one),
+    b = generation(two);
+  if (a && b) return a.number === b.number;
+  const said = a ?? b;
+  if (!said || said.number === '1') return true;
+  return new RegExp(`\\b${said.after}[\\s-]*${said.number}\\b`).test((a ? two : one).toLowerCase());
+}
 const UNITS =
   'gb|tb|ml|ltr|litres?|liters?|l|kg|gm|grams?|g|cm|mm|inch(?:es)?|in|mah|hz|w|watts?|ton|tablets?|capsules?|sachets?';
 const UNIT_NAMES: Record<string, string> = {
@@ -96,6 +118,7 @@ function read(name: string): Name {
   );
   const pack = /(?:pack|set|combo|box) of (\d+)|\b(\d+)[\s-]*(?:pcs|pieces|pack|packs)\b/.exec(text),
     words = text
+      .replace(/\b(\d{1,2})(?:st|nd|rd|th)(?=[\s-]*gen)/g, '$1')
       .replace(/[^a-z0-9]+/g, ' ')
       .trim()
       .split(' ')
@@ -137,6 +160,7 @@ export function sameProduct(one: string, two: string): boolean {
       y = fact.exec(b.text)?.[1];
     if (x && y && x !== y) return false;
   }
+  if (!sameGeneration(one, two)) return false;
   // "Airdopes 141" and "Airdopes 141 ANC" are two models. In a longer list of features, ANC says nothing new
   if (/\d anc\b/.test(a.text) !== /\d anc\b/.test(b.text)) return false;
   const lead = (name: Name) => name.words.slice(0, 9);

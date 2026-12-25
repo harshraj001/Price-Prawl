@@ -2,7 +2,7 @@
 export const PAGES = {
   '/deals': {
     title: 'Cheaper than usual today',
-    about: "Things selling below their own normal price right now. The shop's crossed-out price doesn't count.",
+    about: "Things selling below their own usual price right now. The shop's crossed-out price doesn't count.",
   },
   '/shops': {
     title: 'Shops',

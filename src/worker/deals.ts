@@ -3,15 +3,16 @@ import { isClear } from '../shared/names';
 import { isExtra, isUsed } from '../shared/same';
 import { shopById } from '../shared/shops';
 import { sketch } from '../shared/trend';
-import type { Deal, Product } from '../shared/types';
+import type { Deal, Product, Verdict } from '../shared/types';
 import { compare, judge } from '../shared/verdict';
 import { publishSales, visitNext } from './brands';
 import { type Bindings, Oops } from './env';
 import { readNote, writeNote } from './notes';
+import { sendWaiting } from './push';
 import { readFresh } from './products';
 import { type Before, record } from './record';
-import { restingUntil, takeRest } from './rest';
-import { dealLists, type FoundItem, Refused, searchItems } from './sources/history';
+import { restingUntil, sourceFailed, sourceWorks } from './rest';
+import { dealLists, type FoundItem, searchItems } from './sources/history';
 import { kindOf, LISTED, TOPICS } from './topics';
 
 const HOUR = 3_600_000,
@@ -19,9 +20,16 @@ const HOUR = 3_600_000,
   /** Percent below usual. Less isn't worth a trip, and more is a mistake on the page. */
   LEAST_OFF = 8,
   MOST_OFF = 85,
+  /** The same as a share of the usual price, for the database. */
+  CHEAP = 1 - LEAST_OFF / 100,
   /** A deal we haven't seen for this long may be over. */
   TOO_OLD = 36 * HOUR;
 
+/** How many percent below usual, or 0 when that doesn't make it a deal. */
+const offOf = (price: number, usual: number): number => {
+  const off = Math.round((1 - price / usual) * 100);
+  return price <= usual * CHEAP && off <= MOST_OFF ? off : 0;
+};
 /** Whether people would know what it is, and would be buying the thing itself, new. */
 const isProper = (name: string): boolean => isClear(name) && !isExtra(name) && !isUsed(name);
 /** The same thing in five colours. */
@@ -47,9 +55,9 @@ export function asDeal(product: Product, group: string, now = today()): Deal | n
     { answer, usual, low, days } = judge({ ...product, history }, now, last);
   if (!product.inStock || !image || !usual || !low || !isProper(name)) return null;
   if (answer !== 'buy' && answer !== 'wait') return null; // we can't say, or another shop has it for much less
-  const off = Math.round((1 - price / usual) * 100),
+  const off = offOf(price, usual),
     high = Math.max(...calendar(history, now).filter((day) => day !== null));
-  if (off < LEAST_OFF || off > MOST_OFF) return null;
+  if (!off) return null;
   return {
     key,
     name: name.slice(0, 140),
@@ -76,13 +84,24 @@ const worth = ({ off, low, price, rating, ratings }: Deal): number =>
   Math.min(off, 60) +
   (low === null || compare(low, price) === 'less' ? 0 : 14) +
   Math.log10(1 + (ratings ?? 0)) * ((rating ?? 0) >= 4 ? 3 : 1);
-/** Best first, but with every kind near the top: each next one of a kind has to be a little better. */
+/** One we have read ourselves. The others are what the source reports, and that is often wrong. */
+const isChecked = (deal: Deal): boolean => deal.days !== null;
+interface Scored {
+  deal: Deal;
+  score: number;
+}
+const inOrder = (a: Scored, b: Scored): number =>
+  Number(isChecked(b.deal)) - Number(isChecked(a.deal)) || b.score - a.score;
+/**
+ * Best first, but with every kind near the top: each next one of a kind has to be a little better.
+ * Those we haven't checked come after all the others.
+ */
 export function pickDeals(all: Deal[]): Deal[] {
   const seen = new Set<string>(),
     kinds = new Map<string, number>();
   return all
     .map((deal) => ({ deal, score: worth(deal) }))
-    .sort((a, b) => b.score - a.score)
+    .sort(inOrder)
     .filter(({ deal: { shop, price, name } }) => {
       const id = [shop, price, thing(name)].join('|');
       return !seen.has(id) && seen.add(id);
@@ -92,7 +111,7 @@ export function pickDeals(all: Deal[]): Deal[] {
       kinds.set(deal.group, place + 1);
       return { deal, score: score - place * 2.5 };
     })
-    .sort((a, b) => b.score - a.score)
+    .sort(inOrder)
     .slice(0, MOST)
     .map(({ deal }) => deal);
 }
@@ -104,7 +123,7 @@ async function queue(env: Bindings, kind: string, found: { key: string; price: n
     `INSERT INTO finds (key, kind, listed, due) SELECT value ->> 'key', ?2, ?3, key FROM json_each(?1) WHERE true
      ON CONFLICT (key) DO UPDATE SET listed = excluded.listed, due = CASE
        WHEN usual IS NOT NULL AND (off > 0) <> (
-         (SELECT value ->> 'price' FROM json_each(?1) WHERE value ->> 'key' = finds.key) BETWEEN 1 AND usual * 0.92
+         (SELECT value ->> 'price' FROM json_each(?1) WHERE value ->> 'key' = finds.key) BETWEEN 1 AND usual * ${CHEAP}
        ) THEN excluded.due ELSE due END`,
   )
     .bind(JSON.stringify(found), kind, Date.now())
@@ -116,6 +135,7 @@ export async function searchTopic(env: Bindings, turn: number): Promise<string> 
   const { kind, words, pos } = TOPICS[turn % TOPICS.length]!,
     items = (await searchItems(words, pos)).filter((item) => item.pos === pos),
     found = bestKnown(items).map(({ ip, price }) => ({ key: `${pos}-${ip}`, price }));
+  await sourceWorks(env);
   return `${words}: ${await queue(env, kind, found)}`;
 }
 /** Takes over what the source itself says has dropped, until we have read those products ourselves. */
@@ -123,8 +143,8 @@ export async function readLists(env: Bindings): Promise<number> {
   const now = Date.now(),
     found = (await dealLists()).flatMap(({ list, ...item }, place) => {
       const group = LISTED[list],
-        off = Math.round((1 - item.price / item.usual) * 100),
-        good = off >= LEAST_OFF && off <= MOST_OFF && item.image && isProper(item.name);
+        off = offOf(item.price, item.usual),
+        good = off > 0 && item.image && isProper(item.name);
       if (!group) return [];
       const deal: Deal = {
         ...item,
@@ -159,6 +179,8 @@ interface Known extends Before {
   url: string | null;
   shop: string | null;
 }
+/** Whether its price comes from the price source, and not from the shop itself. */
+const isListed = (key: string): boolean => /^\d/.test(key);
 /** Reads a product now, with the prices we wrote down ourselves when its shop publishes none. */
 async function readNow(env: Bindings, known: Known): Promise<{ product: Product; believed: boolean }> {
   const shop = known.shop ? shopById(known.shop) : null,
@@ -170,17 +192,22 @@ async function readNow(env: Bindings, known: Known): Promise<{ product: Product;
     .all<{ day: number; price: number }>();
   return { product: { ...product, history: tidy(results.map(({ day, price }) => [day, day, price])) }, believed };
 }
+/** What we keep as its usual price. Without a record, what it costs now is all we know, and that makes it no deal. */
+const usualOf = (product: Product): number => judge(product).usual ?? product.price;
+const DEALS = 'SELECT key FROM (SELECT key FROM finds WHERE off > 0 AND due <= ?1 ORDER BY due LIMIT ?2)',
+  OTHERS = 'SELECT key FROM (SELECT key FROM finds WHERE off = 0 AND due <= ?1 ORDER BY due LIMIT ?2)';
 /** Reads the products that are due, deals before anything else, and decides whether each one is a deal. */
 export async function lookAround(
   env: Bindings,
   count: number,
+  /** Puts the others first. Hundreds of deals would leave no time for anything new. */
+  newFirst = false,
 ): Promise<{ read: number; deals: number; failed: number }> {
   const now = Date.now(),
     // Counted as failed until it's done, so even a page that breaks this run waits longer each time
     { results: due } = await env.DB.prepare(
       `UPDATE finds SET failures = failures + 1, due = ?1 + (failures + 1) * ${2 * HOUR} WHERE key IN (
-         SELECT key FROM (SELECT key FROM finds WHERE off > 0 AND due <= ?1 ORDER BY due LIMIT ?2)
-         UNION ALL SELECT key FROM (SELECT key FROM finds WHERE off = 0 AND due <= ?1 ORDER BY due LIMIT ?2) LIMIT ?2
+         ${newFirst ? OTHERS : DEALS} UNION ALL ${newFirst ? DEALS : OTHERS} LIMIT ?2
        ) RETURNING key, kind`,
     )
       .bind(now, count)
@@ -193,16 +220,15 @@ export async function lookAround(
       .bind(JSON.stringify([...kinds.keys()]))
       .all<Known>();
   let deals = 0,
-    failed = 0,
-    refused = false;
+    failed = 0;
   await Promise.all(
     results.map(async (known) => {
       const { key } = known;
       try {
         const { product, believed } = await readNow(env, known),
           deal = believed ? asDeal(product, kinds.get(key)!) : null,
-          { usual } = judge(product),
-          near = !!usual && product.price < usual * 0.96;
+          usual = usualOf(product),
+          near = product.price < usual * 0.96;
         if (deal) deals++;
         await env.DB.prepare('UPDATE finds SET failures = 0, usual = ?2, off = ?3, deal = ?4, due = ?5 WHERE key = ?1')
           .bind(
@@ -213,18 +239,17 @@ export async function lookAround(
             now + (!believed ? 0.25 : deal ? 10 : near ? 24 : 72) * HOUR,
           )
           .run();
+        if (isListed(key)) await sourceWorks(env);
       } catch (error) {
         failed++;
         console.warn('look failed', key, String(error));
-        if (error instanceof Refused) {
-          refused = true; // that isn't the product's fault
-          await env.DB.prepare('UPDATE finds SET failures = 0 WHERE key = ?').bind(key).run();
-        } else if (error instanceof Oops && error.status === 404)
+        if (isListed(key) && (await sourceFailed(env, error)))
+          await env.DB.prepare('UPDATE finds SET failures = failures - 1 WHERE key = ?').bind(key).run();
+        else if (error instanceof Oops && error.status === 404)
           await env.DB.prepare('DELETE FROM finds WHERE key = ?').bind(key).run();
       }
     }),
   );
-  if (refused) await takeRest(env);
   return { read: due.length - failed, deals, failed };
 }
 
@@ -249,39 +274,55 @@ export async function publishDeals(env: Bindings): Promise<number> {
   return deals.length;
 }
 
-/** A visitor just had this product read. If many people know it and it's cheaper than usual, others will want to see it too. */
-export async function notice(env: Bindings, product: Product): Promise<void> {
+/**
+ * A visitor just had this product read. If many people know it and it's cheaper than usual, others will want to see it too.
+ * If it isn't, it goes off the list, and stays off whatever the source reports, until we read it again.
+ */
+export async function notice(env: Bindings, product: Product, verdict: Verdict = judge(product)): Promise<void> {
   if (product.source === 'shop') return; // brands.ts looks after those
   const kind = kindOf(product.name),
-    deal = kind && (product.ratings ?? 0) >= 100 ? asDeal(product, kind) : null,
-    { usual } = judge(product),
+    // The page's own verdict, because it knows when the record ended and whether the price can be believed
+    sure = verdict.answer === 'buy' || verdict.answer === 'wait',
+    deal = sure ? asDeal(product, kind ?? 'Other') : null,
+    // One the hunt chose is well known already, whatever its name and its ratings say
+    famous = kind !== null && (product.ratings ?? 0) >= 100,
+    usual = usualOf(product),
     now = Date.now();
   if (deal)
     await env.DB.prepare(
-      `INSERT INTO finds (key, kind, listed, due, usual, off, deal) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      `INSERT INTO finds (key, kind, listed, due, usual, off, deal) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+       WHERE ?8 OR EXISTS (SELECT 1 FROM finds WHERE key = ?1)
        ON CONFLICT (key) DO UPDATE SET listed = excluded.listed, due = excluded.due, usual = excluded.usual, off = excluded.off,
          deal = json_set(excluded.deal, '$.group', kind), failures = 0`,
     )
-      .bind(product.key, kind, now, now + 10 * HOUR, usual, deal.off, JSON.stringify(deal))
+      .bind(product.key, deal.group, now, now + 10 * HOUR, usual, deal.off, JSON.stringify(deal), famous ? 1 : 0)
       .run();
-  else await env.DB.prepare('UPDATE finds SET usual = ?2, off = 0, deal = NULL WHERE key = ?1').bind(product.key, usual).run(); // prettier-ignore
+  else
+    await env.DB.prepare('UPDATE finds SET usual = ?2, off = 0, deal = NULL, due = ?3, failures = 0 WHERE key = ?1')
+      .bind(product.key, usual, now + 24 * HOUR)
+      .run();
 }
 
+/** What the cat does with this minute. */
+async function takeTurn(env: Bindings, turn: number, lap: number): Promise<unknown> {
+  if (turn === 5) return { deals: await publishDeals(env) };
+  if (turn === 8) return visitNext(env);
+  if (turn === 9) return { sales: await publishSales(env) };
+  // Someone who waits for a price goes first. Devices that didn't answer are only tried every five minutes
+  const tried = await sendWaiting(env, turn % 5 === 1);
+  if (tried) return { tried };
+  // While the price source wants to be left alone, the brands can have its turns
+  if (await restingUntil(env)) return visitNext(env);
+  if (turn === 0) return searchTopic(env, lap);
+  return lookAround(env, 1, turn % 3 === 0);
+}
 /** Runs every minute, and does one small thing. Free Workers get very little time per run, and the shops shouldn't notice us. */
 export async function hunt(env: Bindings, minute: number): Promise<void> {
-  const turn = minute % 10,
-    lap = Math.floor(minute / 10),
-    // While the price source wants to be left alone, the brands can have its turns
-    look = async (what: () => Promise<unknown>) => ((await restingUntil(env)) ? visitNext(env) : what());
   let report: unknown;
   try {
-    if (turn === 5) report = { deals: await publishDeals(env) };
-    else if (turn === 8) report = await visitNext(env);
-    else if (turn === 9) report = { sales: await publishSales(env) };
-    else if (turn === 0) report = await look(() => searchTopic(env, lap));
-    else report = await look(() => lookAround(env, 1));
+    report = await takeTurn(env, minute % 10, Math.floor(minute / 10));
   } catch (error) {
-    if (error instanceof Refused) await takeRest(env);
+    await sourceFailed(env, error);
     report = `failed: ${String(error)}`;
     console.error('hunt', error);
   }
@@ -298,6 +339,9 @@ export async function getDeals(env: Bindings): Promise<Drops & { at: number }> {
   }
   return { deals: note?.value.deals ?? [], known: note?.value.known ?? 0, at: note?.at ?? 0 };
 }
-/** The best of each kind, for the home page. */
-export const oneOfEach = (deals: Deal[], most = 8): Deal[] =>
-  deals.filter((deal, i) => deals.findIndex((other) => other.group === deal.group) === i).slice(0, most);
+/** For the home page: the best of each kind, and then the next best. Only those we checked ourselves. */
+export function oneOfEach(all: Deal[], most = 8): Deal[] {
+  const deals = all.filter(isChecked),
+    first = deals.filter((deal, i) => deals.findIndex((other) => other.group === deal.group) === i);
+  return [...first, ...deals.filter((deal) => !first.includes(deal))].slice(0, most);
+}

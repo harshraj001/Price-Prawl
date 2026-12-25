@@ -5,6 +5,7 @@ dist/
 !.dev.vars.example
 *.log
 .DS_Store
+*.tsbuildinfo
 coverage/
 test-results/
 worker-configuration.d.ts

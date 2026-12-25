@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sized } from '../../shared/pictures';
+import { Paw } from './icons';
 
 /** A shop's own picture of a product, at the size we show it. */
 export function Photo({
@@ -16,8 +17,14 @@ export function Photo({
   now?: boolean;
 }) {
   const [whole, setWhole] = useState(''),
+    [gone, setGone] = useState(''),
     small = sized(src, px);
-  if (!src) return null;
+  if (!src || gone === src)
+    return (
+      <span className="nopic" role={alt ? 'img' : undefined} aria-label={alt || undefined}>
+        <Paw />
+      </span>
+    );
   return (
     <img
       src={whole === src ? src : small}
@@ -26,7 +33,9 @@ export function Photo({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (small !== src) setWhole(src); // this shop changed how it names its sizes
+        if (small !== src && whole !== src)
+          setWhole(src); // this shop changed how it names its sizes
+        else setGone(src);
       }}
     />
   );

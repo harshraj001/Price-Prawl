@@ -1,11 +1,11 @@
 import { today } from '../shared/days';
 import type { Catch, ListView, Product, Purchase, Watch } from '../shared/types';
 import { judge } from '../shared/verdict';
+import { issue, redeem } from './account';
 import { type Bindings, Oops } from './env';
 import { readFresh } from './products';
 import { type Before, record } from './record';
-import { takeRest } from './rest';
-import { Refused } from './sources/history';
+import { sourceFailed, sourceWorks } from './rest';
 
 /** How long we keep looking after a target was reached, so the list can say if the price went back up. */
 const AFTERWARDS = 14 * 86_400_000;
@@ -30,17 +30,16 @@ export async function checkTracked(
   let failed = 0,
     caught = 0;
   for (const row of results) {
-    const { shop, shopName } = JSON.parse(row.data) as Product;
+    const { shop, shopName } = JSON.parse(row.data) as Product,
+      listed = /^\d/.test(row.key); // its price comes from the price source
     try {
       const product = await readFresh(row.key, row.url, { id: shop, name: shopName });
       caught += (await record(env, product, row)).caught;
+      if (listed) await sourceWorks(env);
     } catch (error) {
       failed++;
       console.warn('check failed', row.key, String(error));
-      if (error instanceof Refused) {
-        await takeRest(env); // the others would hear the same
-        break;
-      }
+      if (listed && (await sourceFailed(env, error))) break; // the others would hear the same
       await env.DB.prepare('UPDATE products SET failures = failures + 1 WHERE key = ?').bind(row.key).run();
     }
   }
@@ -135,27 +134,77 @@ async function ownHistory(env: Bindings, user: string): Promise<Map<string, Prod
   return out;
 }
 
-export async function addWatch(
-  env: Bindings,
-  user: string,
-  key: string,
-  target: number,
-  start?: number,
-  paused = false,
-): Promise<void> {
+/** What it costs now, if that's more than someone wants to pay. Asked before anything is saved for them. */
+export async function priceAbove(env: Bindings, key: string, target: number): Promise<number> {
   const product = await env.DB.prepare('SELECT price FROM products WHERE key = ?').bind(key).first<{ price: number }>();
   if (!product) throw new Oops(404, { code: 'not-found', error: 'Open that product first, then track it.' });
   if (target >= product.price)
     throw new Oops(400, { code: 'bad-input', error: 'Pick a price below what it costs now.' });
+  return product.price;
+}
+async function needRoom(env: Bindings, user: string, key: string): Promise<void> {
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM watches WHERE user_id = ? AND key <> ?')
     .bind(user, key)
     .first<{ n: number }>();
   if ((count?.n ?? 0) >= 60)
     throw new Oops(409, { code: 'bad-input', error: 'Your list is full. Remove something to make room.' });
+}
+export async function addWatch(env: Bindings, user: string, key: string, target: number, start: number): Promise<void> {
+  await needRoom(env, user, key);
   await env.DB.prepare(
-    `INSERT INTO watches (user_id, key, start, target, paused, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-     ON CONFLICT (user_id, key) DO UPDATE SET target = excluded.target, paused = excluded.paused, caught_at = NULL`,
+    `INSERT INTO watches (user_id, key, start, target, added_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, key) DO UPDATE SET target = excluded.target, paused = 0, caught_at = NULL`,
   )
-    .bind(user, key, start ?? product.price, target, paused ? 1 : 0, Date.now())
+    .bind(user, key, start, target, Date.now())
     .run();
+}
+
+/** A watch exactly as it was when it left the list. */
+export interface Removed {
+  key: string;
+  start: number;
+  target: number;
+  paused: number;
+  caught_at: number | null;
+  added_at: number;
+}
+const ticketFor = (user: string, { key, start, target, paused, caught_at, added_at }: Removed): string =>
+  JSON.stringify([user, key, start, target, paused, caught_at, added_at]);
+
+/**
+ * Takes a product off the list, together with whatever else has to happen, and hands back what was there.
+ * A ticket remembers it for a few minutes, so an undo can only bring back a watch that really existed.
+ */
+export async function removeWatch(
+  env: Bindings,
+  user: string,
+  key: string,
+  also: D1PreparedStatement[] = [],
+): Promise<{ was: Removed | null; others: D1Result[] }> {
+  const [gone, ...others] = await env.DB.batch([
+      env.DB.prepare(
+        'DELETE FROM watches WHERE user_id = ? AND key = ? RETURNING key, start, target, paused, caught_at, added_at',
+      ).bind(user, key),
+      ...also,
+    ]),
+    was = (gone!.results[0] as Removed | undefined) ?? null;
+  if (!was) return { was, others };
+  // It's gone already. Without a ticket there's no undo, but that's no reason to say it failed
+  const issued = await issue(env, 'undo', ticketFor(user, was), user, 5).then(
+    () => true,
+    () => false,
+  );
+  return { was: issued ? was : null, others };
+}
+/** Puts it back, and forgets the purchase that took it away. If they asked for a new price in between, that one stays. */
+export async function putBack(env: Bindings, user: string, was: Removed, purchase = 0): Promise<void> {
+  await needRoom(env, user, was.key);
+  if (!(await redeem(env, 'undo', ticketFor(user, was))))
+    throw new Oops(409, { code: 'bad-input', error: "It's too late to undo that. You can add the product again." });
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO watches (user_id, key, start, target, paused, caught_at, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(user, was.key, was.start, was.target, was.paused, was.caught_at, was.added_at),
+    env.DB.prepare('DELETE FROM purchases WHERE user_id = ? AND id = ?').bind(user, purchase),
+  ]);
 }

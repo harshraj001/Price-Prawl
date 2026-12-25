@@ -1,7 +1,9 @@
+import { linkIn, ownKey } from '../shared/links';
 import { shopForHost } from '../shared/shops';
 import type { Shop } from '../shared/types';
 import { type Bindings, Oops } from './env';
 import { plainLink } from './link';
+import { isKey } from './products';
 import { digest } from './secrets';
 import { byShopId, type FoundItem, searchItems } from './sources/history';
 import { feedHandle, sellsInRupees } from './sources/shop';
@@ -9,20 +11,6 @@ import { feedHandle, sellsInRupees } from './sources/shop';
 /** Addresses that only forward to the real one. */
 const SHORT =
   /^(amzn\.(in|to|eu)|a\.co|fkrt\.(it|co|cc|site)|dl\.flipkart\.com|myntr\.(it|in)|ajiio\.(in|co)|nyk\.ae|bit\.ly|bitli\.in|tinyurl\.com|t\.co|cutt\.ly|app\.meesho\.com|app\.myntra\.com|ajio\.app\.link|mee\.so|goo\.gl|linkredirect\.in|bittli\.in|hypd\.store|wishlink\.com)$/;
-/** Finds the first web address in whatever was pasted, including a whole shared message. */
-export function linkIn(text: string): URL | null {
-  const match =
-    /https?:\/\/[^\s<>"'`]+/i.exec(text)?.[0] ?? /(?:^|\s)((?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"'`]+)/i.exec(text)?.[1];
-  if (!match) return null;
-  try {
-    const url = new URL(/^https?:/i.test(match) ? match.replace(/[),.;!?\]]+$/, '') : `https://${match}`);
-    url.protocol = 'https:';
-    url.hash = '';
-    return url.hostname.includes('.') && !url.username && !/^[\d.]+$/.test(url.hostname) ? url : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Each shop's own product number, read from the address. */
 const OWN_ID: Record<number, (url: URL) => string | null | undefined> = {
@@ -53,9 +41,11 @@ function nykaaId(u: URL): string | undefined {
     sku = u.searchParams.get('skuId');
   return id && (sku ? `${id}~${sku}` : id);
 }
+/** How most shops address a product, for pages whose number isn't where we look for it. */
+const PRODUCT_PAGE = /\/(?:p|products?)\//i;
 export const ownId = (shop: Shop, url: URL): string | null => OWN_ID[shop.pos]?.(url) || null;
 
-/** The part of an address that reads like a product name. */
+/** The part of an address that reads like a product name. A single word is more often "search", "watch" or "dp". */
 export function wordsIn(url: URL): string {
   const parts = url.pathname
     .split('/')
@@ -68,12 +58,20 @@ export function wordsIn(url: URL): string {
       }
     });
   const longest = parts.sort((a, b) => b.split(/[-_ ]/).length - a.split(/[-_ ]/).length)[0] ?? '';
-  return longest
+  const words = longest
     .replace(/[-_+]+/g, ' ')
     .split(' ')
-    .filter((word) => word && !/^[a-z]*\d{5,}[a-z0-9]*$/i.test(word))
-    .slice(0, 12)
-    .join(' ');
+    .filter((word) => word && !/^[a-z]*\d{5,}[a-z0-9]*$/i.test(word));
+  return words.length > 1 ? words.slice(0, 12).join(' ') : '';
+}
+
+/** What someone was looking for, when the address isn't a product's. */
+function searchIn(url: URL): string {
+  for (const name of ['k', 'q', 'query', 'text']) {
+    const words = url.searchParams.get(name)?.trim();
+    if (words && !words.includes('://')) return words.slice(0, 80);
+  }
+  return wordsIn(url);
 }
 
 /** Whether a search result is the very product in the link, not just something like it. */
@@ -95,11 +93,12 @@ export function isSame(item: FoundItem, id: string | null, url: URL): boolean {
 async function follow(url: URL): Promise<URL> {
   let current = url;
   for (let hop = 0; hop < 5 && SHORT.test(current.hostname.replace(/^www\./, '')); hop++) {
-    let next: string | null = null;
+    let next: URL | null = null;
     try {
       const answer = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
       await answer.body?.cancel();
-      next = answer.headers.get('location');
+      const to = answer.headers.get('location');
+      if (to) next = realAddress(new URL(to, current));
     } catch {
       /* handled below */
     }
@@ -108,14 +107,43 @@ async function follow(url: URL): Promise<URL> {
         code: 'not-found',
         error: "That short link doesn't open. Open it in your browser and copy the full address from there.",
       });
-    current = new URL(next, current);
-    // Some shorteners wrap the real address inside their own
-    const inside =
-      current.searchParams.get('url') ?? current.searchParams.get('dl') ?? current.searchParams.get('link');
-    if (inside && /^https?:\/\//.test(inside) && !shopForHost(current.hostname)) current = new URL(inside);
+    current = next;
     current.protocol = 'https:';
   }
   return current;
+}
+/** Some shorteners wrap the real address inside their own. */
+function realAddress(url: URL): URL {
+  const inside = url.searchParams.get('url') ?? url.searchParams.get('dl') ?? url.searchParams.get('link');
+  return inside && /^https?:\/\//.test(inside) && !shopForHost(url.hostname) ? new URL(inside) : url;
+}
+/**
+ * Shops that publish their products show each one at many addresses: in every collection, in other languages, as data.
+ * This is the one they share, and the one brands.ts uses. Only the size stays, because it can have a price of its own.
+ */
+function feedPage(url: URL): URL | null {
+  let handle = feedHandle(url);
+  if (!handle) return null;
+  try {
+    handle = decodeURIComponent(handle);
+  } catch {
+    /* it's fine the way it is */
+  }
+  const page = new URL(`https://${url.hostname}/products/${encodeURIComponent(handle.toLowerCase().toWellFormed())}`),
+    size = url.searchParams.get('variant');
+  if (size) page.searchParams.set('variant', size);
+  return page;
+}
+const keyFor = async (shop: string, page: URL): Promise<string> =>
+  `${shop}-${(await digest(plainLink(page).slice(0, 600))).slice(0, 12)}`;
+/** Until this address was the one they share, every link had a key of its own. If only that one has prices, it's the better one. */
+async function feedKey(env: Bindings, shop: string, page: URL, url: URL): Promise<string> {
+  const [key, old] = await Promise.all([keyFor(shop, page), keyFor(shop, url)]);
+  if (key === old) return key;
+  const { results } = await env.DB.prepare('SELECT key FROM products WHERE key IN (?, ?)')
+    .bind(key, old)
+    .all<{ key: string }>();
+  return results.length === 1 ? results[0]!.key : key;
 }
 
 export interface Found {
@@ -128,8 +156,18 @@ export interface Found {
 export async function find(env: Bindings, text: string): Promise<Found> {
   const pasted = linkIn(text);
   if (!pasted) throw new Oops(400, { code: 'not-a-link', error: "That doesn't look like a link." });
+  const home = new URL(env.ORIGIN).hostname;
+  if (pasted.hostname === home) {
+    const key = ownKey(pasted, home);
+    if (key && isKey(key)) return { key };
+    throw new Oops(404, {
+      code: 'not-a-product',
+      error: "That's a page of ours, but not a product. Paste a link from a shop.",
+    });
+  }
   const url = await follow(pasted),
     shop = shopForHost(url.hostname),
+    page = !shop || shop.read === 'feed' ? feedPage(url) : null,
     link = plainLink(url).slice(0, 600);
   const known = await env.DB.prepare('SELECT key FROM links WHERE link = ?').bind(link).first<{ key: string }>();
   if (known) return { key: known.key };
@@ -142,35 +180,39 @@ export async function find(env: Bindings, text: string): Promise<Found> {
   if (!shop) {
     // A shop we've never heard of still works if it publishes product data and sells in rupees
     const name = url.hostname.replace(/^www\./, '').slice(0, 60);
-    if (!feedHandle(url) || !(await sellsInRupees(url.origin)))
+    if (!page || !(await sellsInRupees(page.origin)))
       throw new Oops(404, {
         code: 'unknown-shop',
         error: "Prawl doesn't know that shop yet.",
         shop: name,
-        words: wordsIn(url),
+        words: searchIn(url),
       });
     return {
-      key: `web-${(await digest(link)).slice(0, 12)}`,
+      key: await feedKey(env, 'web', page, url),
       shop: { id: 'web', name }, // its address, because anyone can call their shop Amazon
-      url: `https://${link}`,
+      url: page.href,
     };
   }
 
   const id = ownId(shop, url),
     words = wordsIn(url);
-  if (shop.read === 'feed' ? feedHandle(url) : shop.read === 'page' && !shop.history && url.pathname.length > 2) {
-    return { key: `${shop.id}-${(await digest(link)).slice(0, 12)}`, shop, url: url.href.split('#')[0]!.slice(0, 900) };
-  }
-  if (!id && words.split(' ').length < 2)
+  if (page) return { key: await feedKey(env, shop.id, page, url), shop, url: page.href.slice(0, 900) };
+  if (shop.read === 'page' && !shop.history && url.pathname.length > 2)
+    return { key: await keyFor(shop.id, url), shop, url: url.href.split('#')[0]!.slice(0, 900) };
+  if (!id && (!words || (OWN_ID[shop.pos] && !PRODUCT_PAGE.test(url.pathname))))
     throw new Oops(404, {
       code: 'not-a-product',
-      error: `That link goes to ${shop.name}, but not to a product.`,
+      error: `${
+        url.pathname === '/'
+          ? `That's the front page of ${shop.name}.`
+          : `That link goes to ${shop.name}, but not to a product.`
+      } Open the product and copy its link.`,
       shop: shop.name,
-      words,
+      words: searchIn(url),
     });
 
   let key: string | null = null;
-  if (words.split(' ').length > 1) {
+  if (words) {
     const same = (await searchItems(words, shop.pos)).find((item) => item.pos === shop.pos && isSame(item, id, url));
     if (same) key = `${same.pos}-${same.ip}`;
   }

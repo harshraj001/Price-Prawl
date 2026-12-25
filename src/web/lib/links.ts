@@ -1,13 +1,12 @@
+import { linkIn, ownKey } from '../../shared/links';
 import { shopForHost } from '../../shared/shops';
-const LINK = /https?:\/\/[^\s]+|(?:^|\s)(?:[a-z0-9-]+\.)+(?:com|in|co|to|it|net|store|shop|club|online|asia)\/[^\s]+/i;
-export const hasLink = (text: string): boolean => LINK.test(text);
+
+/** Also true for an address that is no use to us, because the server says why. */
+export const hasLink = (text: string): boolean => /https?:\/\/\S/i.test(text) || !!linkIn(text);
 /** The shop's name, when we know it from the address alone. */
-export function shopIn(text: string): string | null {
-  const found = LINK.exec(text)?.[0].trim();
-  if (!found) return null;
-  try {
-    return shopForHost(new URL(/^https?:/i.test(found) ? found : `https://${found}`).hostname)?.name ?? null;
-  } catch {
-    return null;
-  }
-}
+export const shopIn = (text: string): string | null => shopForHost(linkIn(text)?.hostname ?? '')?.name ?? null;
+/** The product's key, when the link is to this very site. */
+export const keyIn = (text: string): string | null => {
+  const url = linkIn(text);
+  return url && ownKey(url, location.hostname);
+};
