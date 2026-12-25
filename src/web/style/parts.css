@@ -367,6 +367,9 @@ body[data-a='wait'] .field .ask .gold {
 .card small {
   color: var(--mute);
   font-size: 16px;
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
 }
 .card.lit {
   transform: scale(1.03);
@@ -404,31 +407,79 @@ body[data-a='wait'] .field .ask .gold {
   }
 }
 
-/* Shop awnings */
+/* Shop logos. White behind them, because that's what most were made for */
+.brand {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--z);
+  height: var(--z);
+  font-size: calc(var(--z) * 0.6);
+  border-radius: 24%;
+  background: #fff;
+  color: #fff;
+  font-weight: 750;
+  line-height: 1;
+  object-fit: cover;
+  vertical-align: -0.28em;
+  box-shadow: 0 0 0 1px light-dark(#0d232024, #ffffff2e);
+}
+.signed {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.known .wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px 22px;
+  padding-block: 26px;
+  font-weight: 600;
+  font-size: 18px;
+}
+.known ul {
+  display: flex;
+  gap: 12px;
+  list-style: none;
+}
+.known li {
+  transition: transform 0.35s var(--spring);
+}
+.known a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  text-underline-offset: 4px;
+}
+
+/* Little shops: an awning, a sign and a name */
 .stalls {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 26px 28px;
+  gap: 34px 30px;
   list-style: none;
   margin: 28px 0 0;
 }
 .stalls li {
-  position: relative;
+  background: linear-gradient(light-dark(#0002, #0006), transparent 40px), var(--soft);
+  border-radius: 0 0 18px 18px;
   text-align: center;
-  background: linear-gradient(light-dark(#0002, #0006), transparent 34px), var(--soft);
-  border-radius: 0 0 14px 14px;
-  padding: 0 8px 18px;
-  font-weight: 720;
+  font-weight: 700;
   font-stretch: 84%;
   font-size: 21px;
   line-height: 1.1;
   transition: transform 0.4s var(--spring);
+}
+.stalls li:not(:has(a)),
+.stalls a {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  min-height: 108px;
-  gap: 12px;
+  gap: 14px;
+  height: 100%;
+  padding: 0 8px 20px;
+  text-decoration: none;
+  border-radius: inherit;
 }
 .stalls svg {
   width: calc(100% + 28px);
@@ -438,17 +489,81 @@ body[data-a='wait'] .field .ask .gold {
   flex: none;
   filter: drop-shadow(0 4px 2px #0002);
 }
+.stalls .brand {
+  box-shadow:
+    0 0 0 1px light-dark(#0d23201f, #ffffff1f),
+    0 6px 14px #0002;
+  transition: transform 0.4s var(--spring);
+}
+
+/* The shops page */
+.shelf .chips {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.shelf .level {
+  margin-top: clamp(38px, 5vw, 64px);
+}
+.shelf h2 small,
+.shelf summary small {
+  font-size: 0.55em;
+  font-weight: 560;
+  color: var(--mute);
+  vertical-align: 0.35em;
+  margin-left: 2px;
+}
+.shelf details {
+  margin: clamp(38px, 5vw, 64px) 0 24px;
+}
+.shelf summary {
+  font-size: clamp(24px, 2.8vw, 32px);
+  font-weight: 760;
+  font-stretch: 80%;
+}
+.shelf summary small {
+  vertical-align: 0;
+}
 .shops {
-  columns: 5 150px;
-  column-gap: 28px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  gap: 6px 18px;
   margin: 22px 0 0;
   list-style: none;
 }
-.shops li {
-  break-inside: avoid;
-  padding: 6px 0;
-  font-size: 17.5px;
-  font-weight: 520;
+.shops a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  padding: 8px 10px;
+  margin-inline: -10px;
+  border-radius: 18px;
+  text-decoration: none;
+  line-height: 1.2;
+  transition: background-color 0.2s;
+}
+.shops b,
+.shops small {
+  display: block;
+}
+.shops b {
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+.shops small {
+  color: var(--mute);
+  font-size: 15px;
+}
+.shops .brand {
+  transition: transform 0.35s var(--spring);
+}
+details .shops .brand {
+  filter: grayscale(0.85);
+  opacity: 0.8;
+}
+.told .brand {
+  margin-right: 12px;
+  vertical-align: -0.7em;
 }
 
 /* Dialogs */
@@ -788,6 +903,18 @@ dialog .cat {
   .stalls li:hover {
     transform: translateY(-6px);
   }
+  .stalls li:hover .brand {
+    transform: rotate(-4deg) scale(1.06);
+  }
+  .known li:hover {
+    transform: translateY(-5px);
+  }
+  .shops a:hover {
+    background: var(--soft);
+  }
+  .shops a:hover .brand {
+    transform: scale(1.1);
+  }
 }
 @media (max-height: 720px) {
   .perch {
@@ -870,8 +997,45 @@ dialog .cat {
   }
   .stalls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 22px 30px;
-    padding-inline: 8px;
+    gap: 26px 34px;
+    padding-inline: 14px;
+  }
+  .shelf .chips {
+    flex-wrap: nowrap;
+  }
+  .shops {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 26px;
+  }
+  .shops a {
+    gap: 11px;
+    font-size: 16px;
+  }
+  .shops small {
+    font-size: 13.5px;
+  }
+  .shops .brand {
+    width: 42px;
+    height: 42px;
+  }
+  .known .wrap {
+    flex-wrap: wrap;
+    padding-block: 20px;
+  }
+  .known p,
+  .known ul {
+    width: 100%;
+  }
+  .known ul {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .known li:nth-child(n + 8) {
+    display: none;
+  }
+  .known .brand {
+    width: 42px;
+    height: 42px;
   }
   .say b {
     font-size: 23px;
