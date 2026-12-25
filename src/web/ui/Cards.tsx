@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { rupees } from '../../shared/days';
-import { shortName } from '../../shared/names';
+import { detailIn, shortName } from '../../shared/names';
 import type { Deal, Hit, Sale } from '../../shared/types';
 import { compare, ENOUGH_DAYS, span } from '../../shared/verdict';
 import { StarIcon } from './icons';
@@ -135,6 +135,7 @@ export function Card({
   note,
   className = '',
   preload,
+  exact = false,
   children,
 }: {
   hit: Hit;
@@ -144,8 +145,11 @@ export function Card({
   className?: string;
   /** Off where most products are new to us, because loading one early is a question to the price source. */
   preload?: false;
+  /** Among many of the same product: says which one this is. */
+  exact?: boolean;
   children?: ReactNode;
 }) {
+  const detail = exact && detailIn(hit.name);
   return (
     <Link
       to="/p/$key"
@@ -159,7 +163,10 @@ export function Card({
         {flag && <span className="off">{flag}</span>}
         {note && <span className="note">{note}</span>}
       </div>
-      <h3>{hit.name}</h3>
+      <h3>
+        {detail ? shortName(hit.name) : hit.name}
+        {detail && <b className="exact">{detail}</b>}
+      </h3>
       <div className="p num">{rupees(hit.price)}</div>
       {children ?? (
         <small>

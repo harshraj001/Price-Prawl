@@ -6,6 +6,8 @@ import { digest } from '../../src/worker/secrets';
 import { checkTracked } from '../../src/worker/watching';
 import { asked, publish, Visitor } from './world';
 
+vi.setConfig({ testTimeout: 15_000 }); // signing in loads a large library
+
 const visitor = () => new Visitor((url, init) => SELF.fetch(url, init));
 const find = (q: string, who = visitor()) =>
   who.ask<Partial<Problem> & { key?: string }>(`/find?q=${encodeURIComponent(q)}`);
@@ -107,4 +109,3 @@ describe('plain http', () => {
     expect((await visit('/deals')).status).toBe(200);
   });
 });
-vi.setConfig({ testTimeout: 15_000 }); // signing in loads a large library

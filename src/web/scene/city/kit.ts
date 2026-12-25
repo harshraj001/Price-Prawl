@@ -183,6 +183,35 @@ export class Kit extends Lists {
     for (let k = 1; k < outline.length - 1; k++) this.triangles.push(first, first + k, first + k + 1);
   }
 
+  /** A net or a cloth that hangs in folds. It swings in the wind, more at the bottom than at the top. */
+  drape(x: number, y: number, z: number, width: number, height: number, color: string, fold = 0.42): void {
+    const paint = rgb(color),
+      first = this.next,
+      columns = Math.max(4, Math.round((width / fold) * 6)),
+      rows = [0, 0.5, 1];
+    for (const row of rows)
+      for (let i = 0; i <= columns; i++) {
+        const at = (width * i) / columns,
+          angle = (at / fold) * Math.PI * 2 + Math.sin(at * 1.7) * 0.8,
+          deep = 0.035 + row * 0.03,
+          slope = -Math.cos(angle) * deep * 9,
+          size = Math.hypot(slope, 1),
+          sag = row === 1 ? Math.sin(angle * 0.5) * 0.05 : 0;
+        this.corner(
+          [x + at, y - height * row + sag, z + Math.sin(angle) * deep],
+          [slope / size, 0.1, 1 / size],
+          paint,
+          -0.03 - row * 0.12,
+        );
+      }
+    for (let row = 0; row < rows.length - 1; row++)
+      for (let i = 0; i < columns; i++) {
+        const a = first + row * (columns + 1) + i,
+          b = a + columns + 1;
+        this.triangles.push(b, b + 1, a, a, b + 1, a + 1);
+      }
+  }
+
   build(): BufferGeometry {
     return this.geometry({ extra: new Float32BufferAttribute(this.extras, 1) });
   }
@@ -195,12 +224,49 @@ const cross = (a: Place, b: Place): Place => [
 
 const UNIT = points('0,0 1,0 1,1 0,1');
 
+/** Flat pieces with a picture from the sheet in signs.ts: the picture in one colour on a ground of another. */
+export class Signs extends Lists {
+  private readonly uvs: number[] = [];
+  private readonly grounds: number[] = [];
+
+  /** Centred on x and y, facing us. `part` is its place on the sheet, and `glow` how much it shines in the evening. */
+  put(
+    [x, y, z]: Place,
+    width: number,
+    height: number,
+    ink: string,
+    ground: string,
+    part: [left: number, bottom: number, right: number, top: number],
+    glow = 0,
+  ): void {
+    const first = this.next;
+    for (const [s, t] of UNIT) {
+      this.places.push(x + (s - 0.5) * width, y + (t - 0.5) * height, z);
+      this.normals.push(0, 0, 1);
+      this.colors.push(...rgb(ink));
+      this.uvs.push(part[0] + (part[2] - part[0]) * s, part[1] + (part[3] - part[1]) * t);
+      this.grounds.push(...rgb(ground), glow);
+    }
+    this.triangles.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+
+  build(): BufferGeometry {
+    return this.geometry({
+      uv: new Float32BufferAttribute(this.uvs, 2),
+      ground: new Float32BufferAttribute(this.grounds, 4),
+    });
+  }
+}
+
 /** The front and sides of buildings. The shader paints windows, rooms and wear onto them. */
 export class Walls extends Lists {
   private readonly uvs: number[] = [];
   private readonly infos: number[] = [];
 
-  /** Starts at a bottom corner and goes `width` along. The shader needs to know its size, its style and a random seed. */
+  /**
+   * Starts at a bottom corner and goes `width` along. The shader needs to know its size, its style and a random seed.
+   * `whole` is the height of the house, when a neighbour hides the lower part of this wall.
+   */
   face(
     from: Place,
     along: Place,
@@ -210,6 +276,7 @@ export class Walls extends Lists {
     color: string,
     style: number,
     seed: number,
+    whole = height,
   ): void {
     const paint = rgb(color),
       first = this.next;
@@ -218,7 +285,7 @@ export class Walls extends Lists {
       this.normals.push(...normal);
       this.colors.push(...paint);
       this.uvs.push(width * s, height * (1 - t)); // measured from the top left
-      this.infos.push(width, height, style, seed);
+      this.infos.push(width, whole, style, seed);
     }
     this.triangles.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }

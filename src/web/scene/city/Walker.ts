@@ -1,3 +1,4 @@
+import { pacing } from '../../lib/speaker';
 import { Group, Mesh, PlaneGeometry } from 'three';
 import type { Cat } from '../cat/Cat';
 import { softShadow } from './shaders';
@@ -87,11 +88,11 @@ export class Walker {
     this.cat?.hop(9);
   }
 
-  /** Says whether it moved along. */
+  /** Says whether it moved, along or up and down. */
   update(dt: number): boolean {
     const { cat, ground } = this;
     if (!cat || !this.here) return false;
-    const before = this.x;
+    const { x: before, y: beforeUp } = this;
     if (this.race) this.keepRacing(dt);
     else this.approach(dt);
 
@@ -124,7 +125,8 @@ export class Walker {
     this.shadow.position.y = below - this.y + 0.012;
     this.shadow.scale.set(2.1 - above * 0.5, 1.15 - above * 0.3, 1);
     this.shadow.material.opacity = 0.42 / (1 + above * 2.2);
-    return Math.abs(this.x - before) > 1e-4;
+    if (!this.race && above < 0.05) pacing(Math.abs(this.x - before), 'plaster');
+    return Math.abs(this.x - before) > 1e-4 || Math.abs(this.y - beforeUp) > 1e-3;
   }
   private keepRacing(dt: number): void {
     const race = this.race!;

@@ -1,4 +1,4 @@
-// Sculpts the cat in its three poses, plus its nose and its fish. Run: npm run models
+// Sculpts the cat in its three poses, plus its nose. Run: npm run models
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { v, clamp, smooth, frame, ellipsoid, sphere, limb, blend, hit, slope, finish } from './sculpt.mjs';
@@ -588,45 +588,6 @@ function nose() {
     { lo: [-0.12, -0.09, -0.08], hi: [0.12, 0.09, 0.09], h: 0.0075, bones: w },
   );
 }
-function fish() {
-  const w = [bone('root', null, [0, 0, 0]), bone('tail', 'root', [0.24, 0, 0])];
-  const fin = (c, r, rot) => ellipsoid(c, r, rot);
-  const p = [
-    { d: ellipsoid([-0.06, 0, 0], [0.33, 0.155, 0.1]), k: 0, bone: 'root' },
-    {
-      d: limb([0.05, 0, 0], [0.32, 0, 0], 0.1, 0.035),
-      k: 0.09,
-      bone: 'tail',
-      bones: (q) => {
-        const t = smooth(0.1, 0.32, q[0]);
-        return [
-          ['root', 1 - t],
-          ['tail', t],
-        ];
-      },
-    },
-    ...both((s) => [
-      { d: fin([0.42, s * 0.085, 0], [0.13, 0.05, 0.02], [0, 0, s * 34 * D]), k: 0.03, bone: 'tail', a: 1 },
-    ]),
-    { d: fin([-0.02, 0.165, 0], [0.13, 0.06, 0.02], [0, 0, -14 * D]), k: 0.04, bone: 'root', a: 1 },
-    { d: fin([0.02, -0.15, 0], [0.08, 0.05, 0.02], [0, 0, 24 * D]), k: 0.03, bone: 'root', a: 1 },
-    ...both((s) => [
-      { d: fin([-0.08, -0.045, s * 0.1], [0.07, 0.036, 0.016], [0, s * 28 * D, 20 * D]), k: 0.02, bone: 'root', a: 1 },
-    ]),
-    { cut: true, k: 0.012, d: ellipsoid([-0.4, -0.03, 0], [0.05, 0.012, 0.06], [0, 0, 12 * D]) },
-  ];
-  finish(
-    OUT + 'fish.bin',
-    p.map((x) => ({ fur: 0, ...x })),
-    {
-      lo: [-0.46, -0.28, -0.2],
-      hi: [0.6, 0.28, 0.2],
-      h: 0.0165,
-      bones: w,
-      marks: (q) => ({ white: smooth(0.02, -0.09, q[1]) }),
-    },
-  );
-}
 
 // ---- where things sit on the face, measured on the finished surface
 function face() {
@@ -674,5 +635,5 @@ function face() {
   writeFileSync(GEN + 'face.json', JSON.stringify(data));
   console.log('face.json');
 }
-const all = { sit, sleep, walk, nose, fish, face };
+const all = { sit, sleep, walk, nose, face };
 for (const [k, fn] of Object.entries(all)) if (!only || only.split(',').includes(k)) fn();

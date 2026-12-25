@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { burst, buzz, chime, middle } from '../lib/joy';
+import { burst, buzz, middle } from '../lib/joy';
 import { change, useCalm, useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import { COATS } from '../scene/cat/coats';
 import { catPicture } from './CatSpot';
 import { Dialog } from './Dialog';
@@ -25,12 +26,19 @@ export function PetDialog({ onClose }: { onClose: () => void }) {
             onClick={() => {
               change({ coat: coat.id });
               buzz(8);
-              chime('tap');
+              play('coat');
               const cat = document.querySelector('dialog .cat');
               if (cat) burst(middle(cat), ['heart'], 7, 0.7);
             }}
           >
-            <img src={catPicture(coat.id, 'face')} alt="" width="96" height="96" loading="lazy" />
+            <span className="face">
+              <img src={catPicture(coat.id, 'face')} alt="" width="96" height="96" loading="lazy" />
+              {coat.id === now.coat && (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6.5 12.5 3.800 3.800 7.400-8" />
+                </svg>
+              )}
+            </span>
             {coat.label}
           </button>
         ))}
@@ -77,7 +85,7 @@ export function PetDialog({ onClose }: { onClose: () => void }) {
               aria-pressed={now.sound}
               onClick={() => {
                 change({ sound: true });
-                chime('win');
+                play('chirp');
               }}
             >
               On

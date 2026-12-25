@@ -46,6 +46,8 @@ export class Cat {
   walkSpeed = 0;
   /** From 0, standing, to 1, ready to jump. */
   crouch = 0;
+  /** Holds a fish, whatever its mood. A happy cat always has one. */
+  carries = false;
   /** How loudly it purrs, from 0 to 1. Stroking turns it up. */
   purring = 0;
 
@@ -72,7 +74,6 @@ export class Cat {
     earL: new Spring(0, 220, 14),
     earR: new Spring(0, 220, 14),
   };
-  private readonly fish = new Spring(0, 150, 13);
   private readonly height = new Spring(0, 120, 9);
   private readonly low = new Spring(0, 90, 14);
   private readonly pressed = new Spring(0, 60, 14);
@@ -123,6 +124,9 @@ export class Cat {
       ]),
     );
 
+    root.updateMatrixWorld(true);
+    this.fur.uniforms['uHead']!.value.copy(bones['head']!.matrixWorld);
+    this.fur.uniforms['uUnhead']!.value.copy(bones['head']!.matrixWorld).invert();
     bones['head']!.add(this.face.body);
     const { chest } = bones,
       collar = this.collar.body;
@@ -207,12 +211,12 @@ export class Cat {
       0,
       Math.sin(time * 5.5) * 0.18 * (pace * 0.8 + jolt) * lively,
     );
-    this.face.holdFish(this.fish.to(mood === 'happy' ? 1 : 0, dt), Math.sin(time * 9) * 0.38 * lively);
 
     // up in the air, and squashed a little on landing
     const tall = hop < 0 ? 1 + hop * 0.35 : 1;
     this.body.position.y = Math.max(-0.06, hop * 0.5);
     this.body.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
+    this.hold(dt, lively);
 
     const { uTime, uWind, uHand, uStroke } = this.fur.uniforms;
     uTime!.value = time;
@@ -220,6 +224,20 @@ export class Cat {
     uHand!.value.set(...this.hand, this.pressed.to(petted ? 1 : 0, dt));
     uStroke!.value.copy(this.stroke);
     this.stroke.multiplyScalar(Math.exp(-dt * 4));
+  }
+
+  private get holds(): boolean {
+    return this.carries || this.mood === 'happy';
+  }
+  /** The fish in its mouth, and the fur that makes room for it. */
+  private hold(dt: number, lively: number): void {
+    const { mind } = this,
+      { fish } = this.face,
+      { uBite, uFish } = this.fur.uniforms;
+    fish.update(dt, this.holds, mind.yaw.at + fish.shake, mind.pitch.at, mind.roll.at, lively);
+    this.face.open(fish.bite);
+    uBite!.value = fish.bite;
+    if (fish.bite > 0) fish.measure(uFish!.value);
   }
 
   /** What the face should look like right now: a direction, a mood, a hand on the head, and blinks in between. */
@@ -279,7 +297,7 @@ export class Cat {
   /** Takes on an expression at once, without any movement. */
   private jump(face: Expression): void {
     for (const key in this.mind) this.mind[key as keyof Expression].jump(face[key as keyof Expression]);
-    this.fish.jump(this.mood === 'happy' ? 1 : 0);
+    this.face.fish.jump(this.holds);
     this.low.jump(this.crouch);
     this.height.jump(0);
     this.paw.rest();
@@ -292,7 +310,7 @@ export class Cat {
       gazeY = mind.gazeY.at,
       head = this.bones['head']!,
       purr = this.purring * Math.sin(this.time * 95) * 0.0035 * lively;
-    turn('head', mind.pitch.at + lean.at * 0.3, mind.yaw.at, mind.roll.at);
+    turn('head', mind.pitch.at + lean.at * 0.3, mind.yaw.at + this.face.fish.shake * lively, mind.roll.at);
     head.position.copy(this.rest['head']!.place);
     head.position.y += breath * 0.007 + purr + lean.at * -0.05;
     head.position.z += lean.at * 0.5;
@@ -311,6 +329,7 @@ export class Cat {
   private sit(dt: number, turn: Turn, breath: number, lively: number): void {
     const { time, mood } = this;
     this.bones['chest']!.scale.set(1 + breath * 0.008, 1 + breath * 0.004, 1 + breath * 0.014);
+    this.paw.aside = this.face.fish.bite;
     this.paw.move(dt, this.bones);
     turn('chest', this.mind.lean.at * 0.5, this.mind.yaw.at * 0.12, this.paw.up * 0.03);
 

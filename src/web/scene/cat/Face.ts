@@ -1,5 +1,4 @@
 import {
-  type Bone,
   BufferGeometry,
   CatmullRomCurve3,
   DoubleSide,
@@ -8,11 +7,11 @@ import {
   type Material,
   Mesh,
   MeshBasicMaterial,
-  SkinnedMesh,
   SphereGeometry,
   TubeGeometry,
   Vector3,
 } from 'three';
+import { Catch } from './Catch';
 import type { Coat } from './coats';
 import { Eye } from './Eye';
 import face from './face.json';
@@ -30,6 +29,9 @@ const WHISKERS = [
   { up: 0.38, length: 0.5 },
 ];
 
+/** How far the lips move up and out over a fish. */
+export const LIPS = { up: 0.012, out: 0.1 };
+
 /** Eyes, nose, mouth, whiskers, and sometimes a fish. face.json says where the sculpted head wants them. */
 export class Face {
   readonly body = new Group();
@@ -37,14 +39,15 @@ export class Face {
   /** Lips and dots. The bell borrows it for its slot. */
   readonly ink = new MeshBasicMaterial();
   private readonly nose = gloss('skin', '#ec8a86');
-  private readonly fishSkin = gloss('fish', '#ff8a3c');
   private readonly hair = new MeshBasicMaterial({ side: DoubleSide });
   private readonly whiskers: Group[] = [];
-  private readonly fish = new Group();
-  private fishTail: Bone | null = null;
+  /** Lips, dots and whiskers, which move along when the mouth opens. */
+  private readonly muzzle = new Group();
+  readonly fish = new Catch();
 
   constructor() {
     for (const eye of this.eyes) this.body.add(eye.group);
+    this.body.add(this.muzzle, this.fish.body);
     this.addNose();
     this.addLine(face.lip, 0.0085);
     for (const line of face.mouth) this.addLine(line, 0.0095);
@@ -53,16 +56,15 @@ export class Face {
       const mesh = new Mesh(dot, this.ink);
       mesh.position.copy(at(place));
       mesh.scale.setScalar(0.75);
-      this.body.add(mesh);
+      this.muzzle.add(mesh);
     }
     face.whiskers.forEach((root, i) => {
       const { up, length } = WHISKERS[i % 4]!;
-      this.addWhisker(root, new Vector3(root[0]! * 0.95, up, 0.22), length, 0.0065);
+      this.addWhisker(root, new Vector3(root[0]! * 0.95, up, 0.22), length, 0.0065, this.muzzle);
     });
     face.brows.forEach((root, i) =>
-      this.addWhisker(root, new Vector3(root[0]! * (0.35 + 0.3 * (i % 2)), 0.9, 0.42), 0.3, 0.005),
+      this.addWhisker(root, new Vector3(root[0]! * (0.35 + 0.3 * (i % 2)), 0.9, 0.42), 0.3, 0.005, this.body),
     );
-    this.addFish();
   }
   private addNose(): void {
     const nose = new Group();
@@ -74,32 +76,15 @@ export class Face {
       .catch(() => {});
   }
   private addLine(places: number[][], thick: number): void {
-    this.body.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(places.map(at)), 20, thick, 6), this.ink));
+    this.muzzle.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(places.map(at)), 20, thick, 6), this.ink));
   }
   /** `root` says which side it's on, and where it grows. */
-  private addWhisker(root: number[], way: Vector3, length: number, thick: number): void {
+  private addWhisker(root: number[], way: Vector3, length: number, thick: number, to: Group): void {
     const group = new Group();
     group.position.set(root[1]!, root[2]!, root[3]!);
     group.add(new Mesh(whisker(way.normalize(), length, thick), this.hair));
-    this.body.add(group);
+    to.add(group);
     this.whiskers.push(group);
-  }
-  private addFish(): void {
-    this.fish.position.set(0, -0.265, 0.665);
-    this.fish.rotation.set(0.1, 0, 0.08);
-    this.fish.visible = false;
-    this.body.add(this.fish);
-    void loadModel('fish')
-      .then((model) => {
-        const { root, bones, skeleton } = model.makeBones(),
-          mesh = new SkinnedMesh(model.geometry.clone(), this.fishSkin);
-        mesh.add(root);
-        mesh.bind(skeleton);
-        mesh.frustumCulled = false;
-        this.fishTail = bones['tail']!;
-        this.fish.add(mesh);
-      })
-      .catch(() => {});
   }
 
   dress(coat: Coat): void {
@@ -110,7 +95,7 @@ export class Face {
   }
   light(light: Light): void {
     applyLight(this.nose, light);
-    applyLight(this.fishSkin, light);
+    this.fish.light(light);
     for (const eye of this.eyes) eye.light(light);
   }
   /** `spread` turns the whiskers forward or back. */
@@ -119,14 +104,12 @@ export class Face {
       group.rotation.y = (i % 8 < 4 ? 1 : -1) * (Math.sin(time * 1.7 + i) * 0.03 * sway + spread);
     });
   }
-  /** `size` is 0 without a fish, and 1 with one in its mouth. */
-  holdFish(size: number, wag: number): void {
-    this.fish.visible = size > 0.02;
-    this.fish.scale.setScalar(0.62 * Math.max(0.001, size));
-    if (this.fishTail) this.fishTail.rotation.y = wag;
+  /** Lifts the lips over what it holds, from 0 to 1. The fur around them does the same in its shader. */
+  open(bite: number): void {
+    this.muzzle.position.set(0, bite * LIPS.up, bite * LIPS.out);
   }
   get materials(): Material[] {
-    return [this.ink, this.hair, this.nose, this.fishSkin];
+    return [this.ink, this.hair, this.nose, this.fish.material];
   }
 }
 

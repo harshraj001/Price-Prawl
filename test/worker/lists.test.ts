@@ -147,6 +147,19 @@ describe('a price drop', () => {
     expect(watch).toMatchObject({ price: 700, inStock: false, caught: false });
     expect(Date.now() - watch!.checkedAt).toBeLessThan(60_000);
   });
+  it('says where it already costs less', async () => {
+    const who = await tracking(),
+      offer = { shop: 'JioMart', price: 760, url: 'https://www.jiomart.com/p/1', name: 'Test Kettle', used: false };
+    const sell = (more: object) =>
+      env.DB.prepare("UPDATE products SET data = json_set(data, '$.offers', json(?)) WHERE key = ?")
+        .bind(JSON.stringify([{ ...offer, ...more }]), KEY)
+        .run();
+    expect((await list(who)).watches[0]!.elsewhere).toBeNull();
+    await sell({ same: true, known: true });
+    expect((await list(who)).watches[0]!.elsewhere).toEqual({ shop: 'JioMart', price: 760 });
+    await sell({ same: false, known: true });
+    expect((await list(who)).watches[0]!.elsewhere).toBeNull();
+  });
   it('comes back as it was when a removal is undone', async () => {
     const who = await tracking();
     await who.ask(`/list/${KEY}`, { method: 'PATCH', body: { paused: true } });

@@ -280,10 +280,10 @@
   }
 }
 .nudge img {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: #ffb71b;
+  width: 46px;
+  height: 46px;
+  margin: -2px;
+  max-width: none;
 }
 .nudge b {
   font-weight: 700;
@@ -411,6 +411,35 @@
   z-index: 3;
   padding-bottom: 6px;
 }
+/* On a laptop the street, which shows how we know, starts on the first screen */
+@media (min-width: 1024px) and (max-height: 830px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr) 208px;
+  }
+  .verdict,
+  .verdict.long {
+    font-size: 7.25rem;
+    margin: 8px 0 10px -0.03em;
+  }
+  .hang {
+    margin: 164px 0 20px;
+  }
+  .hang:has(.sleep) {
+    margin-top: 118px;
+  }
+  .hang .cat {
+    --w: 206px;
+  }
+  .hang .cat.sleep {
+    --w: 236px;
+  }
+  .acts {
+    margin-top: 18px;
+  }
+  .read {
+    margin-top: 20px;
+  }
+}
 .now {
   font-size: clamp(2.875rem, 6vw, 4.5rem);
   line-height: 1;
@@ -473,162 +502,165 @@
   margin-inline: -14px;
   border-color: transparent;
 }
+/* The house is drawn in units: 11.2 wide, with 0.4 beside the windows, 0.52 for each window and 0.78 for each floor.
+   The pictures come from tools/pictures/flats.ts */
 .flats {
-  margin-top: 74px;
+  margin-top: 26px;
   position: relative;
   max-width: 560px;
   touch-action: pan-y;
   cursor: crosshair;
+  user-select: none;
+}
+.flats:focus-visible {
+  outline-offset: 6px;
+}
+.flats .roof,
+.flats .ground,
+.floor {
+  background-size: 100% 100%;
+}
+.flats .roof {
+  aspect-ratio: 11.2 / 2.3;
+  background-image: var(--roof);
+}
+.flats .ground {
+  aspect-ratio: 11.2 / 1.8;
+  background-image: var(--ground);
 }
 .flats .wall {
-  display: grid;
-  gap: 9px 8px;
-  padding: 26px 20px 22px;
-  border-radius: 8px 8px 0 0;
-  background:
-    linear-gradient(90deg, #0000 92%, #0003), repeating-linear-gradient(#0000 0 34px, #0000000f 34px 36px),
-    light-dark(#0b5c53, #123f39);
-  box-shadow:
-    0 -12px 0 -1px light-dark(#d9b98a, #7a6243),
-    0 -16px 0 1px light-dark(#c39d68, #5f4b31);
-}
-.flats .wall i {
-  aspect-ratio: 0.8;
-  border-radius: 3px 3px 1px 1px;
   position: relative;
-  border: 2px solid light-dark(#e9d9ba, #59726b);
-  border-bottom-width: 4px;
-  transition: transform 0.25s var(--spring);
+  background: linear-gradient(light-dark(#b4532f, #3d2019) 0 0) 50% / 98% 100% no-repeat;
 }
-.flats .wall i::after {
+/* Three floors that differ, from top to bottom in the picture */
+.floor {
+  position: relative;
+  aspect-ratio: 11.2 / 0.78;
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  padding-inline: 3.571%;
+  background-image: var(--floors);
+  background-size: 100% 300%;
+}
+.floor:nth-child(3n + 2) {
+  background-position-y: 50%;
+}
+.floor:nth-child(3n) {
+  background-position-y: 100%;
+}
+.flats i {
+  position: relative;
+}
+/* Light on the wall around a lit window, and then the window itself */
+.flats .less::before {
+  content: '';
+  position: absolute;
+  inset: -16% -46% -22%;
+  background: radial-gradient(closest-side, light-dark(#ffc53090, #ffb02eb0) 30%, #ffb02e00);
+}
+.flats i::after,
+.keys i {
+  background: var(--windows) var(--x) var(--y) / 400% 400%;
+}
+.flats i::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #0000 45%, #0004 45% 55%, #0000 55%);
 }
-.flats .less {
-  background: radial-gradient(circle at 50% 80%, #fff3c4, #ffc530 75%);
-  box-shadow: 0 0 12px #ffc53066;
+.less {
+  --y: 0%;
 }
-.flats .same {
-  background: linear-gradient(#7fdcc6, #36b59c);
+.same {
+  --y: 33.333%;
 }
-.flats .more {
-  background: linear-gradient(160deg, light-dark(#2f6a63, #447a72), light-dark(#17433e, #2b5a53));
+.more {
+  --y: 66.667%;
 }
-.flats .wall .none {
-  border: 2px dashed light-dark(#e9d9ba, #8ba39c);
-  opacity: 0.5;
+.none {
+  --y: 100%;
 }
-.flats .none::after {
-  display: none;
+/* Dark until the house comes into view, and then the lights go on one after another. They click on rather than fade:
+   fading would give each of a hundred windows a layer of its own, which takes slow phones seconds */
+.floor .less::before,
+.floor .less::after {
+  visibility: hidden;
 }
-.flats .on {
-  transform: scale(1.55);
-  z-index: 2;
-  outline: 2px solid #fff;
+.lit .floor .less::before,
+.lit .floor .less::after {
+  visibility: visible;
+  animation: light 1ms var(--wait) backwards;
 }
-.top-floor {
+@keyframes light {
+  from {
+    visibility: hidden;
+  }
+}
+.flats .last::after {
+  outline: 2px solid light-dark(#d3145c, #ff5d8f);
+  outline-offset: -1px;
+  border-radius: 3px;
+}
+/* Hangs below the last window, with a point that says which one it means */
+.today {
   position: absolute;
-  inset: auto 0 100%;
-  height: 62px;
-  margin-bottom: 14px;
-  pointer-events: none;
+  left: 94.1%;
+  top: 100%;
+  translate: calc(-100% + 20px) 3px;
+  padding: 1px 8px 2px;
+  border-radius: 99px;
+  background: var(--rani);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.3;
 }
-.top-floor i {
-  position: absolute;
-  bottom: 0;
-}
-.tank {
-  left: 9%;
-  width: 46px;
-  height: 40px;
-  border-radius: 9px 9px 4px 4px;
-  background: linear-gradient(90deg, #15191b, #454d51 35%, #15191b);
-  box-shadow:
-    inset 0 11px 0 -9px #6b7579,
-    inset 0 22px 0 -20px #000;
-}
-.tank.two {
-  left: 19%;
-  width: 38px;
-  height: 33px;
-}
-.mast {
-  --c: light-dark(#4b625d, #a3b8b3);
-  right: 11%;
-  width: 30px;
-  height: 58px;
-  background:
-    linear-gradient(var(--c), var(--c)) 50% 100% / 3px 100%,
-    linear-gradient(var(--c), var(--c)) 50% 5px / 30px 2px,
-    linear-gradient(var(--c), var(--c)) 50% 13px / 22px 2px,
-    linear-gradient(var(--c), var(--c)) 50% 21px / 14px 2px;
-  background-repeat: no-repeat;
-}
-.top-floor .door {
-  left: 46%;
-  width: 84px;
-  height: 44px;
-  background: linear-gradient(90deg, light-dark(#0f7266, #1b5a51) 70%, light-dark(#0a5a50, #123f39) 70%);
-  border-radius: 4px 4px 0 0;
-}
-.top-floor .door::after {
+.today::before {
   content: '';
   position: absolute;
-  left: 18px;
-  bottom: 0;
-  width: 20px;
-  height: 30px;
-  background: #ffd97a;
-  border-radius: 2px 2px 0 0;
+  right: 15px;
+  bottom: calc(100% - 1px);
+  border: 5px solid #0000;
+  border-top-width: 0;
+  border-bottom-color: var(--rani);
 }
-.ground {
-  display: grid;
-  grid-template-columns: 1fr 1fr 0.8fr 1fr 1fr;
-  gap: 12px;
-  padding: 0 20px;
-  height: 58px;
-  background: light-dark(#084a43, #0e332e);
-  border-top: 6px solid light-dark(#d9b98a, #7a6243);
+.month {
+  display: none;
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--mute);
+  font-size: 0.8125rem;
 }
-.ground i {
-  --s: #c4155a;
-  --w: #ffe6ab;
-  --g: #f2b54e;
-  background:
-    repeating-linear-gradient(90deg, var(--s) 0 10px, #fff3e4 10px 20px) 50% 0 / 100% 15px,
-    linear-gradient(#0004, #0000) 50% 15px / 100% 8px,
-    repeating-linear-gradient(
-        90deg,
-        #c4155a 0 7px,
-        #0000 7px 12px,
-        #00897b 12px 20px,
-        #0000 20px 26px,
-        #3f6fd8 26px 32px,
-        #0000 32px 39px
-      )
-      50% 100% / 76% 13px,
-    linear-gradient(var(--w), var(--g)) 50% 100% / 90% 100%;
-  background-repeat: no-repeat;
+.picked {
+  position: absolute;
+  z-index: 3;
+  width: 8.4%;
+  aspect-ratio: 0.52 / 0.78;
+  translate: -50% -50%;
+  overflow: hidden;
+  border-radius: 6px;
+  background: light-dark(#b4532f, #4a271e);
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 2px #0d2320,
+    0 8px 18px 2px #0008;
+  animation: lift 0.24s var(--spring);
+  will-change: scale; /* so the wall behind it isn't drawn again */
+  pointer-events: none;
 }
-.ground i:nth-child(2) {
-  --s: #ff9d1c;
-  --w: #d8f3ea;
-  --g: #7fcbb8;
+.picked i {
+  position: absolute;
+  inset: 0;
 }
-.ground i:nth-child(4) {
-  --s: #3f6fd8;
+@keyframes lift {
+  from {
+    scale: 0.62;
+  }
 }
-.ground i:nth-child(5) {
-  --s: #00897b;
-  --w: #ffd9e5;
-  --g: #f08bb0;
-}
-.ground .gate {
-  background: linear-gradient(#5b3a22, #3b2414);
-  margin-top: 10px;
-  border-radius: 30px 30px 0 0;
+@media (min-width: 821px) {
+  .month {
+    display: block;
+  }
 }
 .told {
   min-height: 1.6em;
@@ -636,9 +668,9 @@
   font-weight: 560;
 }
 .keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
+  display: grid;
+  grid-template-columns: repeat(2, fit-content(50%));
+  gap: 4px 28px;
   margin-top: 8px;
   font-size: 1rem;
   color: var(--mute);
@@ -649,22 +681,9 @@
   gap: 8px;
 }
 .keys i {
-  width: 13px;
-  height: 17px;
-  border-radius: 2px;
-}
-.keys .less {
-  background: #ffc530;
-}
-.keys .same {
-  background: #36b59c;
-}
-.keys .more {
-  background: light-dark(#17433e, #376a63);
-  box-shadow: 0 0 0 1px light-dark(transparent, #59726b);
-}
-.keys .none {
-  border: 2px dashed var(--mute);
+  width: 26px;
+  height: 39px;
+  margin-block: -3px;
 }
 .outline i {
   display: block;
@@ -689,8 +708,8 @@
 .facts {
   margin: 30px 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 42%), 1fr));
-  gap: 18px 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 42%), 1fr));
+  gap: 18px 24px;
   align-items: end; /* labels may take two lines, but the prices stay level */
 }
 .facts dt {
@@ -863,6 +882,12 @@
 .it .g b {
   font-weight: 640;
 }
+.it .g .less {
+  display: block;
+  margin-top: 2px;
+  font-weight: 620;
+  color: var(--link);
+}
 .it .g p {
   text-wrap: pretty;
 }
@@ -967,23 +992,49 @@
   box-shadow: inset 0 0 0 3px var(--marigold);
 }
 .jar {
+  position: relative;
+  isolation: isolate;
   width: min(290px, 70vw);
+  aspect-ratio: 6 / 7;
   margin-inline: auto;
-  overflow: visible;
 }
-.coin {
-  animation: drop 0.7s cubic-bezier(0.4, 0, 0.7, 1) backwards;
-  animation-delay: calc(var(--i) * 60ms);
+.jar > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Falls behind the picture of the jar, bounces on the heap and slips in between the other coins */
+.jar > .coin {
+  position: absolute;
+  z-index: -1;
+  width: 26%;
+  margin: -12% 0 0 -13%;
+  opacity: 0;
+  animation: drop 1s calc(0.15s + var(--i) * 170ms) both;
 }
 @keyframes drop {
-  from {
-    transform: translateY(-260px);
+  0% {
+    opacity: 1;
+    transform: translateY(var(--from)) rotate(-70deg) scaleY(0.5);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
   }
-  80% {
-    transform: translateY(0);
+  46% {
+    opacity: 1;
+    transform: translateY(-18%) rotate(24deg) scaleY(0.9);
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.5, 1);
   }
-  90% {
-    transform: translateY(-9px);
+  64% {
+    opacity: 1;
+    transform: translateY(-46%) rotate(38deg) scaleY(0.7);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(-6%) rotate(8deg) scaleY(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6%) scale(0.8, 0.45);
   }
 }
 .sum {
@@ -1200,10 +1251,16 @@
 }
 .bars li {
   display: grid;
-  grid-template-columns: 1.2em 1fr 3em;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.15fr) 1fr 3em;
+  gap: 12px;
   align-items: center;
   font-size: 1rem;
+}
+.bars span {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bars i {
   height: 14px;
@@ -1498,18 +1555,6 @@
     grid-column: 3;
     min-width: 0;
     font-size: 0.9375rem;
-  }
-  .flats .wall {
-    gap: 6px 5px;
-    padding: 20px 12px 16px;
-  }
-  .flats .wall i {
-    border-width: 1.5px;
-    border-bottom-width: 3px;
-  }
-  .ground {
-    gap: 7px;
-    padding-inline: 12px;
   }
   .ph {
     min-height: 270px;

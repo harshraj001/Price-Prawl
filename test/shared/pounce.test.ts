@@ -65,6 +65,33 @@ describe('a round of the game', () => {
     }
     expect(heights.size).toBe(4);
   });
+  it('gives every house room on every screen, and keeps the days where they are', () => {
+    // Prices that jump about, some for a day, and the lowest for two
+    let day = NOW - 179;
+    const history: Stretch[] = [];
+    for (let i = 0; day <= NOW; i++) {
+      const to = Math.min(NOW, day + ([3, 1, 12, 5, 2, 1, 21, 4][i % 8]! - 1));
+      history.push([day, to, i === 13 ? 500 : 700 + ((i * 397) % 900)]);
+      day = to + 1;
+    }
+    const jumpy = round(history, 500, 1599),
+      [first, last] = history.find(([, , price]) => price === 500)!,
+      wide = streetOf(jumpy, 31);
+    for (const across of [10.7, 13, 25, 31, 44]) {
+      const { city, at } = streetOf(jumpy, across);
+      for (const { a, b } of city.roofs) expect((b - a) * across).toBeGreaterThan(1.05);
+      expect(city.roofs[0]!.a).toBe(0);
+      expect(city.roofs.at(-1)!.b).toBeCloseTo(1);
+      city.roofs.slice(1).forEach(({ a }, i) => expect(a).toBeCloseTo(city.roofs[i]!.b));
+      for (let x = 0; x <= 1; x += 0.01) expect(at(x)).toEqual(wide.at(x));
+      // The fish is over the days it belongs to, and nowhere else does the cat get it
+      const low = city.roofs.find((roof) => roof.low)!,
+        [from, to] = city.lowest!;
+      expect((low.a + low.b) / 2).toBeGreaterThan(from);
+      expect((low.a + low.b) / 2).toBeLessThan(to);
+      expect([at(from + 1e-6).day, at(to - 1e-6).day]).toEqual([first, last]);
+    }
+  });
   it('covers the street, and leaves the cat clear', () => {
     expect(street.city.mist).toBe(true);
     for (const aspect of [1.05, 1.5, 3.4]) {

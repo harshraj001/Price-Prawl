@@ -32,13 +32,6 @@ export const ShopIcon = () =>
   line(
     <path d="M4 10v11h16V10M2.500 9 5 3h14l2.500 6a3 3 0 0 1-6.300 0 3.200 3.200 0 0 1-6.400 0 3 3 0 0 1-6.300 0z" />,
   );
-export const HalfMoon = () =>
-  line(
-    <>
-      <circle cx="12" cy="12" r="8.500" />
-      <path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor" />
-    </>,
-  );
 export const ShareIcon = () => line(<path d="M12 15V3m-4.500 4.500L12 3l4.500 4.500M5 12v8h14v-8" />);
 export const PhoneIcon = () =>
   line(

@@ -18,7 +18,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL)
-      .then((cache) => cache.addAll(FIRST))
+      .then((cache) => cache.addAll(FIRST.map((path) => new Request(path, { cache: 'no-cache' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
   // Kept until the next version of the site clears everything out
   if (/^\/(assets|fonts|cats|art|logos)\//.test(url.pathname)) {
     event.respondWith(
-      caches.match(request).then(
+      caches.match(request, { ignoreSearch: true }).then(
         (saved) =>
           saved ||
           fetch(request).then((answer) => {

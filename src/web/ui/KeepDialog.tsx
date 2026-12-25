@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { call, meQuery, problemOf } from '../lib/api';
 import { signInWithPasskey, usesPasskeys } from '../lib/passkey';
 import { followList } from '../lib/push';
+import { play } from '../lib/speaker';
 import { CodeForm } from './CodeForm';
 import { Dialog } from './Dialog';
 import { KeyIcon, PhoneIcon } from './icons';
@@ -33,15 +34,26 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
     setBusy(what);
     try {
       const words = await job();
-      if (words) toast(words);
+      if (words) {
+        play('saved');
+        toast(words);
+      }
       await cache.invalidateQueries({ predicate: (query) => ['me', 'list'].includes(String(query.queryKey[0])) });
     } catch (error) {
+      play('sorry');
       const kind = (error as Error).name;
       if (kind === 'InvalidStateError') toast('This device already has a passkey for your list.');
       else if (kind !== 'NotAllowedError' && kind !== 'AbortError') toast(problemOf(error).error);
     }
     setBusy('');
   };
+  const signIn = () =>
+    void run('in', async () => {
+      await signInWithPasskey();
+      await followList();
+      onClose();
+      return 'Welcome back. Your list is here.';
+    });
   const addKey = () =>
     run('key', async () => {
       const optionsJSON = await call<Parameters<typeof startRegistration>[0]['optionsJSON']>('/passkeys/new', {
@@ -51,6 +63,27 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
       return 'Saved. Use this passkey to open your list anywhere.';
     });
 
+  // Nothing to keep yet, so they came for the list they have elsewhere
+  if (me && !me.signedIn)
+    return (
+      <Dialog title="Open your list" onClose={onClose}>
+        <p className="say-it">
+          On the device that has it, open My list, choose Keep my list, then Show a code. No email, no password.
+        </p>
+        <CodeForm label="The code from your other device" onDone={onClose} />
+        {usesPasskeys() && (
+          <section className="way">
+            <KeyIcon />
+            <div>
+              <h3>Saved it with a passkey?</h3>
+              <button type="button" className="btn ghost small" disabled={!!busy} onClick={signIn}>
+                {busy === 'in' ? 'Waiting for you' : 'Use my passkey'}
+              </button>
+            </div>
+          </section>
+        )}
+      </Dialog>
+    );
   return (
     <Dialog title="Keep your list" onClose={onClose}>
       <p className="say-it">
@@ -71,19 +104,7 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
               <button type="button" className="btn solid small" disabled={!!busy} onClick={() => void addKey()}>
                 {busy === 'key' ? 'Waiting for you' : me?.passkeys ? 'Add another' : 'Create a passkey'}
               </button>
-              <button
-                type="button"
-                className="txt"
-                disabled={!!busy}
-                onClick={() =>
-                  void run('in', async () => {
-                    await signInWithPasskey();
-                    await followList();
-                    onClose();
-                    return 'Welcome back. Your list is here.';
-                  })
-                }
-              >
+              <button type="button" className="txt" disabled={!!busy} onClick={signIn}>
                 I already have one
               </button>
             </div>

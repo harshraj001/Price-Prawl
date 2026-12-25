@@ -50,5 +50,16 @@ export function shortName(name: string, most = 64): string {
   return text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, '')}…` : text;
 }
 
+/**
+ * What sets one listing apart from the next: "White", "Pack of 2", "256 GB". Shops put it at the very end, where a card cuts
+ * the name off. Null when the short name says it already.
+ */
+export function detailIn(name: string): string | null {
+  const short = shortName(name),
+    last = /(?:[,;|(]|\s[-–])\s*([^,;|()]{3,28})\)?\s*$/.exec(name)?.[1]?.trim();
+  if (!last || short.toLowerCase().includes(last.toLowerCase())) return null;
+  return last.split(/\s+/).length <= 4 ? last : null;
+}
+
 /** Whether people could tell what it is. Some listings are called "Tech IT", or lost their letters on the way: "???? 5420". */
 export const isClear = (name: string): boolean => name.length >= 12 && !name.includes('???');

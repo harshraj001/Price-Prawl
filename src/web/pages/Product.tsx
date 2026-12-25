@@ -7,9 +7,10 @@ import { tabTitle } from '../../shared/pages';
 import type { ProductView } from '../../shared/types';
 import { inShort, otherListing, WORDS } from '../../shared/verdict';
 import { call, listQuery, productQuery, useChange } from '../lib/api';
-import { burst, chime, middle, roll } from '../lib/joy';
+import { burst, middle, roll } from '../lib/joy';
 import { plan, seedOf } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import { AskDialog } from '../ui/AskDialog';
 import { CatSpot, MOOD } from '../ui/CatSpot';
 import { OutIcon } from '../ui/icons';
@@ -24,6 +25,8 @@ import { Days } from './product/Days';
 import { Offers } from './product/Offers';
 import { Outline } from './product/Outline';
 import { Why } from './product/Why';
+
+const SAYS = { buy: 'chirp', wait: 'sigh', else: 'trill', unsure: 'ask' } as const;
 
 export function Product() {
   const { key } = useParams({ strict: false }) as { key: string },
@@ -87,6 +90,12 @@ function Found({ view: { product: item, verdict, stale, doubted } }: { view: Pro
       roll(price.current, verdict.usual, item.price, 1100);
   }, [verdict, item.price]);
 
+  useEffect(() => {
+    // Once the page has slid in, the cat says what it thinks
+    const timer = setTimeout(() => play(SAYS[verdict.answer]), 420);
+    return () => clearTimeout(timer);
+  }, [verdict.answer]);
+
   const buy = (
     <a
       className={`btn ${verdict.answer === 'buy' ? 'solid' : 'ghost'}`}
@@ -119,6 +128,7 @@ function Found({ view: { product: item, verdict, stale, doubted } }: { view: Pro
       if (navigator.share) await navigator.share({ title: 'PricePrawl', text, url });
       else {
         await navigator.clipboard.writeText(`${text} ${url}`);
+        play('copy');
         toast('Link copied');
       }
     } catch {
@@ -129,7 +139,7 @@ function Found({ view: { product: item, verdict, stale, doubted } }: { view: Pro
     bought.mutate(undefined, {
       onSuccess: ({ was, id }) => {
         burst(middle(at), ['coin'], 14);
-        chime('coin');
+        play(kept >= 1000 ? 'coins' : 'coin');
         toast(
           'Added to your savings jar',
           id === null
@@ -264,7 +274,8 @@ function Found({ view: { product: item, verdict, stale, doubted } }: { view: Pro
     >
       <div className="wrap cap">
         Taller buildings are higher prices, and the fish marks the lowest. The street doesn't start at ₹0, so
-        differences look bigger.{unfinished && ' Buildings under scaffolding are days nobody recorded.'}
+        differences look bigger, and a price that didn't last gets more room than its days.
+        {unfinished && ' Buildings under scaffolding are days nobody recorded.'}
       </div>
       <section className="s first">
         <div className="wrap two">

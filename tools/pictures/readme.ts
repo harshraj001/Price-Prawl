@@ -7,6 +7,7 @@ import { CatStage } from '../../src/web/scene/cat/CatStage';
 import { COATS } from '../../src/web/scene/cat/coats';
 import { City } from '../../src/web/scene/city/City';
 import { catLight, SKIES } from '../../src/web/scene/city/moods';
+import { VIEW } from '../../src/web/scene/city/view';
 import { Paw } from '../../src/web/ui/icons';
 import { logo } from './logo';
 
@@ -44,10 +45,16 @@ const wires = (paths: string) =>
 // The hero stands on this street. The cat is filmed apart from it, see film()
 async function hero(): Promise<void> {
   const board = add('hero', `<p class="name">${logo()}PricePrawl</p><h1 class="big">Buy it now,<br>or wait?</h1>`),
-    view = canvas(board, 1600, 384, 'city'),
+    view = canvas(board, 1600, 340, 'city'),
     city = new City(view);
   city.paint(SKIES.light.buy);
-  city.set(plan(SAMPLE, 330, NOW, [{ name: '', from: NOW - 84, to: NOW - 66 }], { seed: 7, kites: 3 }).city);
+  city.set(
+    plan(SAMPLE, 330, NOW, [{ name: '', from: NOW - 84, to: NOW - 66 }], {
+      seed: 7,
+      kites: 3,
+      across: (VIEW.high * 1600) / 340,
+    }).city,
+  );
   await city.warm();
   city.resize();
   for (let i = 0; i < 90; i++) city.draw(1 / 60);
@@ -108,7 +115,11 @@ async function street(): Promise<void> {
     city = new City(view),
     // Two stretches nobody saw, and a sale. The prices are made up to show everything a street can have
     history = SAMPLE.filter((_, i) => i !== 13 && i !== 14),
-    made = plan(history, 300, NOW, [{ name: '', from: NOW - 214, to: NOW - 194 }], { seed: 5, kites: 2 });
+    made = plan(history, 300, NOW, [{ name: '', from: NOW - 214, to: NOW - 194 }], {
+      seed: 5,
+      kites: 2,
+      across: (VIEW.high * 1600) / 610,
+    });
   city.paint(SKIES.light.buy);
   city.set(made.city);
   await city.warm();
@@ -121,7 +132,7 @@ async function street(): Promise<void> {
   const gap = made.city.roofs.find((roof) => roof.gap)!,
     top = (x: number) => city.toPixels(x, city.roofAt(x * city.across))[1];
   const notes: [at: number, y: number, title: string, text: string][] = [
-    [0.158, top(0.158), 'Taller is dearer', 'And wider means it lasted longer'],
+    [0.158, top(0.158), 'Taller is dearer', 'The higher the roof, the higher the price'],
     [0.326, top(0.326) - 72, 'Lights mean a sale', 'So you can see if it really was one'],
     [city.catX + 0.012, city.catTop + 4, 'Drag the cat', 'It reads you the price of any day'],
     [made.low!.at, top(made.low!.at) - 62, 'Follow the fish', 'It hangs at the lowest price'],

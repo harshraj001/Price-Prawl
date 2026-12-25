@@ -29,6 +29,7 @@
 
 :root {
   color-scheme: light dark;
+  --night: 0; /* 1 in the dark, for what light-dark() can't say because it isn't a colour */
   --bg: light-dark(#fff, #0b1715);
   --soft: light-dark(#edf4f2, #13231f);
   --ink: light-dark(#0d2320, #e9f3f0);
@@ -48,6 +49,12 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --night: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --night: 1;
+  }
 }
 
 /* The weather: each answer has its own sky, and the page takes its colour. These match SKIES in scene/city/moods.ts */
@@ -404,14 +411,87 @@ body[data-a='else'] .dot i {
   width: 22px;
   height: 22px;
 }
-.icon.pet {
-  background: color-mix(in srgb, currentColor 14%, transparent);
-  overflow: hidden;
+/* The theme switch: a sky with the sun or the moon in it, in the same cream ring as the cat beside it */
+.icon.sky {
+  width: 66px;
 }
-.icon.pet img {
-  width: 40px;
-  height: 40px;
+.icon.sky svg {
+  width: 60px;
+  height: 32px;
+  border-radius: 99px;
+  box-shadow:
+    0 0 0 2px #fff6e4,
+    0 3px 7px rgb(0 20 30 / 0.3);
   transition: transform 0.35s var(--spring);
+}
+.sky :is(.late, .early, .orb, .orb-glow) {
+  transition:
+    transform 0.6s var(--spring),
+    opacity 0.4s;
+}
+.sky .late {
+  opacity: var(--night);
+}
+.sky .early {
+  opacity: calc(1 - var(--night));
+}
+.sky .stars {
+  transform: translateY(calc(var(--night) * 9px - 9px));
+}
+.sky .clouds {
+  transform: translate(calc(var(--night) * 14px), calc(var(--night) * 5px));
+}
+.sky :is(.orb, .orb-glow) {
+  transform: translateX(calc(var(--night) * 28px));
+}
+.sky .moon {
+  transform-origin: 16px 16px;
+  transform: rotate(calc(var(--night) * 120deg - 120deg));
+}
+:root:not(.calm) .sky:active svg {
+  transform: scale(0.93);
+}
+:root.calm .sky * {
+  transition: none;
+}
+/* The picture is larger than the button: its ring is as wide as the button, and the ears stand out above */
+.icon.pet img {
+  grid-area: 1 / 1;
+  width: 48px;
+  height: 48px;
+  max-width: none;
+  margin: -4px -2px 0;
+  transform-origin: 50% 90%;
+  transition: transform 0.35s var(--spring);
+}
+.icon.pet .wink {
+  opacity: 0;
+}
+:root:not(.calm) .icon.pet:active img {
+  transform: scale(1.07, 0.88);
+  transition-duration: 0.09s;
+}
+:root:not(.calm) .icon.pet:is(:hover, :focus-visible):has(.wink) img:not(.wink) {
+  animation: hide 0.9s 0.12s step-end;
+}
+:root:not(.calm) .icon.pet:is(:hover, :focus-visible) .wink {
+  animation: wink 0.9s 0.12s step-end;
+}
+@keyframes hide {
+  0% {
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes wink {
+  0% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0;
+  }
 }
 
 footer {
@@ -477,7 +557,8 @@ footer .links a {
 .btn.full {
   width: 100%;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
 }
@@ -689,8 +770,17 @@ details[open] > summary::before {
   .icon:hover {
     background: color-mix(in srgb, currentColor 20%, transparent);
   }
-  .icon.pet:hover img {
-    transform: rotate(-8deg) scale(1.12);
+  .icon:is(.pet, .sky):hover {
+    background: none;
+  }
+  :root:not(.calm) .sky:hover:not(:active) svg {
+    transform: scale(1.06);
+  }
+  :root:not(.calm) .sky:hover .clouds {
+    transform: translate(calc(var(--night) * 17px - 3px), calc(var(--night) * 5px));
+  }
+  :root:not(.calm) .icon.pet:hover:not(:active) img {
+    transform: translateY(-1px) scale(1.09);
   }
   .btn:hover:not(:disabled) {
     transform: translateY(-2px);
@@ -787,6 +877,30 @@ details[open] > summary::before {
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 0.22s;
+}
+/* Changing the theme: the new sky opens from the button over the old one */
+::view-transition {
+  pointer-events: none;
+}
+:root.turning {
+  &::view-transition-old(root) {
+    animation: none;
+  }
+  &::view-transition-new(root) {
+    animation: sky 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    mix-blend-mode: normal;
+  }
+  & nav {
+    view-transition-name: none;
+  }
+}
+@keyframes sky {
+  from {
+    clip-path: circle(20px at var(--sky-at));
+  }
+  to {
+    clip-path: circle(var(--sky-far) at var(--sky-at));
+  }
 }
 
 /* Making it work for everybody. Windows' high contrast colours replace ours and remove shadows and gradients, so

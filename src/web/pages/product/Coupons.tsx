@@ -1,6 +1,6 @@
 import { DAY, showDay, today } from '../../../shared/days';
 import type { Product } from '../../../shared/types';
-import { chime } from '../../lib/joy';
+import { play } from '../../lib/speaker';
 import { toast } from '../../ui/toast';
 import { ShopLogo } from '../../ui/ShopLogo';
 
@@ -22,7 +22,7 @@ export function Coupons({ item }: { item: Product }) {
                   void navigator.clipboard.writeText(coupon.code).then(
                     () => {
                       toast(`${coupon.code} copied`);
-                      chime('tap');
+                      play('copy');
                     },
                     () => toast(coupon.code),
                   )

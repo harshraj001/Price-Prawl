@@ -142,6 +142,8 @@ export interface Watch {
   inStock: boolean;
   addedAt: number;
   checkedAt: number;
+  /** Another shop we know that sells it new for less right now. */
+  elsewhere: { shop: string; price: number } | null;
 }
 export interface Catch {
   id: number;

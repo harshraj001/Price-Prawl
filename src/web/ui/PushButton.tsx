@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { meQuery, problemOf } from '../lib/api';
-import { chime } from '../lib/joy';
 import { pushState, type PushState, tryIt, turnOff, turnOn } from '../lib/push';
 import { useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import { show } from './Dialog';
 import { toast } from './toast';
 
@@ -30,10 +30,11 @@ export function PushButton() {
       setState(next);
       await cache.invalidateQueries({ queryKey: ['me'] });
       if (next === 'on') {
-        chime('win');
+        play('notified');
         toast('Notifications are on');
       }
     } catch (error) {
+      play('sorry');
       toast(problemOf(error).error);
     }
     setBusy(false);
