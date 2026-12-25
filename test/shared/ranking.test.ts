@@ -102,6 +102,11 @@ describe('the best results come first', () => {
     const names = ['LG 80 cm (32 inches) Smart TV', 'Samsung 108 cm (43 inches) Smart TV', 'Sony 43" LED TV'];
     expect(order('43 inch tv', ...names)).toEqual([names[1], names[2], names[0]]);
   });
+  it('puts laptops before stands and bags for them, unless one of those was asked for', () => {
+    const names = ['STRIFF Adjustable Laptop Stand', 'Dyazo Portable Laptop Riser Stand', 'Dell 15 Laptop, 16GB DDR4'];
+    expect(order('laptop', ...names)[0]).toBe(names[2]);
+    expect(order('laptop stand', ...names)).toEqual(names);
+  });
   it('knows the model from the storage and the 5G after it', () => {
     const names = [
       'Samsung Galaxy S24 Ultra 5G 256 GB',
@@ -169,6 +174,14 @@ describe('a price limit', () => {
   });
 });
 describe('better words for the source', () => {
+  it('only mention a limit when it is a price', () => {
+    expect(betterWords('samsung 990 evo ssd up to 5000 mb/s')).toBe('samsung 990 evo ssd 5000 mb/s');
+    expect(betterWords('trimmer upto 120 minutes')).toBe('trimmer 120 minutes');
+    expect(betterWords('toys for kids under 5 years')).toBe('toys for kids 5 years');
+    expect(betterWords('phone under 15000rs')).toBe('phone under 15000');
+    expect(betterWords('laptop below ₹1.5 lakh with 16gb ram')).toBe('laptop under 150000 with 16gb ram');
+    expect(betterWords('under armour shoes')).toBe('under armour shoes');
+  });
   it('adds the maker of a famous name, once', () => {
     expect(betterWords('airpods pro')).toBe('apple airpods pro');
     expect(betterWords('Apple AirPods')).toBe('Apple AirPods');

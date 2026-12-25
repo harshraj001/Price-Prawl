@@ -105,19 +105,11 @@ function read(text: string): Name {
 
 /** An addition to something else, when the name starts by saying so. */
 const EXTRA =
-  /\b((back |flip |phone )?covers?|(\w+ )?cases?|pouch(es)?|protectors?|(screen|camera|lens) guards?|tempered glass|chargers?|adapters?|cables?|holders?|key ?chains?|watch (straps?|bands?)|stickers?|decals?|dust plugs?|plugs? set|docks?\d*|cooling (fan|station|pad)s?|charging station|accessor(y|ies)|replacement|spares?)\b/i;
+  /\b((back |flip |phone )?covers?|(\w+ )?cases?|pouch(es)?|protectors?|(screen|camera|lens) guards?|tempered glass|chargers?|adapters?|cables?|holders?|key ?chains?|watch (straps?|bands?)|stickers?|decals?|dust plugs?|plugs? set|docks?\d*|cooling (fan|station|pad)s?|charging station|accessor(y|ies)|replacement|spares?|(laptop|macbook|notebook|phone|mobile|tablet|ipad) (\w+ )?(stands?|risers?|sleeves?|bags?|backpacks?|tables?|skins?|mounts?|tripods?))\b/i;
 /** The part of a name that says what it is, before the colours, the features and the other things in the box. */
 const start = (name: string): string =>
   name.replace(/^\W*\([^)]*\)/, '').split(/[,|([:;]| [-–] | with | w\/|\b(?:compatible|suitable|made)\b|\bfor\b/i)[0]!;
 
-/** What to ask the source for. */
-export function betterWords(q: string): string {
-  const { words, text } = read(q);
-  if (ALONE.has(text)) return ALONE.get(text)!;
-  for (const [name, maker] of Object.entries(MAKERS))
-    if (!EXTRA.test(q) && words.has(single(name)) && !words.has(maker)) return `${maker} ${q}`;
-  return q.replace(/[a-z]+/gi, (word) => MEANT.get(word.toLowerCase()) ?? word);
-}
 /** "Earbuds under 2000", "phone below ₹15k", "laptop up to 1.5 lakh". Not "washing machine up to 8 kg" or "up to 50% off". */
 const LIMIT = new RegExp(
   '\\b(?:under|below|within|less than|up ?to)\\s*(?:rs\\.?|inr|₹)?\\s*' +
@@ -133,6 +125,19 @@ export function limitOf(q: string): number | null {
   return limit >= 100 ? limit : null; // "under 5" is about something else
 }
 
+/** What to ask the source for. */
+export function betterWords(asked: string): string {
+  // The source takes every number after "up to" for a price, so it only gets to see the ones that are
+  const limit = limitOf(asked),
+    q = limit
+      ? asked.replace(LIMIT, `under ${limit}`)
+      : asked.replace(/\b(under|below|within|less than|up ?to)\s+(?=\d)/gi, ''),
+    { words, text } = read(q);
+  if (ALONE.has(text)) return ALONE.get(text)!;
+  for (const [name, maker] of Object.entries(MAKERS))
+    if (!EXTRA.test(q) && words.has(single(name)) && !words.has(maker)) return `${maker} ${q}`;
+  return q.replace(/[a-z]+/gi, (word) => MEANT.get(word.toLowerCase()) ?? word);
+}
 /** The same results in a better order. Within a group of equals, the source's own order stays. */
 export function bestFirst<T extends Pick<Hit, 'name' | 'price'>>(q: string, hits: T[]): T[] {
   const limit = limitOf(q),
