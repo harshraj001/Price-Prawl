@@ -83,7 +83,7 @@ export function Shell() {
             aria-label={`Change ${settings.name}'s name, coat and movement`}
             onClick={() => show('pet')}
           >
-            <img src={catPicture(settings.coat, 'face')} alt="" width="40" height="40" />
+            <img src={catPicture(settings.coat, 'face')} alt="" width="40" height="40" decoding="sync" />
           </button>
           <button
             type="button"
