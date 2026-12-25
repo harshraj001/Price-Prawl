@@ -1,13 +1,15 @@
+import { env } from 'cloudflare:workers';
 import { parseDay, tidy } from '../../shared/days';
 import { cleanName } from '../../shared/names';
 import { isUsed, sameProduct } from '../../shared/same';
 import { shopForPos } from '../../shared/shops';
 import type { Coupon, Deal, Festival, Hit, Offer, Product, Stretch } from '../../shared/types';
-import { Oops } from '../env';
+import { type Bindings, Oops } from '../env';
 import { keepFor } from './body';
 import { pageFields } from './literal';
 
-const HOME = 'https://history.example';
+/** The public site that old prices are read from. Its address is a setting, see .dev.vars.example. */
+const home = (): string => (env as unknown as Bindings).HISTORY_URL ?? '';
 type Any = any;
 const num = (v: unknown): number => {
   const n = typeof v === 'string' ? Number(v.replace(/[,₹\s]/g, '')) : Number(v);
@@ -27,7 +29,7 @@ export const safeUrl = (v: unknown): string => {
 async function page(path: string, ttl = 300): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(HOME + path, {
+    r = await fetch(home() + path, {
       headers: { accept: 'text/html,application/json' },
       signal: AbortSignal.timeout(14_000),
       cf: keepFor(ttl),
@@ -37,7 +39,7 @@ async function page(path: string, ttl = 300): Promise<Response> {
   }
   if (r.status === 404) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
   if (!r.ok) {
-    console.warn('history', r.status, path.slice(0, 80));
+    console.warn('price history', r.status, path.slice(0, 80));
     throw new Oops(503, { code: 'busy', error: 'The price source is busy right now. Try again in a minute.' });
   }
   return r;
@@ -48,7 +50,7 @@ async function fields(path: string, names: string[], ttl?: number): Promise<Reco
   try {
     d = pageFields(html, names);
   } catch (e) {
-    console.error('history page changed', path.slice(0, 80), String(e));
+    console.error('the price history pages changed', path.slice(0, 80), String(e));
     d = null;
   }
   if (!d) throw new Oops(503, { code: 'busy', error: 'The price source is busy right now. Try again in a minute.' });

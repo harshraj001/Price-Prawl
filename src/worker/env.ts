@@ -5,6 +5,8 @@ export interface Bindings {
   LOOKUPS: RateLimit;
   WRITES: RateLimit;
   ORIGIN: string;
+  /** Where old prices are read from. */
+  HISTORY_URL?: string;
   VAPID_PUBLIC: string;
   VAPID_PRIVATE: string;
 }

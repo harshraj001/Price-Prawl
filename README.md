@@ -66,7 +66,7 @@ You need Node 22 or newer. Nothing has to be set up on Cloudflare to run it loca
 git clone https://github.com/harshraj001/Price-Prawl.git
 cd Price-Prawl
 npm install
-npm run keys > .dev.vars
+npm run keys > .dev.vars   # then fill in HISTORY_URL, the site to read old prices from
 npm run db:local
 npm run dev
 ```
