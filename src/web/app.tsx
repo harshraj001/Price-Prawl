@@ -81,16 +81,8 @@ const routes = [
     path: '/list',
     component: lazyRouteComponent(() => import('./pages/List'), 'List'),
   }),
-  createRoute({
-    getParentRoute: () => root,
-    path: '/shops',
-    component: Shops,
-  }),
-  createRoute({
-    getParentRoute: () => root,
-    path: '/play',
-    component: Play,
-  }),
+  createRoute({ getParentRoute: () => root, path: '/shops', component: Shops }),
+  createRoute({ getParentRoute: () => root, path: '/play', component: Play }),
   createRoute({
     getParentRoute: () => root,
     path: '/about',
@@ -106,6 +98,7 @@ export const makeRouter = (options: { history?: RouterHistory; scrollRestoration
   createRouter({
     routeTree: root.addChildren(routes),
     defaultPreload: 'intent',
+    defaultPreloadDelay: 200, // passing over cards isn't an intention yet
     defaultErrorComponent: Broken,
     scrollRestoration: true,
     ...options,

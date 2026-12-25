@@ -18,6 +18,7 @@ app.get('/robots.txt', (c) =>
 app.get('*', anyPage);
 
 app.onError((error, c) => {
+  c.header('cache-control', 'no-store'); // whatever the page was meant to be kept for, an error isn't
   if (error instanceof Oops)
     return c.json(error.body, error.status, error.status === 429 ? { 'retry-after': '60' } : {});
   console.error(c.req.method, new URL(c.req.url).pathname, error);
