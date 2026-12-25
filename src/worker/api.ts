@@ -2,6 +2,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simp
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { today } from '../shared/days';
+import { bestFirst, betterWords } from '../shared/ranking';
 import { shopForPos } from '../shared/shops';
 import type { Hit, Me } from '../shared/types';
 import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } from './account';
@@ -75,8 +76,13 @@ api.get('/search', async (c) => {
     pos = Number(c.req.query('shop')) || undefined;
   if (q.length < 2) return c.json({ hits: [] });
   await slowDown(c.env.LOOKUPS, c);
-  const items = await searchItems(q, pos && shopForPos(pos) ? pos : undefined);
-  return c.json({ hits: items.map(asHit).filter((hit): hit is Hit => !!hit) });
+  const items = await searchItems(betterWords(q), pos && shopForPos(pos) ? pos : undefined);
+  return c.json({
+    hits: bestFirst(
+      q,
+      items.map(asHit).filter((hit): hit is Hit => !!hit),
+    ),
+  });
 });
 api.get('/examples', async (c) => {
   const isEnough = (examples: Example[]) => examples.length >= 3,
