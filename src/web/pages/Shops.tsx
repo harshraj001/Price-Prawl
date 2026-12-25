@@ -2,13 +2,13 @@ import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
 import { levelOf, shopForHost, SHOPS } from '../../shared/shops';
-import type { Level, Shop } from '../../shared/types';
+import type { Kind, Level, Shop } from '../../shared/types';
 import { hasLink } from '../lib/links';
 import { useSettings } from '../lib/settings';
 import type { Mood } from '../scene/cat/moods';
-import { Awning } from '../ui/Cards';
 import { CatSpot, lookTowards } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
+import { ShopLogo, siteOf, Stalls } from '../ui/ShopLogo';
 
 const GROUPS: { level: Level; title: string; about: string }[] = [
   {
@@ -24,7 +24,7 @@ const GROUPS: { level: Level; title: string; about: string }[] = [
   },
   {
     level: 'compare',
-    title: 'Compared for you',
+    title: 'Compared with the others',
     about: "You see their price when they sell the same product. Their own links don't work yet.",
   },
   {
@@ -34,11 +34,16 @@ const GROUPS: { level: Level; title: string; about: string }[] = [
       "We know them, but can't read their prices. If they sell the same thing as another shop, search for it by name.",
   },
 ];
+/** What the shops sell, most shops first. */
+const KINDS = [...new Set(SHOPS.map((shop) => shop.kind))]
+  .map((kind): [Kind, number] => [kind, SHOPS.filter((shop) => shop.kind === kind && levelOf(shop) !== 'new').length])
+  .sort((a, b) => b[1] - a[1]);
 const has = (level: Level): number => SHOPS.filter((shop) => levelOf(shop) === level).length;
 
 export function Shops() {
   const { name } = useSettings(),
     [text, setText] = useState(''),
+    [kind, setKind] = useState<Kind | null>(null),
     box = useRef<HTMLInputElement>(null),
     q = text
       .trim()
@@ -90,12 +95,14 @@ export function Shops() {
                 autoComplete="off"
                 onChange={(event) => {
                   setText(event.target.value);
+                  setKind(null); // a filter could hide the very shop they're typing
                   lookTowards(event.target, 0.1 + event.target.value.length / 60);
                 }}
               />
             </div>
           </div>
           <p className="t told" role="status">
+            {only && <ShopLogo of={only} px={44} />}
             {answer}{' '}
             {hasLink(text) && (
               <Link to="/" search={{ q: text.trim() }}>
@@ -106,35 +113,57 @@ export function Shops() {
         </div>
       }
     >
-      {GROUPS.map(({ level, title, about }, i) => {
-        const shops = found.filter((shop) => levelOf(shop) === level);
-        return (
-          shops.length > 0 && (
-            <section className={`s${i ? ' joined' : ''}`} key={level}>
-              <div className="wrap">
-                <h2 className="mid">{title}</h2>
-                <p className="lead">{about}</p>
-                {level === 'history' ? (
-                  <ul className="stalls">
-                    {shops.map((shop, n) => (
-                      <li key={shop.id}>
-                        <Awning index={n} />
-                        <span>{shop.name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <ul className="shops">
-                    {shops.map((shop) => (
-                      <li key={shop.id}>{shop.name}</li>
-                    ))}
-                  </ul>
-                )}
+      <section className="s tight shelf">
+        <div className="wrap">
+          <div className="chips" role="group" aria-label="What they sell">
+            <button type="button" aria-pressed={!kind} onClick={() => setKind(null)}>
+              All kinds
+            </button>
+            {KINDS.map(([one, count]) => (
+              <button type="button" key={one} aria-pressed={kind === one} onClick={() => setKind(one)}>
+                {title(one)} <small>{count}</small>
+              </button>
+            ))}
+          </div>
+          {GROUPS.map((group) => {
+            const shops = found.filter((shop) => levelOf(shop) === group.level && (!kind || shop.kind === kind));
+            if (!shops.length) return null;
+            const heading = (
+              <>
+                {group.title} <small>{shops.length}</small>
+              </>
+            );
+            if (group.level === 'new')
+              return (
+                // Shops that don't work yet are only in the way, until someone looks for one
+                <details key={`new ${!!q}`} open={!!q}>
+                  <summary>{heading}</summary>
+                  <p className="lead">{group.about}</p>
+                  <List shops={shops} />
+                </details>
+              );
+            return (
+              <div className="level" key={group.level}>
+                <h2 className="mid">{heading}</h2>
+                <p className="lead">{group.about}</p>
+                {group.level === 'history' ? <Stalls shops={shops} link /> : <List shops={shops} />}
               </div>
-            </section>
-          )
-        );
-      })}
+            );
+          })}
+          {found.length > 0 && !found.some((shop) => !kind || shop.kind === kind) && (
+            <p className="lead">
+              None of these sell {kind}.{' '}
+              <button type="button" className="txt" onClick={() => setKind(null)}>
+                Show all kinds
+              </button>
+            </p>
+          )}
+          <p className="cap">
+            Names and logos belong to the shops. Price-Prawl isn't connected to any of them, and earns nothing when you
+            buy.
+          </p>
+        </div>
+      </section>
     </Page>
   );
 }
@@ -146,3 +175,19 @@ function tellAbout(shop: Shop): string {
     new: `Not yet. We know ${shop.name}, but can't read its prices.`,
   }[levelOf(shop)];
 }
+const title = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+const List = ({ shops }: { shops: Shop[] }) => (
+  <ul className="shops">
+    {shops.map((shop) => (
+      <li key={shop.id}>
+        <a href={siteOf(shop)} target="_blank" rel="noopener noreferrer">
+          <ShopLogo of={shop} px={48} />
+          <span>
+            <b>{shop.name}</b>
+            <small>{title(shop.kind)}</small>
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+);

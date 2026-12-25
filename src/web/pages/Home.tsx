@@ -8,20 +8,25 @@ import { dealsQuery, examplesQuery } from '../lib/api';
 import { sampleStreet } from '../lib/roofs';
 import { useDark, useSettings } from '../lib/settings';
 import { Ask } from '../ui/Ask';
-import { Awning, DealCard, Waiting } from '../ui/Cards';
+import { DealCard, Waiting } from '../ui/Cards';
 import { catPicture } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
 import { show } from '../ui/Dialog';
 import { BellIcon, Paw, ShareIcon } from '../ui/icons';
 import { Photo } from '../ui/Photo';
 import { Page } from '../ui/Shell';
+import { ShopLogo, Stalls } from '../ui/ShopLogo';
+
+/** How many logos are in the row below the street. */
+const SHOWN = 9;
 
 export function Home({ start = '' }: { start?: string }) {
   const { name, coat } = useSettings(),
     dark = useDark(),
     { data: examples } = useQuery(examplesQuery),
     { data: deals, isPending } = useQuery(dealsQuery),
-    full = SHOPS.filter((shop) => shop.history);
+    full = SHOPS.filter((shop) => shop.history),
+    more = SHOPS.filter((shop) => shop.read).length + full.length - SHOWN;
   // One card per kind of thing, so four earbuds don't fill the row
   const best = (deals?.deals ?? [])
     .filter((deal, i, all) => all.findIndex((other) => other.group === deal.group) === i)
@@ -53,6 +58,20 @@ export function Home({ start = '' }: { start?: string }) {
         </>
       }
     >
+      <section className="known">
+        <div className="wrap">
+          <p>Paste a link from</p>
+          <ul>
+            {full.slice(0, SHOWN).map((shop) => (
+              <li key={shop.id}>
+                <ShopLogo of={shop} px={48} alt={shop.name} />
+              </li>
+            ))}
+          </ul>
+          <Link to="/shops">or {more} more shops</Link>
+        </div>
+      </section>
+
       <section className="s">
         <div className="wrap">
           <h2>Well below their usual price</h2>
@@ -164,7 +183,7 @@ export function Home({ start = '' }: { start?: string }) {
                 {Array.from({ length: 12 }, (_, i) =>
                   i === 5 ? (
                     <i className="me" key={i}>
-                      <img src={catPicture(coat, 'face')} alt="" loading="lazy" />
+                      <img src="/icons/192.png" alt="" loading="lazy" />
                     </i>
                   ) : (
                     <i key={i} />
@@ -179,14 +198,7 @@ export function Home({ start = '' }: { start?: string }) {
       <section className="s">
         <div className="wrap">
           <h2>Shops {name} already knows</h2>
-          <ul className="stalls">
-            {full.slice(0, 12).map((shop, i) => (
-              <li key={shop.id}>
-                <Awning index={i} />
-                <span>{shop.name}</span>
-              </li>
-            ))}
-          </ul>
+          <Stalls shops={full.slice(0, 12)} />
           <p className="after">
             <Link className="btn ghost" to="/shops">
               Find your shop
