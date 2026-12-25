@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { calendar, rupees, today } from '../../shared/days';
 import type { Product } from '../../shared/types';
-import { daysAtOrUnder, targets } from '../../shared/verdict';
+import { daysAtOrUnder, ENOUGH_DAYS, targets } from '../../shared/verdict';
 import { call, listQuery, problemOf, useChange } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useSettings } from '../lib/settings';
@@ -81,7 +81,7 @@ export function AskDialog({
         <p className="odds" aria-live="polite">
           {hits
             ? `It was at or below this on ${hits} of the last ${days} days.`
-            : days < 30
+            : days < ENOUGH_DAYS
               ? "There isn't enough history yet to say how likely this is."
               : "It hasn't been this low in the last six months."}
         </p>
