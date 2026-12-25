@@ -66,7 +66,7 @@ export interface FoundItem {
 }
 export async function searchItems(q: string, pos?: number): Promise<FoundItem[]> {
   const d = await fields(
-    `/search?product=${encodeURIComponent(q.slice(0, 160))}${pos ? `&pos=${pos}` : ''}`,
+    `/search?product=${encodeURIComponent(q.slice(0, 160).toWellFormed())}${pos ? `&pos=${pos}` : ''}`,
     ['SearchProductsList'],
     900,
   );
