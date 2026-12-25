@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Answer } from '../../shared/types';
 import { burst, buzz, middle, purring } from '../lib/joy';
+import { picture } from '../lib/pictures';
 import { useDark, useSettings } from '../lib/settings';
 import type { Pose } from '../scene/cat/Cat';
 import type { Mood } from '../scene/cat/moods';
@@ -9,7 +10,7 @@ import { catLight, SKIES } from '../scene/city/moods';
 
 export const MOOD: Record<Answer, Mood> = { buy: 'happy', wait: 'asleep', else: 'away', unsure: 'puzzled' };
 const LOOKS: Partial<Record<Mood, string>> = { happy: 'happy', asleep: 'asleep', away: 'away', puzzled: 'puzzled' };
-export const catPicture = (coat: string, look: string): string => `/cats/${coat}-${look}.webp`;
+export const catPicture = (coat: string, look: string): string => picture(`/cats/${coat}-${look}.webp`);
 
 let moved = 0;
 addEventListener(

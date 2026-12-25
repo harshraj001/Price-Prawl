@@ -15,6 +15,8 @@ const nothing = () => {},
     innerWidth: 1280,
     document: { addEventListener: nothing, documentElement: { dataset: {}, classList: { toggle: nothing } } },
   };
+const page = await readFile(FILE, 'utf8');
+browser.document.documentElement.dataset.pictures = page.match(/data-pictures="(\w*)"/)[1];
 for (const [name, value] of Object.entries(browser))
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 
@@ -28,9 +30,8 @@ const vite = await createServer({
 try {
   const { firstFrame } = await vite.ssrLoadModule('/src/web/first.tsx');
   delete globalThis.document; // React and the router take a missing document to mean "not in a browser"
-  const page = await readFile(FILE, 'utf8'),
-    // React asks for the cat's pictures ahead of time, but the visitor may have another cat
-    frame = (await firstFrame()).replace(/<link rel="preload"[^>]*>/g, '');
+  // React asks for the cat's pictures ahead of time, but the visitor may have another cat
+  const frame = (await firstFrame()).replace(/<link rel="preload"[^>]*>/g, '');
   if (!page.includes(EMPTY) || !frame.includes('<h1>')) throw new Error('The home page could not be drawn');
   if (frame.includes('<script'))
     throw new Error('The drawn page has a script in it, which the security headers refuse');

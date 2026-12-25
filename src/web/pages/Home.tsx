@@ -7,6 +7,7 @@ import { WORDS } from '../../shared/verdict';
 import { bestDealsQuery, bestSalesQuery, examplesQuery } from '../lib/api';
 import { useInstalled } from '../lib/app';
 import { sampleStreet } from '../lib/roofs';
+import { picture } from '../lib/pictures';
 import { useDark, useSettings } from '../lib/settings';
 import { Ask } from '../ui/Ask';
 import { DealCard, isChecked, SaleCard, Waiting } from '../ui/Cards';
@@ -124,7 +125,7 @@ export function Home({ start = '' }: { start?: string }) {
             </p>
           </div>
           <Link to="/play" className="teaser" tabIndex={-1} aria-hidden="true">
-            <img src={`/art/pounce-${coat}.webp`} alt="" width="900" height="560" loading="lazy" />
+            <img src={picture(`/art/pounce-${coat}.webp`)} alt="" width="900" height="560" loading="lazy" />
           </Link>
         </div>
       </section>
@@ -195,7 +196,12 @@ export function Home({ start = '' }: { start?: string }) {
             </div>
             <div className="phone" aria-hidden="true">
               <div className="scr">
-                <img className="wall" src={`/art/wall-${dark ? 'dark' : 'light'}.webp`} alt="" loading="lazy" />
+                <img
+                  className="wall"
+                  src={picture(`/art/wall-${dark ? 'dark' : 'light'}.webp`)}
+                  alt=""
+                  loading="lazy"
+                />
                 <div className="nudge">
                   <img src={catPicture(coat, 'face')} alt="" loading="lazy" />
                   <div>
