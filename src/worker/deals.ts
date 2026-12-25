@@ -1,4 +1,4 @@
-import { tidy, today, withReading } from '../shared/days';
+import { calendar, tidy, today, withReading } from '../shared/days';
 import { isClear } from '../shared/names';
 import { isExtra, isUsed } from '../shared/same';
 import { shopById } from '../shared/shops';
@@ -47,7 +47,8 @@ export function asDeal(product: Product, group: string, now = today()): Deal | n
     { answer, usual, low, days } = judge({ ...product, history }, now, last);
   if (!product.inStock || !image || !usual || !low || !isProper(name)) return null;
   if (answer !== 'buy' && answer !== 'wait') return null; // we can't say, or another shop has it for much less
-  const off = Math.round((1 - price / usual) * 100);
+  const off = Math.round((1 - price / usual) * 100),
+    high = Math.max(...calendar(history, now).filter((day) => day !== null));
   if (off < LEAST_OFF || off > MOST_OFF) return null;
   return {
     key,
@@ -60,6 +61,7 @@ export function asDeal(product: Product, group: string, now = today()): Deal | n
     off,
     group,
     low,
+    high,
     days,
     mrp,
     rating,
@@ -124,7 +126,17 @@ export async function readLists(env: Bindings): Promise<number> {
         off = Math.round((1 - item.price / item.usual) * 100),
         good = off >= LEAST_OFF && off <= MOST_OFF && item.image && isProper(item.name);
       if (!group) return [];
-      const deal: Deal = { ...item, off, group, low: null, days: null, mrp: null, trend: '', checkedAt: now };
+      const deal: Deal = {
+        ...item,
+        off,
+        group,
+        low: null,
+        high: null,
+        days: null,
+        mrp: null,
+        trend: '',
+        checkedAt: now,
+      };
       return [{ key: item.key, group, place, off: good ? off : 0, deal: good ? deal : null }];
     }),
     // What we read ourselves is better, unless we haven't been able to for half a day
@@ -223,15 +235,17 @@ interface Drops {
 }
 /** Writes down the deals for everyone, so that showing them takes a single row. */
 export async function publishDeals(env: Bindings): Promise<number> {
-  const [rows, count] = await env.DB.batch<{ deal: string } | { n: number }>([
+  const [rows, count] = await env.DB.batch<{ deal: string } | { known: number; all: number }>([
       env.DB.prepare('SELECT deal FROM finds WHERE off > 0 AND deal IS NOT NULL'),
-      env.DB.prepare('SELECT COUNT(usual) AS n FROM finds'),
+      env.DB.prepare('SELECT COUNT(usual) AS known, COUNT(*) AS "all" FROM finds'),
     ]),
     fresh = (rows!.results as { deal: string }[])
       .map(({ deal }) => JSON.parse(deal) as Deal)
       .filter(({ checkedAt }) => checkedAt > Date.now() - TOO_OLD),
-    deals = pickDeals(fresh);
-  await writeNote(env, 'deals', { deals, known: (count!.results[0] as { n: number }).n } satisfies Drops);
+    deals = pickDeals(fresh),
+    { known, all } = count!.results[0] as { known: number; all: number };
+  if (!all) return 0; // nothing was looked at yet, which isn't the same as finding nothing
+  await writeNote(env, 'deals', { deals, known } satisfies Drops);
   return deals.length;
 }
 

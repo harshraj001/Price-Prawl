@@ -40,13 +40,26 @@ Shop pages are read through the structured data they publish for search engines.
 
 ## The round
 
-A cron trigger runs every five minutes. Each run checks the three tracked products that have waited longest, sends any waiting notifications, and does one of five small chores in turn: examples for the home page, deals, the daily game, or clearing out what nobody needs. Free Workers get very little processor time per run, so the work is cut into pieces that each stay small, and one failing piece doesn't stop the others.
+A cron trigger runs every five minutes. Each run checks the three tracked products that have waited longest, sends any waiting notifications, and does one of a few small chores in turn: examples for the home page, the daily game, or clearing out what nobody needs. Free Workers get very little processor time per run, so the work is cut into pieces that each stay small, and one failing piece doesn't stop the others.
 
 A product is marked as tried before it is read, and one that keeps failing waits longer each time, so pages that no longer exist can't hold up the rest.
 
 Every reading goes through [`record.ts`](../src/worker/record.ts), whether the round made it or a visitor did, so a drop is noticed by whoever sees it first. Reaching a target is recorded and marked as told in one D1 batch. If the notification then fails, the drop still shows in the list. One device hearing about it is enough: trying again for a broken one would repeat it on the others.
 
 Tracked products are kept for as long as someone tracks them. Of all the others, the 8,000 looked at most recently stay.
+
+## The hunt for deals
+
+A second trigger runs every minute and does one small thing for the deals page: search for a well-known kind of product, read one product's price record, visit one brand's shop, or publish what was found. [`topics.ts`](../src/worker/topics.ts) lists the searches, ordered so that one of each kind comes before the second of any.
+
+Two lists come out of it, and they are never mixed, because they don't say the same thing.
+
+- **Below usual price.** [`deals.ts`](../src/worker/deals.ts) compares today's price with the product's own usual one: the middle price of the days we know in the last half year. Only a drop of 8% or more counts. The crossed-out price a shop prints plays no part. A price from a search is only a hint, so each product's own record is read before it is called a deal.
+- **Brand sales.** 55 brands publish what their shop sells as data. [`brands.ts`](../src/worker/brands.ts) reads their best sellers about twice a day and lists what they have marked down, measured against the price the brand itself prints. That is labelled as what it is. The prices are written down each day, and after 30 days these products are judged like all the others.
+
+Each deal carries its half year of prices as 36 letters, one for every five days, from which the card draws its line. See [`trend.ts`](../src/shared/trend.ts).
+
+**When a source refuses, we stop asking.** [`rest.ts`](../src/worker/rest.ts) pauses everything the timers want from it, for 15 minutes at first and up to two hours if it keeps refusing. Pages that a visitor opens still ask. `/api/health` says when we are resting.
 
 ## Getting pages to people
 

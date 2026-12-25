@@ -56,6 +56,11 @@ export const KeyIcon = () =>
   );
 export const OutIcon = () => line(<path d="M9 5h10v10M19 5 6 18" />);
 
+export const StarIcon = () => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="m12 2.500 2.900 6.200 6.800.8-5 4.700 1.300 6.700-6-3.300-6 3.300 1.300-6.700-5-4.700 6.800-.8z" />
+  </svg>
+);
 export const Paw = () => (
   <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
     <path d="M20 19c6 0 11 6 11 11 0 4-3 6-6 5-3-1-7-1-10 0-3 1-6-1-6-5 0-5 5-11 11-11z" />

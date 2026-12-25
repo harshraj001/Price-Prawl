@@ -2,54 +2,105 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { dealsQuery } from '../lib/api';
+import { SHOPS } from '../../shared/shops';
+import type { Deal, Sale } from '../../shared/types';
+import { dealsQuery, salesQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useCalm, useSettings } from '../lib/settings';
-import { DealCard, Waiting } from '../ui/Cards';
+import { BigDeal, DealCard, lowest, SaleCard, Waiting } from '../ui/Cards';
 import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
 import { Broken } from './Broken';
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** What is kept in the address, so Back finds the page as it was, and a link shows someone else the same. */
+export const DEAL_FILTERS = ['at', 'kind', 'shop', 'under', 'low', 'by'] as const;
+type Filters = Partial<Record<(typeof DEAL_FILTERS)[number], string>>;
+
+const LIMITS = [500, 1000, 2500, 5000, 10_000, 25_000];
+const money = (n: number): string => `₹${n.toLocaleString('en-IN')}`;
+const isDeal = (one: Deal | Sale): one is Deal => 'usual' in one;
+/** A 5 from three people says less than a 4.4 from ten thousand. */
+const liked = (one: Deal | Sale): number =>
+  isDeal(one) ? (one.rating ?? 0) - 1.5 / Math.log10(10 + (one.ratings ?? 0)) : 0;
+const ORDERS: Record<string, { label: string; sort?: (a: Deal | Sale, b: Deal | Sale) => number }> = {
+  best: { label: 'Best first' },
+  off: { label: 'Biggest drop', sort: (a, b) => b.off - a.off },
+  price: { label: 'Lowest price', sort: (a, b) => a.price - b.price },
+  liked: { label: 'Top rated', sort: (a, b) => liked(b) - liked(a) },
+};
+/** Only something plenty of people have bought gets the large card. */
+const bestCatch = (deals: Deal[]): Deal | undefined =>
+  deals.find((one) => one.trend && (one.ratings ?? 0) >= 100 && (one.rating ?? 0) >= 3.8) ??
+  deals.find((one) => one.trend);
+const BRANDS = SHOPS.filter((shop) => shop.read === 'feed').length;
+const STEP = 24;
+/** How far someone had got in each list. Coming back from a product should find the same cards. */
+const unrolled = new Map<string, number>();
+
+/** Each value with how many there are, most first. */
+function count(values: string[]): [string, number][] {
+  const all = new Map<string, number>();
+  for (const value of values) all.set(value, (all.get(value) ?? 0) + 1);
+  return [...all].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
 export function Deals() {
   const { name } = useSettings(),
     calm = useCalm(),
-    { data, isPending, error, refetch } = useQuery(dealsQuery),
     navigate = useNavigate(),
-    { kind, by: order = 'off' } = useSearch({ strict: false }) as { kind?: string; by?: 'price' },
+    filters = useSearch({ strict: false }) as Filters,
+    { at, kind = '', shop = '', under = '', low, by = 'best' } = filters,
+    brands = at === 'brands',
+    { data, isPending, error, refetch } = useQuery(dealsQuery),
+    { data: sold, isPending: isSalePending, error: saleError, refetch: refetchSales } = useQuery(salesQuery),
     [lit, setLit] = useState<string | null>(null),
     [won, setWon] = useState<string | null>(null),
     picking = useRef(0),
     runs = useRef(0),
     grid = useRef<HTMLDivElement>(null);
-  const groups = useMemo(() => ['All', ...new Set((data?.deals ?? []).map((deal) => deal.group))], [data]),
-    group = kind && groups.includes(kind) ? kind : 'All',
-    shown = useMemo(
-      () =>
-        (data?.deals ?? [])
-          .filter((deal) => group === 'All' || deal.group === group)
-          .sort((a, b) => (order === 'off' ? b.off - a.off : a.price - b.price)),
-      [data, group, order],
-    );
-
-  // Kept in the address, so Back finds it as it was
-  const arrange = (nextKind: string, nextOrder: 'off' | 'price') => {
-    stop();
-    void navigate({
-      to: '/deals',
-      search: { ...(nextKind !== 'All' && { kind: nextKind }), ...(nextOrder === 'price' && { by: nextOrder }) },
-      replace: true,
-      resetScroll: false,
-      viewTransition: false,
-    });
-  };
+  const all: (Deal | Sale)[] = useMemo(() => (brands ? sold?.sales : data?.deals) ?? [], [brands, data, sold]),
+    fits = (one: Deal | Sale, except?: keyof Filters) =>
+      (except === 'kind' || !kind || one.group === kind) &&
+      (except === 'shop' || !shop || one.shopName === shop) &&
+      (!under || one.price <= Number(under)) &&
+      (!low || brands || (isDeal(one) && !!lowest(one))),
+    found = all.filter((one) => fits(one)),
+    sort = ORDERS[by]?.sort,
+    sorted = sort ? [...found].sort(sort) : found,
+    // The day's best is shown large, unless someone is looking for something else
+    plain = !brands && !kind && !shop && !under && !low && !sort,
+    big = plain && sorted.length > 6 ? bestCatch(sorted.filter(isDeal)) : undefined,
+    rest = big ? sorted.filter((one) => one !== big) : sorted,
+    list = JSON.stringify(filters),
+    [, redraw] = useState(0),
+    shown = rest.slice(0, unrolled.get(list) ?? STEP),
+    kinds = count(all.filter((one) => fits(one, 'kind')).map((one) => one.group)),
+    shops = count(all.filter((one) => fits(one, 'shop')).map((one) => one.shopName)),
+    lowCount = brands ? 0 : (data?.deals ?? []).filter((one) => lowest(one)).length,
+    waiting = brands ? isSalePending : isPending,
+    failed = brands ? saleError && !sold : error && !data;
 
   // Whatever was running has other cards under it now, or none at all
   const stop = () => {
     picking.current = 0;
     setLit(null);
     setWon(null);
+  };
+  const arrange = (change: Filters) => {
+    stop();
+    void navigate({
+      to: '/deals',
+      search: Object.fromEntries(
+        Object.entries({ ...filters, ...change }).filter(
+          ([key, value]) => value && !(key === 'by' && value === 'best'),
+        ),
+      ),
+      replace: true,
+      resetScroll: false,
+      viewTransition: false,
+    });
   };
   useEffect(
     () => () => {
@@ -88,15 +139,26 @@ export function Deals() {
     }
     picking.current = 0;
   };
-  if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
+  if (error && !data && !sold) return <Broken error={error} retry={() => void refetch()} />;
+  const state = (key: string) => (key === lit ? 'lit' : key === won ? 'won' : '');
   return (
     <Page
       title={tabTitle(PAGES['/deals'].title)}
       weather="buy"
       top={
         <div className="wrap ph">
-          <h1 className="big">Cheaper than usual today</h1>
-          <p className="t">Every drop is measured against the product's own normal price.</p>
+          <h1 className="big">{brands ? 'On sale at the brands' : 'Cheaper than usual today'}</h1>
+          <p className="t">
+            {brands
+              ? `Best sellers that ${BRANDS} brands have marked down in their own shops.`
+              : "Every drop is measured against the product's own normal price."}
+            {!brands && data && data.known > data.deals.length * 1.5 && (
+              <>
+                {' '}
+                {name} knows what {data.known.toLocaleString('en-IN')} popular things normally cost.
+              </>
+            )}
+          </p>
           <button type="button" className="btn gold" onClick={() => void choose()}>
             Let {name} pick
           </button>
@@ -108,43 +170,162 @@ export function Deals() {
     >
       <section className="s tight">
         <div className="wrap">
+          <div className="seg wide" role="group" aria-label="Which list">
+            <button
+              type="button"
+              aria-pressed={!brands}
+              onClick={() => arrange({ at: '', kind: '', shop: '', low: '' })}
+            >
+              Below usual price {data && <small>{data.deals.length}</small>}
+            </button>
+            <button
+              type="button"
+              aria-pressed={brands}
+              onClick={() => arrange({ at: 'brands', kind: '', shop: '', low: '', ...(by === 'liked' && { by: '' }) })}
+            >
+              Brand sales {sold && <small>{sold.sales.length}</small>}
+            </button>
+          </div>
+          {brands && (
+            <p className="lead">
+              The cut is from the price the brand prints, which is often set high, so it isn't proof of a bargain.{' '}
+              {name} writes these prices down every day, and can judge them after a month.
+            </p>
+          )}
+          {big && <BigDeal deal={big} label={`${name}'s best catch today`} />}
           <div className="chips" role="group" aria-label="Kind">
-            {groups.map((label) => (
-              <button type="button" key={label} aria-pressed={label === group} onClick={() => arrange(label, order)}>
-                {label}
+            <button type="button" aria-pressed={!kind} onClick={() => arrange({ kind: '' })}>
+              Everything
+            </button>
+            {kinds.map(([label, many]) => (
+              <button type="button" key={label} aria-pressed={label === kind} onClick={() => arrange({ kind: label })}>
+                {label} <small>{many}</small>
               </button>
             ))}
           </div>
-          <div className="seg" role="group" aria-label="Order">
-            <button type="button" aria-pressed={order === 'off'} onClick={() => arrange(group, 'off')}>
-              Biggest drop
-            </button>
-            <button type="button" aria-pressed={order === 'price'} onClick={() => arrange(group, 'price')}>
-              Lowest price
-            </button>
-          </div>
-          <h2 className="sr">Deals</h2>
-          <div className="grid" ref={grid}>
-            {isPending ? (
-              <Waiting />
-            ) : (
-              shown.map((deal) => (
-                <DealCard
-                  deal={deal}
-                  key={deal.key}
-                  className={deal.key === lit ? 'lit' : deal.key === won ? 'won' : ''}
-                />
-              ))
+          <div className="sift">
+            <Pick
+              label="Order"
+              value={by}
+              onPick={(value) => arrange({ by: value })}
+              options={Object.entries(ORDERS)
+                .filter(([key]) => !brands || key !== 'liked')
+                .map(([key, { label }]) => [
+                  key,
+                  (brands && { best: 'Best sellers', off: 'Biggest cut' }[key]) || label,
+                ])}
+            />
+            <Pick
+              label="Shop"
+              value={shop}
+              onPick={(value) => arrange({ shop: value })}
+              options={[['', 'All shops'], ...shops.map(([label, many]) => [label, `${label} (${many})`] as const)]}
+            />
+            <Pick
+              label="Price"
+              value={under}
+              onPick={(value) => arrange({ under: value })}
+              options={[['', 'Any price'], ...LIMITS.map((limit) => [String(limit), `Under ${money(limit)}`] as const)]}
+            />
+            {lowCount > 0 && (
+              <button
+                type="button"
+                className="tick"
+                aria-pressed={!!low}
+                onClick={() => arrange({ low: low ? '' : 'yes' })}
+              >
+                At their lowest
+              </button>
             )}
           </div>
-          {data && data.at > 0 && (
+          <h2 className="sr">{brands ? 'Brand sales' : 'Deals'}</h2>
+          <p className="sr" role="status">
+            {!waiting && `${sorted.length} found`}
+          </p>
+          {failed ? (
+            <div className="empty">
+              <p>That list didn't load.</p>
+              <button type="button" className="btn ghost" onClick={() => void (brands ? refetchSales() : refetch())}>
+                Try again
+              </button>
+            </div>
+          ) : !waiting && !sorted.length ? (
+            <div className="empty">
+              <p>{all.length ? 'Nothing like that today.' : `${name} is still looking. Come back in a while.`}</p>
+              {all.length > 0 && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => arrange({ kind: '', shop: '', under: '', low: '' })}
+                >
+                  Show everything
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid" ref={grid}>
+              {waiting ? (
+                <Waiting />
+              ) : (
+                shown.map((one) =>
+                  isDeal(one) ? (
+                    <DealCard deal={one} key={one.key} className={state(one.key)} />
+                  ) : (
+                    <SaleCard sale={one} key={one.key} className={state(one.key)} />
+                  ),
+                )
+              )}
+            </div>
+          )}
+          {rest.length > shown.length && (
+            <p className="after">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  unrolled.set(list, shown.length + STEP);
+                  redraw((n) => n + 1);
+                }}
+              >
+                Show {Math.min(STEP, rest.length - shown.length)} more of {rest.length - shown.length}
+              </button>
+            </p>
+          )}
+          {!brands && data && data.at > 0 && sorted.length > 0 && (
             <p className="cap">
-              Prices read {new Date(data.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Open
-              one to see its price now.
+              This list was made at{' '}
+              {new Date(data.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Prices can
+              change, so open one to see what it costs now.
             </p>
           )}
         </div>
       </section>
     </Page>
+  );
+}
+
+function Pick({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  value: string;
+  options: (readonly [string, string])[];
+  onPick: (value: string) => void;
+}) {
+  return (
+    <label className="pick" data-on={value && value !== options[0]![0] ? '' : undefined}>
+      <span className="sr">{label}</span>
+      <select value={value} onChange={(event) => onPick(event.target.value)}>
+        {options.some(([key]) => key === value) || <option value={value}>{value}</option>}
+        {options.map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
