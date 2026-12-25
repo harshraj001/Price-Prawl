@@ -1027,15 +1027,14 @@ dialog .cat {
     width: 100%;
   }
   .known ul {
-    justify-content: space-between;
-    gap: 6px;
+    gap: clamp(5px, 1.6vw, 16px);
   }
   .known li:nth-child(n + 8) {
     display: none;
   }
   .known .brand {
-    width: 42px;
-    height: 42px;
+    width: min(42px, 11.2vw);
+    height: min(42px, 11.2vw);
   }
   .say b {
     font-size: 23px;
