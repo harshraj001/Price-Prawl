@@ -7,10 +7,11 @@ interface Waiting {
   id: number;
   key: string;
   price: number;
+  at: number;
   data: string;
-  endpoint: string | null;
-  p256dh: string | null;
-  auth: string | null;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
 }
 const SERVICES = /(^|\.)(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
 /** Only the browsers' own push services, so nobody can point our Worker at another address. */
@@ -49,17 +50,26 @@ export async function send(
 /** The free plan allows 50 outgoing requests in one run, and the cat needs some for the shops. */
 const MOST_AT_ONCE = 30,
   /** A browser that refuses this often in a row isn't coming back. */
-  GIVE_UP = 10;
+  GIVE_UP = 10,
+  KEEP_TRYING = 3_600_000;
 export const MOST_DEVICES = 10;
 
 /**
  * Sends what hasn't been sent yet, a few at a time. One device hearing it is enough to call it sent:
  * trying again for a broken one would repeat it on the others. If none could be reached, we try again for an hour.
+ * Whoever has no notifications sees it in their list, and devices that failed lately go last, so neither holds up the rest.
  */
 export async function sendWaiting(env: Bindings, limit = 12): Promise<number> {
+  await env.DB.prepare(
+    'UPDATE catches SET sent = 1 WHERE sent = 0 AND user_id NOT IN (SELECT user_id FROM pushes)',
+  ).run();
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.key, c.price, p.data, s.endpoint, s.p256dh, s.auth FROM (SELECT * FROM catches WHERE sent = 0 ORDER BY at LIMIT ?) c
-     JOIN products p ON p.key = c.key LEFT JOIN pushes s ON s.user_id = c.user_id ORDER BY c.at, c.id`,
+    `WITH next AS (
+       SELECT id, key, price, user_id, at, (SELECT MIN(failures) FROM pushes WHERE user_id = catches.user_id) AS failures
+       FROM catches WHERE sent = 0 ORDER BY failures, at LIMIT ?
+     )
+     SELECT c.id, c.key, c.price, c.at, p.data, s.endpoint, s.p256dh, s.auth FROM next c
+     JOIN products p ON p.key = c.key JOIN pushes s ON s.user_id = c.user_id ORDER BY c.failures, c.at, c.id`,
   )
     .bind(limit)
     .all<Waiting>();
@@ -88,30 +98,21 @@ export async function sendWaiting(env: Bindings, limit = 12): Promise<number> {
       });
       const heard = answers.filter((answer) => answer === 'sent').length;
       sent += heard;
-      if (heard || !answers.includes('failed'))
+      if (heard || !answers.includes('failed') || rows[0]!.at < Date.now() - KEEP_TRYING)
         steps.push(env.DB.prepare('UPDATE catches SET sent = 1 WHERE id = ?').bind(id));
     }),
   );
   if (steps.length)
-    await env.DB.batch([
-      ...steps,
-      env.DB.prepare('DELETE FROM pushes WHERE failures >= ?').bind(GIVE_UP),
-      env.DB.prepare('UPDATE catches SET sent = 1 WHERE sent = 0 AND at < ?').bind(Date.now() - 3_600_000),
-    ]);
+    await env.DB.batch([...steps, env.DB.prepare('DELETE FROM pushes WHERE failures >= ?').bind(GIVE_UP)]);
   return sent;
 }
-async function tell(env: Bindings, row: Waiting): Promise<'sent' | 'gone' | 'failed' | 'nobody'> {
-  if (!row.endpoint) return 'nobody';
+async function tell(env: Bindings, row: Waiting): Promise<'sent' | 'gone' | 'failed'> {
   const product = JSON.parse(row.data) as Product;
-  return send(
-    env,
-    { endpoint: row.endpoint, p256dh: row.p256dh!, auth: row.auth! },
-    {
-      title: `It's ${rupees(row.price)} now`,
-      body: `${product.name.slice(0, 90)} at ${product.shopName} reached your price.`,
-      url: `/p/${row.key}`,
-      tag: `catch-${row.id}`,
-      ...(product.image && { image: product.image }),
-    },
-  );
+  return send(env, row, {
+    title: `It's ${rupees(row.price)} now`,
+    body: `${product.name.slice(0, 90)} at ${product.shopName} reached your price.`,
+    url: `/p/${row.key}`,
+    tag: `catch-${row.id}`,
+    ...(product.image && { image: product.image }),
+  });
 }
