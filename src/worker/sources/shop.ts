@@ -1,8 +1,9 @@
 import { today } from '../../shared/days';
+import { cleanName } from '../../shared/names';
 import type { Product, Shop } from '../../shared/types';
 import { Oops } from '../env';
 import { jsonUpTo, keepFor, upTo } from './body';
-import { cleanName, safeUrl } from './history';
+import { safeUrl } from './history';
 
 type Any = any;
 const HEAD = {

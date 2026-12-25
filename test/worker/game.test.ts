@@ -17,7 +17,7 @@ const wander = (...prices: number[]): Stretch[] =>
 const LIVELY = wander(1000, 950, 1000, 900, 1000, 700, 1000, 950, 1000, 980, 1000);
 const product = (n: number, history = LIVELY): Product => ({
   key: `63-${n}`,
-  name: `Thing ${n}`,
+  name: `Useful thing ${n}`,
   shop: 'amazon',
   shopName: 'Amazon',
   url: 'https://www.amazon.in/dp/X',
@@ -43,6 +43,7 @@ describe('the daily game', () => {
     expect(playable(product(1, [[now - 170, now, 1000]]), now)).toBeNull();
     expect(playable(product(1, wander(1000, 990, 1000, 990, 1000, 990, 1000, 990)), now)).toBeNull();
     expect(playable({ ...product(1), image: '' }, now)).toBeNull();
+    expect(playable({ ...product(1), name: 'Tech IT' }, now)).toBeNull();
   });
   it('fills up a round at a time, without repeats, and then opens', async () => {
     for (let n = 1; n <= 6; n++) await env.DB.batch(save(bindings, product(n)));
