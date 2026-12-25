@@ -27,27 +27,30 @@ export interface Rooftops {
   start(): void;
   stop(): void;
 }
-let city: Rooftops | null = null,
-  loading: Promise<Rooftops> | null = null;
+let loading: Promise<Rooftops> | null = null;
 
 /** One city for the whole site, like the cat. Pages borrow it and give it back. */
 export function loadCity(): Promise<Rooftops> {
-  loading ??= (async () => {
-    const canvas = document.createElement('canvas');
-    canvas.setAttribute('aria-hidden', 'true');
-    const { canDraw } = await import('../cat/CatStage');
-    if (canDraw())
-      try {
-        const { City } = await import('./City');
-        city = new City(canvas);
-        return city;
-      } catch {
-        /* draw it flat instead */
-      }
-    const { FlatCity } = await import('./FlatCity');
-    city = new FlatCity(document.createElement('canvas'));
-    city.canvas.setAttribute('aria-hidden', 'true');
-    return city;
-  })();
+  loading ??= make().catch((error: unknown) => {
+    loading = null; // so the next page can try again
+    throw error;
+  });
   return loading;
+}
+async function make(): Promise<Rooftops> {
+  const canvas = () => {
+    const element = document.createElement('canvas');
+    element.setAttribute('aria-hidden', 'true');
+    return element;
+  };
+  const { canDraw } = await import('../cat/CatStage');
+  if (canDraw())
+    try {
+      const { City } = await import('./City');
+      return new City(canvas());
+    } catch {
+      /* draw it flat instead */
+    }
+  const { FlatCity } = await import('./FlatCity');
+  return new FlatCity(canvas()); // a new canvas, because the first may belong to WebGL now
 }
