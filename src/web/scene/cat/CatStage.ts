@@ -5,6 +5,7 @@ import type { Mood } from './moods';
 import { prepare } from '../prepare';
 
 export { growStrands } from './strands';
+export { loadModel } from './model';
 
 export interface Framing {
   /** Height of the view in cat units. */ height: number;

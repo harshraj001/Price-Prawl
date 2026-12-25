@@ -18,6 +18,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { Cat } from '../cat/Cat';
+import { loadModel } from '../cat/model';
 import { growStrands } from '../cat/strands';
 import { breathe, prepare } from '../prepare';
 import { Bird } from './Bird';
@@ -153,6 +154,7 @@ export class City implements Ground {
     return cat;
   }
   private async fetchCat(shells: number): Promise<Cat> {
+    loadModel('walk').catch(() => {}); // on its way while the fur is made
     await growStrands();
     const cat = new Cat(shells);
     cat.group.scale.setScalar(0.84);
