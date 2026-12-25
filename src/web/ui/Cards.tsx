@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { rupees } from '../../shared/days';
 import type { Deal, Hit } from '../../shared/types';
+import { Photo } from './Photo';
 
 const AWNING = ['#c4155a', '#00897b', '#ff9d1c', '#3f6fd8'];
 /** A shop's striped awning. */
@@ -45,7 +46,7 @@ export function Card({
   return (
     <Link to="/p/$key" params={{ key: hit.key }} preload="intent" className={`card ${className}`} data-key={hit.key}>
       <div className="pic">
-        {hit.image && <img src={hit.image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
+        <Photo src={hit.image} px={480} />
         {flag && <span className="off">{flag}</span>}
       </div>
       <h3>{hit.name}</h3>
