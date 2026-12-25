@@ -59,6 +59,9 @@ const ALSO = new Map(
 /** A number with one of these is a size, not a model: the 16 in "16 GB" doesn't make it an iPhone 16. */
 const UNIT =
   'kg|g|gm|gram|ml|l|ltr|litre|liter|gb|tb|mp|mah|w|watt|hz|ton|cm|mm|m|km|inch|inches|years?|yrs?|months?|stars?|x|hp|pcs|pieces|pack|people';
+/** More that can follow "up to" in a product's own title: "up to 5000 MB/s", "upto 600 nits". */
+const MEASURE =
+  'kgs|kilos?|grams|liters|litres|watts|tons|cms|met(?:er|re)s?|mins?|minutes?|hours?|hrs?|days?|times|rpm|nits|lumens|mb|mbps|gbps|dpi|db|va|kva|ah|wh|v|volts?|amps?|pages|sheets|sq|sqft|feet|ft|degrees?|persons?|users|devices|keys|speeds?';
 
 const plain = (text: string): string =>
   text
@@ -78,7 +81,8 @@ function says(name: Name, word: string): boolean {
   // Numbers have to match exactly, because the 16 in 16e or 5160 is something else. So do "phone", or headphones would count, and "mens"
   return !ALSO.has(single(word)) && single(word).length > 3 && !/^\d/.test(word) && name.text.includes(single(word));
 }
-const SIZE = new RegExp(`^(?:${UNIT})$`);
+const SIZE = new RegExp(`^(?:${UNIT})$`),
+  AMOUNT = new RegExp(`^\\d+(?:p\\d+)?(?:${UNIT})$`);
 interface Name {
   text: string;
   words: Set<string>;
@@ -117,9 +121,9 @@ export function betterWords(q: string): string {
 /** "Earbuds under 2000", "phone below ₹15k", "laptop up to 1.5 lakh". Not "washing machine up to 8 kg" or "up to 50% off". */
 const LIMIT = new RegExp(
   '\\b(?:under|below|within|less than|up ?to)\\s*(?:rs\\.?|inr|₹)?\\s*' +
-    '(\\d{1,3}(?:[, ]\\d{2,3})+|\\d+(?:\\.\\d+)?)' +
-    `(?![\\d.]*\\d|\\s*%|[\\s-]*(?:(?!l\\b)(?:${UNIT}))\\b)` +
-    '\\s*(?:(k|thousand)|(l|lakhs?|lacs?)|(cr|crores?))?\\b',
+    '(\\d{1,3}(?:,\\d{2,3})+|\\d{1,3} \\d{3}|\\d+(?:\\.\\d+)?)' +
+    `(?![\\d.]*\\d|\\s*[%°]|[\\s-]*(?:(?!l\\b)(?:${UNIT}|${MEASURE}))\\b)` +
+    '\\s*(?:(k|thousand)|(l|lakhs?|lacs?)|(cr|crores?)|rs|inr|rupees)?\\b',
   'i',
 );
 export function limitOf(q: string): number | null {
@@ -160,7 +164,9 @@ export function bestFirst<T extends Pick<Hit, 'name' | 'price'>>(q: string, hits
       all = plain(name);
     return EXTRA.test(first) || suits.test(all) || (lacks < 1 && madeFor.test(all) && missing(first) === 1);
   };
-  const model = words.findLast((word) => /\d/.test(word));
+  // The 24 in "s24 256gb 5g"
+  const numbers = words.filter((word) => /\d/.test(word)),
+    model = numbers.findLast((word) => !AMOUNT.test(word)) ?? numbers.at(-1);
   // "Pro" has to follow the 16. Further on, it's the AirPods Pro that an iPhone 16 works with
   const after = model ? words.slice(words.indexOf(model) + 1).filter((word) => VARIANT.test(word)) : [];
   const isVariant = (name: string): boolean => {
