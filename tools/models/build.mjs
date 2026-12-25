@@ -217,6 +217,11 @@ const paw = (c, boneName, yaw = 0, s = 1) => {
   ];
 };
 
+/** Each front leg: shoulder, elbow and wrist. */
+const ARMS = [
+  ['armL', 'armL2', 'pawL'],
+  ['armR', 'armR2', 'pawR'],
+];
 // ---- sitting: home page, "Buy it", "Not here", "Can't say yet"
 function sit() {
   const head = headAt([0, 1.62, 0.16], [2 * D, 0, 0]);
@@ -264,15 +269,21 @@ function sit() {
         flow: () => [0, -1, 0],
         bone: s < 0 ? 'armL' : 'armR',
         bones: (p) => {
-          const u = smooth(0.95, 0.62, p[1]);
+          const u = smooth(0.95, 0.62, p[1]),
+            [arm, fore, paw] = ARMS[s < 0 ? 0 : 1],
+            below = smooth(0.6, 0.38, p[1]),
+            end = smooth(0.25, 0.13, p[1]);
           return [
             ['chest', 1 - u],
-            [s < 0 ? 'armL' : 'armR', u],
+            [arm, u * (1 - below)],
+            [fore, below * (1 - end)],
+            [paw, end],
           ];
         },
         points: 0.4,
+        apart: s > 0,
       },
-      ...paw([s * 0.205, 0.088, 0.5], s < 0 ? 'armL' : 'armR', s * 4 * D),
+      ...paw([s * 0.205, 0.088, 0.5], ARMS[s < 0 ? 0 : 1][2], s * 4 * D).map((x) => ({ ...x, apart: s > 0 })), // this one waves
       ...paw([s * 0.53, 0.082, 0.42], 'hips', s * 16 * D, 0.98),
     ]),
     ...t.shapes,
@@ -299,11 +310,9 @@ function sit() {
     h: 0.039,
     marks,
     quiet: head.quiet,
-    stripe: (p, w) => {
-      const hw = parts
-          .filter((x) => !x.cut)
-          .reduce((a, s, i) => a + (['head', 'earL', 'earR'].includes(s.bone) ? w[i] : 0), 0),
-        tw = parts.filter((x) => !x.cut).reduce((a, s, i) => a + (s.bone.startsWith('tail') ? w[i] : 0), 0);
+    stripe: (p, w, solid) => {
+      const hw = solid.reduce((a, s, i) => a + (['head', 'earL', 'earR'].includes(s.bone) ? w[i] : 0), 0),
+        tw = solid.reduce((a, s, i) => a + (s.bone.startsWith('tail') ? w[i] : 0), 0);
       return head.stripe(p) * hw + t.along(p) * 9 * tw + (p[1] * 6.2 + Math.abs(p[0]) * 1.2) * (1 - hw - tw);
     },
     bones: [
@@ -313,8 +322,11 @@ function sit() {
       bone('head', 'chest', head.f.pos, head.f.rot),
       bone('earL', 'head', head.f.out([-0.42, 0.45, -0.02])),
       bone('earR', 'head', head.f.out([0.42, 0.45, -0.02])),
-      bone('armL', 'chest', [-0.24, 0.84, 0.2]),
-      bone('armR', 'chest', [0.24, 0.84, 0.2]),
+      ...[-1, 1].flatMap((s, i) => [
+        bone(ARMS[i][0], 'chest', [s * 0.24, 0.84, 0.2]),
+        bone(ARMS[i][1], ARMS[i][0], [s * 0.223, 0.49, 0.3]),
+        bone(ARMS[i][2], ARMS[i][1], [s * 0.208, 0.19, 0.385]),
+      ]),
       ...tailBones(tail, 'hips'),
     ],
   });
