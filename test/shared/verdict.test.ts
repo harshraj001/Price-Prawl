@@ -36,6 +36,18 @@ describe('the answer', () => {
     expect(judge(product(817, history), NOW).answer).toBe('wait');
   });
 
+  it('always has a cheaper day to show when it says wait', () => {
+    for (let low = 970; low < 1000; low++) {
+      const verdict = judge(product(1000, [...steady(60, 1100, NOW - 1), [NOW, NOW, low]]), NOW);
+      expect([low, verdict.answer, verdict.cheaper]).toEqual(low <= 980 ? [low, 'wait', 1] : [low, 'buy', 0]);
+    }
+  });
+
+  it('knows when days are missing', () => {
+    expect(judge(product(900, steady(60, 900)), NOW)).toMatchObject({ days: 60, gaps: false });
+    expect(judge(product(900, [...steady(60, 900, NOW - 40), ...steady(20, 900)]), NOW)).toMatchObject({ gaps: true });
+  });
+
   it("never says buy when it's sold out, and points to a cheaper shop that has it", () => {
     const history = steady(100, 900);
     expect(judge({ ...product(900, history), inStock: false }, NOW).answer).toBe('wait');

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { calendar, rupees, today } from '../../shared/days';
 import type { Product } from '../../shared/types';
-import { daysAtOrUnder, ENOUGH_DAYS, targets } from '../../shared/verdict';
+import { daysAtOrUnder, daysInWords, ENOUGH_DAYS, hasGaps, targets } from '../../shared/verdict';
 import { call, listQuery, problemOf, useChange } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useSettings } from '../lib/settings';
@@ -24,16 +24,17 @@ export function AskDialog({
     { data: list } = useQuery(listQuery),
     had = list?.watches.find((watch) => watch.key === product.key),
     slider = useRef<HTMLInputElement>(null);
-  const { picks, min, max, days, bars } = useMemo(() => {
+  const { picks, min, max, days, gaps, bars } = useMemo(() => {
     const picks = targets(product),
-      known = calendar(product.history, today()).filter((day): day is number => day !== null),
+      all = calendar(product.history, today()),
+      known = all.filter((day): day is number => day !== null),
       max = Math.max(1, product.price - 1),
       min = Math.max(1, Math.min(max, Math.round(Math.min(product.price * 0.9, ...known) * 0.93))),
       bars = Array.from({ length: BARS }, () => 0);
     for (const day of known)
       if (day >= min && day <= max)
         bars[Math.min(BARS - 1, Math.floor(((day - min) / Math.max(1, max - min)) * BARS))]!++;
-    return { picks, min, max, days: known.length, bars };
+    return { picks, min, max, days: known.length, gaps: hasGaps(all), bars };
   }, [product]);
   const [target, setTarget] = useState<number | null>(null),
     price = Math.min(max, target ?? had?.target ?? picks[Math.min(1, picks.length - 1)]?.price ?? max),
@@ -80,7 +81,7 @@ export function AskDialog({
         <div className="tgt num">{rupees(price)}</div>
         <p className="odds" aria-live="polite">
           {hits
-            ? `It was at or below this on ${hits} of the last ${days} days.`
+            ? `It was at or below this on ${hits} of ${daysInWords(days, gaps)}.`
             : days < ENOUGH_DAYS
               ? "There isn't enough history yet to say how likely this is."
               : "It hasn't been this low in the last six months."}

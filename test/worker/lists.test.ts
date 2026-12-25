@@ -1,5 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { calendar, today } from '../../src/shared/days';
 import type { ListView, Me, ProductView } from '../../src/shared/types';
 import type { Bindings } from '../../src/worker/env';
 import { checkTracked } from '../../src/worker/watching';
@@ -30,6 +31,27 @@ describe('looking around', () => {
     });
     expect(who.cookie).toBe('');
     expect((await who.ask<Me>('/me')).data.signedIn).toBe(false);
+  });
+  it('counts the same days in the answer as in the picture', async () => {
+    const now = today();
+    listing('63-1003', {
+      name: 'Test Toaster 2 Slice',
+      price: 900,
+      history: [
+        [now - 70, now - 30, 1000],
+        [now - 20, now - 7, 950],
+      ],
+    });
+    listing('63-1004', { name: 'Test Blender 500 W', price: 900, history: [[now - 90, now - 16, 1000]] });
+    const see = async (key: string) => (await visitor().ask<ProductView>(`/products/${key}`)).data;
+    const { product, verdict } = await see('63-1003');
+    expect(verdict).toMatchObject({
+      days: calendar(product.history, now).filter(Boolean).length,
+      gaps: true,
+      answer: 'buy',
+    });
+    // Our own reading of today doesn't make up for a record that stopped two weeks ago
+    expect((await see('63-1004')).verdict).toMatchObject({ answer: 'unsure', old: true, seen: now - 16 });
   });
   it('says so when a product is unknown', async () => {
     expect((await visitor().ask('/products/63-999')).status).toBe(404);

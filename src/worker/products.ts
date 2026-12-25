@@ -74,10 +74,8 @@ export async function getProduct(
       ),
     };
   }
-  // The answer goes by the source's own record. Only the picture is brought up to the day of our reading
-  return {
-    product: { ...product, history: withReading(product.history, product.price, today(product.checkedAt)) },
-    verdict: judge(product),
-    stale,
-  };
+  // Our reading fills in the days since the source's last one, but doesn't make an old record any newer
+  const last = product.history.at(-1)?.[1] ?? null,
+    whole = { ...product, history: withReading(product.history, product.price, today(product.checkedAt)) };
+  return { product: whole, verdict: judge(whole, today(), last), stale };
 }
