@@ -27,6 +27,7 @@ export class FlatCity implements Rooftops {
   private run: { ms: number; t: number; from: number; to: number; end: () => void } | null = null;
   constructor(readonly canvas: HTMLCanvasElement) {
     this.pen = canvas.getContext('2d')!;
+    canvas.style.color = 'var(--road)'; // the page goes on below in the same colour
   }
   get catX(): number {
     return this.x;
@@ -176,7 +177,7 @@ export class FlatCity implements Rooftops {
           );
         }
     });
-    pen.fillStyle = '#565b5f';
+    pen.fillStyle = getComputedStyle(this.canvas).color;
     pen.fillRect(0, up(-0.1), w, h);
     const low = data.roofs.find((roof) => roof.low);
     if (low && this.showFish) {
