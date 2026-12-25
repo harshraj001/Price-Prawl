@@ -126,7 +126,14 @@ async function ownHistory(env: Bindings, user: string): Promise<Map<string, Prod
   return out;
 }
 
-export async function addWatch(env: Bindings, user: string, key: string, target: number): Promise<void> {
+export async function addWatch(
+  env: Bindings,
+  user: string,
+  key: string,
+  target: number,
+  start?: number,
+  paused = false,
+): Promise<void> {
   const product = await env.DB.prepare('SELECT price FROM products WHERE key = ?').bind(key).first<{ price: number }>();
   if (!product) throw new Oops(404, { code: 'not-found', error: 'Open that product first, then track it.' });
   if (target >= product.price)
@@ -137,9 +144,9 @@ export async function addWatch(env: Bindings, user: string, key: string, target:
   if ((count?.n ?? 0) >= 60)
     throw new Oops(409, { code: 'bad-input', error: 'Your list is full. Remove something to make room.' });
   await env.DB.prepare(
-    `INSERT INTO watches (user_id, key, start, target, added_at) VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT (user_id, key) DO UPDATE SET target = excluded.target, paused = 0, caught_at = NULL`,
+    `INSERT INTO watches (user_id, key, start, target, paused, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (user_id, key) DO UPDATE SET target = excluded.target, paused = excluded.paused, caught_at = NULL`,
   )
-    .bind(user, key, product.price, target, Date.now())
+    .bind(user, key, start ?? product.price, target, paused ? 1 : 0, Date.now())
     .run();
 }

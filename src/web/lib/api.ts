@@ -1,5 +1,7 @@
 import { QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { today } from '../../shared/days';
 import type { Daily, Deal, Hit, ListView, Me, Problem, ProductView, Verdict } from '../../shared/types';
+import { toast } from '../ui/toast';
 
 /** Carries the words the server chose, which are always fit to show. */
 export class ApiError extends Error {
@@ -97,7 +99,8 @@ export const examplesQuery = queryOptions({
 export const dailyQuery = queryOptions({
   queryKey: ['daily'],
   queryFn: () => firstCall<Daily>('/daily'),
-  refetchOnReconnect: (query) => !query.state.data, // it mustn't change in the middle of a game
+  refetchOnReconnect: (query) => !query.state.data,
+  refetchOnWindowFocus: (query) => !!query.state.data && query.state.data.day !== today() && 'always',
 });
 export const meQuery = queryOptions({
   queryKey: ['me'],
@@ -113,11 +116,14 @@ export const listQuery = queryOptions({
 });
 export const findKey = (q: string) => call<{ key: string }>(`/find?q=${encodeURIComponent(q)}`);
 
-/** Any change to someone's list refreshes everything that shows it. */
-export function useChange<T, A>(run: (input: A) => Promise<T>) {
+/** Any change to someone's list refreshes everything that shows it. If it fails they hear about it, wherever they are by then. */
+export function useChange<T, A>(run: (input: A) => Promise<T>, quiet = false) {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: run,
+    onError: (error) => {
+      if (!quiet) toast(problemOf(error).error);
+    },
     onSettled: () =>
       Promise.all([cache.invalidateQueries({ queryKey: ['list'] }), cache.invalidateQueries({ queryKey: ['me'] })]),
   });

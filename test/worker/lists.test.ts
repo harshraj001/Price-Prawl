@@ -114,6 +114,19 @@ describe('a price drop', () => {
     expect(watch).toMatchObject({ price: 700, inStock: false, caught: false });
     expect(Date.now() - watch!.checkedAt).toBeLessThan(60_000);
   });
+  it('comes back as it was when a removal is undone', async () => {
+    const who = await tracking();
+    await who.ask(`/list/${KEY}`, { method: 'PATCH', body: { paused: true } });
+    const [before] = (await list(who)).watches;
+    await who.ask(`/list/${KEY}`, { method: 'DELETE' });
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 950 });
+    await env.DB.prepare('UPDATE products SET price = 950 WHERE key = ?').bind(KEY).run();
+    await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target: 800, start: before!.start, paused: true } });
+    expect((await list(who)).watches[0]).toMatchObject({ target: 800, start: 1000, paused: true, caught: false });
+    // Asking for a price again always wakes it up
+    await who.ask(`/list/${KEY}`, { method: 'PUT', body: { target: 700 } });
+    expect((await list(who)).watches[0]).toMatchObject({ target: 700, start: 1000, paused: false });
+  });
   it('stays quiet above the target', async () => {
     await tracking();
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 801 });

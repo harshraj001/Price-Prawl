@@ -95,9 +95,13 @@ export async function switchTo(c: C, user: string): Promise<User> {
   c.set('user', now);
   return now;
 }
-export async function signOut(c: C): Promise<void> {
+export async function signOut(c: C, device = ''): Promise<void> {
   const user = c.get('user');
-  if (user) await c.env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(user.session).run();
+  if (user)
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(user.session),
+      c.env.DB.prepare('DELETE FROM pushes WHERE endpoint = ? AND user_id = ?').bind(device, user.id),
+    ]);
   deleteCookie(c, COOKIE, { path: '/', secure: true });
 }
 export async function forget(c: C): Promise<void> {
