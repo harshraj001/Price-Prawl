@@ -56,8 +56,9 @@ document.addEventListener('visibilitychange', run);
 
 function load(): Promise<CatStage | null> {
   loading ??= import('./CatStage')
-    .then(async ({ CatStage: Stage, canDraw, growStrands }) => {
+    .then(async ({ CatStage: Stage, canDraw, growStrands, loadModel }) => {
       if (!canDraw()) return null;
+      if (current) loadModel(current.pose).catch(() => {}); // on its way while the fur is made
       await breathe();
       await growStrands();
       await breathe();
