@@ -11,8 +11,8 @@ interface Props {
   cat?: boolean;
   grow?: string | number;
   className?: string;
-  /** `came` is false when the cat couldn't be loaded. The street works without it. */
-  onReady?: (city: Rooftops | null, came: boolean) => void;
+  /** Says whether the cat came along, since the street works without it. Without a city and an answer, it's leaving. */
+  onReady?: (city: Rooftops | null, came?: boolean) => void;
   children?: React.ReactNode;
 }
 
@@ -35,8 +35,12 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
     // The page itself comes first. The street can wait for a quiet moment
     const wait = setTimeout(() => void begin(), 60);
     const begin = async () => {
-      const next = await loadCity();
+      const next = await loadCity().catch(() => null);
       if (gone || !host.current) return;
+      if (!next) {
+        ready.current?.(null, false);
+        return;
+      }
       held = next;
       next.onStep = null;
       next.leave();
@@ -77,7 +81,7 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
       gone = true;
       clean();
       clearTimeout(wait);
-      ready.current?.(null, false);
+      ready.current?.(null);
       if (held && host.current?.contains(held.canvas)) {
         held.stop();
         held.canvas.remove();
