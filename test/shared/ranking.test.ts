@@ -80,6 +80,16 @@ describe('the best results come first', () => {
     const names = ['Samsung Galaxy S24 Ultra 5G', 'Samsung Galaxy S24 FE 5G', 'Samsung S24 5G AI Smartphone'];
     expect(order('samsung s24', ...names)).toEqual([names[2], names[0], names[1]]);
     expect(order('s24 ultra', ...names)[0]).toBe(names[0]);
+    expect(order('iphone 16 pro', 'Apple iPhone 16 Pro Max', 'Apple iPhone 16 Pro')[0]).toBe('Apple iPhone 16 Pro');
+    expect(order('iphone 16 pro', 'Apple iPhone 16, works with AirPods Pro', 'Apple iPhone 16 Pro')[0]).toBe(
+      'Apple iPhone 16 Pro',
+    );
+  });
+  it('takes an iPhone for a phone, but not a phone for an iPhone', () => {
+    const phones = ['REDMI Note 15 Pro+ 5G (16 GB RAM)', 'OnePlus 13 5G', 'Apple iPhone 16 Pro', 'boAt Headphones'];
+    expect(order('iphone 16 pro', ...phones)[0]).toBe('Apple iPhone 16 Pro');
+    expect(order('phone', ...phones)).toEqual(phones);
+    expect(order('mens watch', 'Titan Women Watch', 'Titan Men Watch')[0]).toBe('Titan Men Watch');
   });
   it('reads words that are written together, or apart', () => {
     expect(order('airtag', 'Smart Tracker', 'Apple Air Tag 4 Pack')[0]).toBe('Apple Air Tag 4 Pack');
@@ -103,8 +113,31 @@ describe('a price limit', () => {
     expect(limitOf('earbuds under 2000')).toBe(2000);
     expect(limitOf('phone below ₹15,000')).toBe(15000);
     expect(limitOf('laptop upto rs. 50k')).toBe(50000);
+    expect(limitOf('laptop under 1 lakh')).toBe(100_000);
+    expect(limitOf('laptop under ₹1.5L')).toBe(150_000);
+    expect(limitOf('phone under 15 thousand')).toBe(15_000);
+    expect(limitOf('phone under 1,00,000')).toBe(100_000);
+    expect(limitOf('phone under 20 000')).toBe(20_000);
+    expect(limitOf('phone under 25.5k')).toBe(25_500);
     expect(limitOf('under armour shoes')).toBeNull();
     expect(limitOf('iphone 16')).toBeNull();
+  });
+  it("isn't a size, an age or a discount", () => {
+    for (const q of [
+      'washing machine up to 8 kg',
+      'tv under 43 inch',
+      'ac under 1.5 ton',
+      'charger up to 65w',
+      'toys for kids under 5 years',
+      'power bank up to 20000mah',
+      'shoes up to 50% off',
+      'toys for under 5',
+    ])
+      expect(limitOf(q), q).toBeNull();
+  });
+  it('never leaves nothing', () => {
+    const hits = [{ name: 'Apple MacBook Air', price: 99900 }];
+    expect(bestFirst('macbook under 20000', hits)).toEqual(hits);
   });
   it('leaves out what costs more', () => {
     const hits = [
@@ -120,6 +153,8 @@ describe('better words for the source', () => {
     expect(betterWords('Apple AirPods')).toBe('Apple AirPods');
     expect(betterWords('fridge 200 l')).toBe('refrigerator 200 l');
     expect(betterWords('iphone 16')).toBe('iphone 16');
+    expect(betterWords('lego constructor set')).toBe('lego constructor set');
+    expect(betterWords('constructor')).toBe('constructor');
     expect(betterWords('airpods case')).toBe('airpods case');
     expect(betterWords('Cooler')).toBe('room air cooler');
     expect(betterWords('cooler master fan')).toBe('cooler master fan');
