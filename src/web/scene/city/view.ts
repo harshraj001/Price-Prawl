@@ -1,8 +1,14 @@
 /** The camera: how many units tall the picture is, and where its bottom edge sits. */
 export const VIEW = { high: 10, floor: -1.15, eye: 10, dist: 22 };
 
-/** Where the game's run starts and ends, from 0 to 1. */
-export const RUN = { from: 0.015, to: 0.985 };
+/** Where the game's run starts and ends, from 0 to 1. The whole cat fits beside both, also on a narrow phone. */
+export const RUN = { from: 0.12, to: 0.89 };
+
+/**
+ * Where the mist ahead of the cat begins. `x` is the cat's place, from 0 to 1. The answer and `aspect` count in heights of the picture.
+ * It leaves the cat's nose and a little of the road clear, so that there is something to decide on.
+ */
+export const mistFrom = (x: number, aspect: number): number => x * aspect + 0.17 + 0.03 * aspect;
 
 /**
  * Prices are measured on the front walls, at z = 0. This says where something nearer or further away has to be

@@ -72,6 +72,7 @@ export function CatSpot({ mood, answer = 'buy', className = '' }: { mood: Mood; 
       className={`cat ${pose} ${className}`}
       aria-label={`Stroke ${name}`}
       data-cat={presence}
+      data-sky={answer}
       onPointerMove={(event) => {
         const cat = catAt(spot.current);
         if (!cat?.stroke(event.clientX, event.clientY)) return;
@@ -93,6 +94,11 @@ export function CatSpot({ mood, answer = 'buy', className = '' }: { mood: Mood; 
       }}
     >
       <img src={catPicture(coat, LOOKS[mood] ?? 'idle')} alt="" decoding="sync" fetchPriority="high" />
+      <svg className="tint" width="0" height="0" aria-hidden="true">
+        <filter id="moonlight" colorInterpolationFilters="sRGB">
+          <feColorMatrix values=".81 0 0 0 0  0 .94 0 0 0  0 0 1.16 0 0  0 0 0 1 0" />
+        </filter>
+      </svg>
     </button>
   );
 }

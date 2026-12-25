@@ -1,7 +1,7 @@
 import { Group, Mesh, PlaneGeometry } from 'three';
 import type { Cat } from '../cat/Cat';
 import { softShadow } from './shaders';
-import { RUN, seenAt } from './view';
+import { RUN, seenAt, VIEW } from './view';
 
 export interface Ground {
   /** How many units wide the view is. */
@@ -13,6 +13,9 @@ export interface Ground {
 /** On a wide roof the cat keeps back from the edge. Beside a taller wall it walks along the ledge in front of it. */
 const BACK = -0.5,
   LEDGE = 0.34;
+/** How far above the roof it drops in, and the room it needs under the top of the picture. */
+const DROP = 1.6,
+  TALL = 2.6;
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 /** Moves the cat over the roofs: it runs to a goal, jumps up to higher roofs and drops onto lower ones. */
@@ -45,7 +48,9 @@ export class Walker {
   /** Drops in from a little above the roof. */
   enter(x: number): void {
     this.x = this.goal = x;
-    this.y = this.ground.roofAt(x) + (this.still ? 0 : 1.6);
+    const roof = this.ground.roofAt(x),
+      room = VIEW.floor + VIEW.high - TALL - roof;
+    this.y = roof + (this.still ? 0 : Math.max(0, Math.min(DROP, room)));
     this.rise = 0;
     this.facing = -1;
     this.crouch = 0;

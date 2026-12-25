@@ -7,7 +7,18 @@ import { shortName } from '../../shared/names';
 import type { Daily, DailyRound } from '../../shared/types';
 import { call, dailyQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
-import { plan, seedOf } from '../lib/roofs';
+import {
+  CAUGHT,
+  countDay,
+  daysInARow,
+  keepGoing,
+  read,
+  scoreOf,
+  scoresSoFar,
+  streetOf,
+  untilTomorrow,
+  write,
+} from '../lib/pounce';
 import { useCalm, useSettings } from '../lib/settings';
 import type { Rooftops } from '../scene/city/live';
 import { CatSpot } from '../ui/CatSpot';
@@ -27,20 +38,8 @@ interface Played {
   /** How many people had played, with this one. Missing until the score has been sent. */
   plays?: number;
 }
-const load = (): Played | null => {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED) ?? 'null') as Played | null;
-  } catch {
-    return null;
-  }
-};
-const keep = (played: Played) => {
-  try {
-    localStorage.setItem(SAVED, JSON.stringify(played));
-  } catch {
-    /* the game still works */
-  }
-};
+const load = (): Played | null => read<Played>(SAVED);
+const keep = (played: Played) => write(SAVED, played);
 const sending = new Map<number, Promise<Played | null>>();
 /** One request at a time, or somebody who leaves and comes back meanwhile would count twice. */
 const sendScore = (played: Played): Promise<Played | null> => {
@@ -66,7 +65,7 @@ const average = (scores: number[]): number =>
 const rank = (score: number): string =>
   score >= 90 ? 'Rooftop legend' : score >= 70 ? 'Alley cat' : score >= 45 ? 'House cat' : 'Sleepy kitten';
 const cheer = (score: number): string =>
-  score >= 97 ? 'Perfect!' : score >= 70 ? 'Nice catch!' : score >= 40 ? 'Close!' : 'Missed it!';
+  score >= 97 ? 'Perfect!' : score >= 70 ? 'Nice catch!' : score >= CAUGHT ? 'Close!' : 'Missed it!';
 
 export function Play() {
   const { data: latest, isPending, error, refetch } = useQuery(dailyQuery),
@@ -123,6 +122,7 @@ export function Play() {
           setAgain(true);
         }}
         onNew={latest && latest.day > data.day && latest.rounds.length ? () => setBegun(null) : null}
+        onDue={() => void refetch()}
       />
     );
   return (
@@ -130,16 +130,24 @@ export function Play() {
       key={`${again ? 'again' : 'first'}-${data.day}`}
       rounds={data.rounds}
       number={data.number}
+      before={again ? [] : scoresSoFar(data.day, data.rounds.length)}
       onBegin={() => setBegun(data)}
+      onScore={(scores) => {
+        if (again) return;
+        if (scores.length < data.rounds.length) keepGoing({ day: data.day, scores });
+        else {
+          keep({ day: data.day, scores, better: null });
+          countDay(data.day);
+          keepGoing(null);
+        }
+      }}
       onEnd={(scores) => {
         if (again) {
           toast(`${average(scores)}% this time. Your first score is the one that counts.`);
           setAgain(false);
           return;
         }
-        const result: Played = { day: data.day, scores, better: null };
-        keep(result);
-        setPlayed(result);
+        setPlayed({ day: data.day, scores, better: null });
       }}
     />
   );
@@ -149,12 +157,17 @@ type Stage = 'ready' | 'running' | 'landed';
 function Game({
   rounds,
   number,
+  before,
   onBegin,
+  onScore,
   onEnd,
 }: {
   rounds: DailyRound[];
   number: number;
+  /** Rounds played before the page was left. The game goes on after them. */
+  before: number[];
   onBegin: () => void;
+  onScore: (scores: number[]) => void;
   onEnd: (scores: number[]) => void;
 }) {
   const { name } = useSettings(),
@@ -162,9 +175,9 @@ function Game({
     [cat, setCat] = useState<'coming' | 'here' | 'lost'>('coming'),
     [attempt, setAttempt] = useState(0),
     changed = useRef(0),
-    [round, setRound] = useState(0),
+    [round, setRound] = useState(before.length),
     [stage, setStage] = useState<Stage>('ready'),
-    [scores, setScores] = useState<number[]>([]),
+    [scores, setScores] = useState(before),
     [told, setTold] = useState({ title: 'Pounce!', text: '' }),
     [side, setSide] = useState(''),
     city = useRef<Rooftops | null>(null),
@@ -173,19 +186,16 @@ function Game({
     spoken = useRef(0),
     button = useRef<HTMLButtonElement>(null);
   const now = rounds[round]!,
+    called = shortName(now.name, 44),
     last = round === rounds.length - 1,
-    street = useMemo(
-      () => plan(now.history, 180, now.history.at(-1)![1], [], { seed: seedOf(now.name), kites: 2 }),
-      [now],
-    );
+    street = useMemo(() => streetOf(now), [now]);
 
   const tell = useCallback(
     (x: number) => {
-      const { day, price } = street.priceAt(x);
-      if (live.current && price !== null)
-        live.current.innerHTML = `<b class="num">${rupees(price)}</b><span>${showDay(day)}</span>`;
+      const { day, price } = street.at(x);
+      if (live.current) live.current.innerHTML = `<b class="num">${rupees(price)}</b><span>${showDay(day)}</span>`;
       // For a screen reader: about as often as it can say a price
-      if (aloud.current && price !== null && performance.now() - spoken.current > 1100) {
+      if (aloud.current && performance.now() - spoken.current > 1100) {
         spoken.current = performance.now();
         aloud.current.textContent = rupees(price);
       }
@@ -198,15 +208,17 @@ function Game({
       if (!roofs) return;
       roofs.pounce();
       roofs.showFish = true;
-      const { day, price } = street.priceAt(late ? 0.999 : roofs.catX),
-        paid = price ?? now.high,
-        score = Math.max(0, Math.min(100, Math.round(((now.high - paid) / Math.max(1, now.high - now.low)) * 100)));
-      setScores((before) => [...before, score]);
+      roofs.liftMist();
+      const { day, price: paid } = street.at(roofs.catX),
+        score = scoreOf(now, paid),
+        next = [...scores, score];
+      setScores(next);
+      onScore(next);
       setStage('landed');
       if (aloud.current) aloud.current.textContent = '';
       setSide(roofs.catX > 0.5 ? ' left' : ' right'); // keep the picture off the cat
       buzz([15, 30, 25]);
-      chime(score >= 60 ? 'win' : 'miss');
+      chime(score >= CAUGHT ? 'win' : 'miss');
       setTold({
         title: cheer(score),
         text:
@@ -214,7 +226,7 @@ function Game({
             ? `${rupees(paid)} on ${showDay(day)}. That's the lowest it got.`
             : `${late ? 'You waited until the end and paid' : 'You paid'} ${rupees(paid)}. The fish was at ${rupees(now.low)}, ${rupees(paid - now.low)} less.`,
       });
-      if (score >= 60) {
+      if (score >= CAUGHT) {
         const box = roofs.canvas.getBoundingClientRect();
         burst([box.left + roofs.catX * box.width, box.top + roofs.catTop + 30], ['fish', 'heart', 'star'], 18);
       }
@@ -224,7 +236,7 @@ function Game({
       }
       if (!roofs.running) roofs.draw(0);
     },
-    [street, now, calm],
+    [street, now, calm, scores, onScore],
   );
   useEffect(() => {
     changed.current = performance.now();
@@ -297,21 +309,25 @@ function Game({
               {told.text ||
                 (cat === 'lost' && `${name} couldn't get up here. Check your connection and try again.`) || (
                   <>
-                    {round ? `Round ${round + 1}: ` : `${name} runs through half a year of real prices. First up: `}
-                    {shortName(now.name, 56)}. Tap when you think the price is at its lowest.
+                    {round ? `Round ${round + 1}: ` : 'Half a year of real prices lies ahead in the mist. First up: '}
+                    {called}
+                    {called.endsWith('…') ? '' : '.'} Tap when you think the price is at its lowest.
                   </>
                 )}
             </p>
             <div className="paws" role="img" aria-label={`Round ${round + 1} of ${rounds.length}`}>
               {rounds.map((_, i) => (
-                <i key={i} className={i < scores.length ? (scores[i]! >= 60 ? 'on' : 'miss') : ''}>
+                <i key={i} className={i < scores.length ? (scores[i]! >= CAUGHT ? 'on' : 'miss') : ''}>
                   <Paw />
                 </i>
               ))}
             </div>
           </div>
           <div
-            className="arena"
+            className={stage === 'landed' ? 'arena landed' : 'arena'}
+            onClick={() => {
+              if (stage === 'ready') act(); // not on touch, which may be the start of a scroll
+            }}
             onPointerDown={(event) => {
               if (stage === 'running') {
                 event.preventDefault();
@@ -372,14 +388,22 @@ function Result({
   played,
   onAgain,
   onNew,
+  onDue,
 }: {
   number: number;
   played: Played;
   onAgain: () => void;
   /** Set once the next day's game is there. */
   onNew: (() => void) | null;
+  /** Called while the next day's game should be there and isn't. */
+  onDue: () => void;
 }) {
   const score = average(played.scores),
+    [now, setNow] = useState(Date.now),
+    due = today(now) > played.day,
+    streak = daysInARow(played.day),
+    inARow = streak > 1 ? `${streak} days in a row` : '',
+    ask = useRef(onDue),
     card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (score >= 45 && card.current) {
@@ -391,8 +415,19 @@ function Result({
     }
     return undefined;
   }, [score]);
+  ask.current = onDue;
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (due && !onNew) ask.current();
+    }, 20_000);
+    return () => clearInterval(timer);
+  }, [due, onNew]);
   const share = async () => {
-    const text = `PricePrawl Pounce #${number}: ${score}%\n${played.scores.map((one) => (one >= 97 ? '🐟' : one >= 60 ? '🐾' : '💤')).join('')}\n${location.origin}/play`;
+    const paws = played.scores.map((one) => (one >= 97 ? '🐟' : one >= CAUGHT ? '🐾' : '💤')).join(''),
+      text = [`PricePrawl Pounce #${number}: ${score}%`, paws, inARow, `${location.origin}/play`]
+        .filter(Boolean)
+        .join('\n');
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
       else {
@@ -415,7 +450,7 @@ function Result({
               <h1 className="sum num">{score}%</h1>
               <b>{rank(score)}</b>
               <p>
-                of the possible savings, over {played.scores.length} rounds.
+                You caught {score}% of the possible savings in {played.scores.length} rounds.
                 {played.better
                   ? ` Better than ${played.better}% of today's players.`
                   : played.plays === 1
@@ -441,7 +476,14 @@ function Result({
               {onNew ? "Play today's game" : 'Play again'}
             </button>
           </div>
-          <p className="next">{onNew ? 'A new set of prices is ready.' : 'A new set of prices every day.'}</p>
+          <p className="next">
+            {inARow && <b>{inARow}. </b>}
+            {onNew
+              ? 'A new game is ready.'
+              : due
+                ? 'The next game is on its way.'
+                : `Next game in ${untilTomorrow(now)}.`}
+          </p>
         </div>
       }
     >

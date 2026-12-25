@@ -27,12 +27,13 @@ import { Fish } from './Fish';
 import { Kite } from './Kite';
 import { type Dice, dice, type Place } from './kit';
 import { catLight, type Sky } from './moods';
+import { Mist } from './Mist';
 import type { Moving } from './moving';
 import type { Bulb } from './props';
 import { farMaterial, glowMaterial, shared, solidMaterial } from './shaders';
 import { skyMaterial } from './sky';
 import { traffic } from './traffic';
-import { VIEW } from './view';
+import { RUN, VIEW } from './view';
 import { type Ground, Walker } from './Walker';
 import { wallMaterial } from './walls';
 
@@ -44,6 +45,8 @@ export interface CityData {
   /** Shops, a road and traffic below. True unless it's switched off. */
   street?: boolean;
   kites?: number;
+  /** Hides what's ahead of the cat, until `liftMist`. */
+  mist?: boolean;
 }
 
 /** Where kites fly, from 0 to 1 across. */
@@ -86,6 +89,7 @@ export class City implements Ground {
   private moving: Moving[] = [];
   private readonly walker = new Walker(this);
   private readonly fish = new Fish(this.glow);
+  private readonly mist = new Mist(this.shared, this.sky.uniforms['uCloud']!);
   private coming: Promise<Cat> | null = null;
   /** Someone asked for the cat to get ready, but the houses are still growing. */
   private expected = false;
@@ -129,7 +133,7 @@ export class City implements Ground {
     back.frustumCulled = false;
     back.renderOrder = -10;
     this.scene.add(back, this.sun, this.sun.target, this.fill, this.ambient);
-    this.scene.add(this.world, this.walker.body, this.fish.body);
+    this.scene.add(this.world, this.walker.body, this.fish.body, this.mist.body);
     // Phones take the graphics card away from sleeping tabs. Three.js puts everything back, and we draw it again
     canvas.addEventListener('webglcontextrestored', () => {
       renderer.shadowMap.needsUpdate = true;
@@ -220,6 +224,8 @@ export class City implements Ground {
 
   /** Builds a new street, and lets it grow out of the ground if asked. */
   set(data: CityData, animate = false): void {
+    if (!data.mist) this.mist.clear();
+    else if (data !== this.data) this.mist.close(); // the same street again keeps what's been seen of it
     this.data = data;
     this.measure();
     this.clear();
@@ -382,6 +388,9 @@ export class City implements Ground {
   pounce(): void {
     this.walker.pounce();
   }
+  liftMist(): void {
+    this.mist.lift();
+  }
 
   private step(dt: number): void {
     const { walker } = this;
@@ -398,6 +407,7 @@ export class City implements Ground {
     this.fish.update(this.time, this.across, this.showFish && this.grown === 1 && !caught);
     walker.still = this.still;
     if (walker.update(dt)) this.onStep?.(this.catX);
+    this.mist.update(dt, walker.here ? this.catX : RUN.from, this.across / VIEW.high, this.still);
   }
   private grow(dt: number): void {
     this.grown = this.still ? 1 : Math.min(1, this.grown + dt / GROWING);
@@ -451,6 +461,7 @@ export class City implements Ground {
     this.stop();
     this.cat?.dispose();
     this.fish.dispose();
+    this.mist.dispose();
     this.scene.traverse((thing) => {
       if (thing instanceof Mesh && !(thing instanceof SkinnedMesh)) thing.geometry.dispose();
     });
