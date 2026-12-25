@@ -1,22 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { shortName } from '../../shared/names';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { SHOPS } from '../../shared/shops';
 import type { Deal, Sale } from '../../shared/types';
+import type { Filters } from '../app';
 import { dealsQuery, salesQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useCalm, useSettings } from '../lib/settings';
-import { BigDeal, DealCard, lowest, SaleCard, Waiting } from '../ui/Cards';
+import { BigDeal, DealCard, isChecked, lowest, SaleCard, Waiting } from '../ui/Cards';
 import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
-import { Broken } from './Broken';
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-/** What is kept in the address, so Back finds the page as it was, and a link shows someone else the same. */
-export const DEAL_FILTERS = ['at', 'kind', 'shop', 'under', 'low', 'by'] as const;
-type Filters = Partial<Record<(typeof DEAL_FILTERS)[number], string>>;
 
 const LIMITS = [500, 1000, 2500, 5000, 10_000, 25_000];
 const money = (n: number): string => `₹${n.toLocaleString('en-IN')}`;
@@ -34,11 +32,15 @@ const ORDERS: Record<string, { label: string; sort?: (a: Deal | Sale, b: Deal | 
 const bestCatch = (deals: Deal[]): Deal | undefined =>
   deals.find((one) => one.trend && (one.ratings ?? 0) >= 100 && (one.rating ?? 0) >= 3.8) ??
   deals.find((one) => one.trend);
-const BRANDS = SHOPS.filter((shop) => shop.read === 'feed').length;
 const STEP = 24;
 /** How far someone had got in each list. Coming back from a product should find the same cards. */
 const unrolled = new Map<string, number>();
 
+/** How long ago the oldest of the prices was read. */
+function within(at: number): string {
+  const hours = Math.ceil((Date.now() - at) / 3_600_000);
+  return hours <= 1 ? 'in the last hour' : `in the last ${hours} hours`;
+}
 /** Each value with how many there are, most first. */
 function count(values: string[]): [string, number][] {
   const all = new Map<string, number>();
@@ -51,7 +53,7 @@ export function Deals() {
     calm = useCalm(),
     navigate = useNavigate(),
     filters = useSearch({ strict: false }) as Filters,
-    { at, kind = '', shop = '', under = '', low, by = 'best' } = filters,
+    { at, kind = '', shop = '', under = 0, low, by = 'best' } = filters,
     brands = at === 'brands',
     { data, isPending, error, refetch } = useQuery(dealsQuery),
     { data: sold, isPending: isSalePending, error: saleError, refetch: refetchSales } = useQuery(salesQuery),
@@ -64,7 +66,7 @@ export function Deals() {
     fits = (one: Deal | Sale, except?: keyof Filters) =>
       (except === 'kind' || !kind || one.group === kind) &&
       (except === 'shop' || !shop || one.shopName === shop) &&
-      (!under || one.price <= Number(under)) &&
+      (!under || one.price <= under) &&
       (!low || brands || (isDeal(one) && !!lowest(one))),
     found = all.filter((one) => fits(one)),
     sort = ORDERS[by]?.sort,
@@ -72,13 +74,18 @@ export function Deals() {
     // The day's best is shown large, unless someone is looking for something else
     plain = !brands && !kind && !shop && !under && !low && !sort,
     big = plain && sorted.length > 6 ? bestCatch(sorted.filter(isDeal)) : undefined,
-    rest = big ? sorted.filter((one) => one !== big) : sorted,
+    // Others say these have dropped. They have a place of their own until we've read them ourselves
+    reported = sorted.filter((one) => isDeal(one) && !isChecked(one)) as Deal[],
+    rest = sorted.filter((one) => one !== big && (!isDeal(one) || isChecked(one))),
     list = JSON.stringify(filters),
     [, redraw] = useState(0),
     shown = rest.slice(0, unrolled.get(list) ?? STEP),
     kinds = count(all.filter((one) => fits(one, 'kind')).map((one) => one.group)),
+    brandCount = new Set(sold?.sales.map((sale) => sale.shop)).size,
+    checkedCount = data?.deals.filter(isChecked).length ?? 0,
     shops = count(all.filter((one) => fits(one, 'shop')).map((one) => one.shopName)),
     lowCount = brands ? 0 : (data?.deals ?? []).filter((one) => lowest(one)).length,
+    pickFrom = shown.length ? shown : reported,
     waiting = brands ? isSalePending : isPending,
     failed = brands ? saleError && !sold : error && !data;
 
@@ -110,16 +117,16 @@ export function Deals() {
   );
   /** Runs along the cards like a wheel of fortune, slower and slower, then lands on one. */
   const choose = async () => {
-    if (picking.current || !shown.length) return;
+    if (picking.current || !pickFrom.length) return;
     const mine = (picking.current = ++runs.current);
     setWon(null);
-    const end = shown[Math.floor(Math.random() * shown.length)]!,
+    const end = pickFrom[Math.floor(Math.random() * pickFrom.length)]!,
       smooth: ScrollBehavior = calm ? 'auto' : 'smooth';
     grid.current?.scrollIntoView({ behavior: smooth, block: 'start' });
     if (!calm) {
-      const around = Math.min(shown.length, 8);
+      const around = Math.min(pickFrom.length, 8);
       for (let i = 0; i < 14; i++) {
-        setLit(shown[i % around]!.key);
+        setLit(pickFrom[i % around]!.key);
         buzz(5);
         chime('tap');
         await pause(70 + i * i * 1.6);
@@ -135,11 +142,11 @@ export function Deals() {
     if (card?.isConnected) {
       burst(middle(card), ['fish', 'heart'], 14);
       chime('win');
-      toast(`${name} picked this one`);
+      toast(`${name} picked ${shortName(end.name, 40)}`);
+      (card as HTMLElement).focus({ preventScroll: true });
     }
     picking.current = 0;
   };
-  if (error && !data && !sold) return <Broken error={error} retry={() => void refetch()} />;
   const state = (key: string) => (key === lit ? 'lit' : key === won ? 'won' : '');
   return (
     <Page
@@ -150,16 +157,18 @@ export function Deals() {
           <h1 className="big">{brands ? 'On sale at the brands' : 'Cheaper than usual today'}</h1>
           <p className="t">
             {brands
-              ? `Best sellers that ${BRANDS} brands have marked down in their own shops.`
-              : "Every drop is measured against the product's own normal price."}
+              ? `What ${brandCount || 'the'} brands have marked down in their own shops.`
+              : data && !checkedCount
+                ? `${name} hasn't checked a drop yet today. Here is what others report.`
+                : "Every drop is measured against the product's own usual price."}
             {!brands && data && data.known > data.deals.length * 1.5 && (
               <>
                 {' '}
-                {name} knows what {data.known.toLocaleString('en-IN')} popular things normally cost.
+                {name} knows what {data.known.toLocaleString('en-IN')} popular things usually cost.
               </>
             )}
           </p>
-          <button type="button" className="btn gold" onClick={() => void choose()}>
+          <button type="button" className="btn gold" disabled={!pickFrom.length} onClick={() => void choose()}>
             Let {name} pick
           </button>
           <div className="edge">
@@ -176,7 +185,7 @@ export function Deals() {
               aria-pressed={!brands}
               onClick={() => arrange({ at: '', kind: '', shop: '', low: '' })}
             >
-              Below usual price {data && <small>{data.deals.length}</small>}
+              Below usual price {checkedCount > 0 && <small>{checkedCount}</small>}
             </button>
             <button
               type="button"
@@ -193,15 +202,22 @@ export function Deals() {
             </p>
           )}
           {big && <BigDeal deal={big} label={`${name}'s best catch today`} />}
-          <div className="chips" role="group" aria-label="Kind">
+          <div className="chips all" role="group" aria-label="Kind">
             <button type="button" aria-pressed={!kind} onClick={() => arrange({ kind: '' })}>
               Everything
             </button>
-            {kinds.map(([label, many]) => (
-              <button type="button" key={label} aria-pressed={label === kind} onClick={() => arrange({ kind: label })}>
-                {label} <small>{many}</small>
-              </button>
-            ))}
+            {(kind && !kinds.some(([label]) => label === kind) ? [...kinds, [kind, 0] as const] : kinds).map(
+              ([label, many]) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={label === kind}
+                  onClick={() => arrange({ kind: label })}
+                >
+                  {label} <small>{many}</small>
+                </button>
+              ),
+            )}
           </div>
           <div className="sift">
             <Pick
@@ -210,10 +226,7 @@ export function Deals() {
               onPick={(value) => arrange({ by: value })}
               options={Object.entries(ORDERS)
                 .filter(([key]) => !brands || key !== 'liked')
-                .map(([key, { label }]) => [
-                  key,
-                  (brands && { best: 'Best sellers', off: 'Biggest cut' }[key]) || label,
-                ])}
+                .map(([key, { label }]) => [key, (brands && key === 'off' && 'Biggest cut') || label])}
             />
             <Pick
               label="Shop"
@@ -223,8 +236,8 @@ export function Deals() {
             />
             <Pick
               label="Price"
-              value={under}
-              onPick={(value) => arrange({ under: value })}
+              value={under ? String(under) : ''}
+              onPick={(value) => arrange({ under: Number(value) })}
               options={[['', 'Any price'], ...LIMITS.map((limit) => [String(limit), `Under ${money(limit)}`] as const)]}
             />
             {lowCount > 0 && (
@@ -256,14 +269,14 @@ export function Deals() {
                 <button
                   type="button"
                   className="btn ghost"
-                  onClick={() => arrange({ kind: '', shop: '', under: '', low: '' })}
+                  onClick={() => arrange({ kind: '', shop: '', under: 0, low: '' })}
                 >
                   Show everything
                 </button>
               )}
             </div>
           ) : (
-            <div className="grid" ref={grid}>
+            <div className="grid" ref={grid} hidden={!waiting && !shown.length}>
               {waiting ? (
                 <Waiting />
               ) : (
@@ -284,19 +297,36 @@ export function Deals() {
                 className="btn ghost"
                 onClick={() => {
                   unrolled.set(list, shown.length + STEP);
-                  redraw((n) => n + 1);
+                  flushSync(() => redraw((n) => n + 1));
+                  // The button may be gone now, and the first new card is where someone reads on
+                  (grid.current?.children[shown.length] as HTMLElement | undefined)?.focus({ preventScroll: true });
                 }}
               >
-                Show {Math.min(STEP, rest.length - shown.length)} more of {rest.length - shown.length}
+                {rest.length - shown.length > STEP
+                  ? `Show ${STEP} more of ${rest.length - shown.length}`
+                  : `Show the last ${rest.length - shown.length}`}
               </button>
             </p>
           )}
-          {!brands && data && data.at > 0 && sorted.length > 0 && (
+          {shown.length > 0 && !waiting && (
             <p className="cap">
-              This list was made at{' '}
-              {new Date(data.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Prices can
-              change, so open one to see what it costs now.
+              These prices were read {within(Math.min(...rest.map((one) => one.checkedAt)))}. Open one to see what it
+              costs now.
             </p>
+          )}
+          {!brands && reported.length > 0 && (
+            <div className="reported">
+              <h2 className="mid">Reported drops, not checked yet</h2>
+              <p className="lead">
+                These are said to be below their average. {name} hasn't read their prices yet, so some may be over. Open
+                one and you'll both know.
+              </p>
+              <div className="grid" ref={shown.length ? undefined : grid}>
+                {reported.map((one) => (
+                  <DealCard deal={one} key={one.key} className={state(one.key)} />
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </section>

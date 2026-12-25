@@ -12,7 +12,8 @@ export function sketch(history: Stretch[], now: number): string {
   return Array.from({ length: STEPS }, (_, i) => {
     const some = days.slice(i * EACH, (i + 1) * EACH).filter((day): day is number => day !== null);
     if (!some.length) return '.';
-    const price = i === STEPS - 1 ? some.at(-1)! : Math.min(...some); // it ends at today's price
+    // The middle one of the five, so one cheap day doesn't look like a cheap week. The line ends at today's price
+    const price = i === STEPS - 1 ? some.at(-1)! : [...some].sort((a, b) => a - b)[some.length >> 1]!;
     return (room ? Math.round(((price - low) / room) * 35) : 0).toString(36);
   }).join('');
 }

@@ -32,7 +32,7 @@ export function Trend({ deal: { trend, low, high, usual, price } }: { deal: Deal
   return (
     <div className="trend" role="img" aria-label={`Half a year of prices, from ${rupees(low)} to ${rupees(high)}`}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path className="under" d={area} />
+        <path className="fill" d={area} />
         <path className="usual" d={`M0 ${y(Math.min(1, Math.max(0, (usual - low) / (high - low))))}H100`} />
         <path className="line" d={line} />
       </svg>

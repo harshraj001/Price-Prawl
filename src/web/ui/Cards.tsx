@@ -40,19 +40,29 @@ const Stars = ({ of: { rating, ratings } }: { of: Deal }) =>
     <span className="stars">
       <StarIcon />
       {rating.toFixed(1)}
-      {ratings ? ` (${short(ratings)})` : ''}
-      <span className="sr"> out of 5{ratings ? `, from ${ratings} ratings` : ''}</span>
+      {ratings ? <span aria-hidden="true"> ({short(ratings)})</span> : null}
+      <span className="sr"> out of 5{ratings ? `, from ${ratings.toLocaleString('en-IN')} ratings` : ''}</span>
     </span>
   ) : null;
 const short = (n: number): string =>
   n.toLocaleString('en-IN', { notation: 'compact', maximumFractionDigits: n < 10_000 ? 1 : 0 });
 
+/** Whether we have read its price record ourselves. Until then we only have someone else's word for it. */
+export const isChecked = ({ days }: Deal): boolean => days !== null;
+
 export function DealCard({ deal, className = '' }: { deal: Deal; className?: string }) {
   const best = lowest(deal);
   return (
-    <Card hit={deal} className={className} flag={`${deal.off}% below usual`} note={best}>
+    <Card
+      hit={deal}
+      className={`${isChecked(deal) ? '' : 'sale'} ${className}`}
+      flag={isChecked(deal) ? `${deal.off}% below usual` : 'Reported drop'}
+      note={best}
+    >
       <Trend deal={deal} />
-      <Shop of={deal}>usually {rupees(deal.usual)}</Shop>
+      <Shop of={deal}>
+        {isChecked(deal) ? 'usually' : 'average'} {rupees(deal.usual)}
+      </Shop>
       <Stars of={deal} />
     </Card>
   );
@@ -76,13 +86,7 @@ export function SaleCard({ sale, className = '' }: { sale: Sale; className?: str
 export function BigDeal({ deal, label, className = '' }: { deal: Deal; label: string; className?: string }) {
   const best = lowest(deal);
   return (
-    <Link
-      to="/p/$key"
-      params={{ key: deal.key }}
-      preload="intent"
-      className={`bigdeal ${className}`}
-      data-key={deal.key}
-    >
+    <Link to="/p/$key" params={{ key: deal.key }} className={`bigdeal ${className}`} data-key={deal.key}>
       <div className="pic">
         <Photo src={deal.image} px={760} now />
       </div>
@@ -90,13 +94,13 @@ export function BigDeal({ deal, label, className = '' }: { deal: Deal; label: st
         <p className="ribbon">{label}</p>
         <h2>{shortName(deal.name, 90)}</h2>
         <p className="p num">{rupees(deal.price)}</p>
-        <p className="why">
-          <b>{deal.off}% below usual.</b> It normally costs {rupees(deal.usual)}, so you save{' '}
+        <p className="because">
+          <b>{deal.off}% below usual.</b> It usually costs {rupees(deal.usual)}, so you save{' '}
           {rupees(deal.usual - deal.price)}.
         </p>
         <Trend deal={deal} />
         {deal.trend && (
-          <p className="ends" aria-hidden="true">
+          <p className="dates" aria-hidden="true">
             <span>Six months ago</span>
             <span>Today</span>
           </p>
@@ -120,7 +124,8 @@ const Shop = ({ of, children }: { of: Hit; children: ReactNode }) => (
   <small>
     <ShopLogo of={of.shopName} />
     <span>
-      {of.shopName}, {children}
+      <span className="seller">{of.shopName}, </span>
+      {children}
     </span>
   </small>
 );
@@ -129,6 +134,7 @@ export function Card({
   flag,
   note,
   className = '',
+  preload,
   children,
 }: {
   hit: Hit;
@@ -136,10 +142,18 @@ export function Card({
   /** Something good to say about it, below the picture. */
   note?: string | null;
   className?: string;
+  /** Off where most products are new to us, because loading one early is a question to the price source. */
+  preload?: false;
   children?: ReactNode;
 }) {
   return (
-    <Link to="/p/$key" params={{ key: hit.key }} preload="intent" className={`card ${className}`} data-key={hit.key}>
+    <Link
+      to="/p/$key"
+      params={{ key: hit.key }}
+      {...(preload === false && { preload })}
+      className={`card ${className}`}
+      data-key={hit.key}
+    >
       <div className="pic">
         <Photo src={hit.image} px={480} />
         {flag && <span className="off">{flag}</span>}
