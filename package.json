@@ -28,6 +28,7 @@
     "db:live": "wrangler d1 migrations apply price-prawl --remote",
     "deploy": "npm run build && npm run db:live && wrangler deploy",
     "pictures": "node tools/pictures.mjs",
+    "readme": "node tools/readme.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check src test tools README.md docs/ARCHITECTURE.md"
   },
@@ -54,6 +55,7 @@
     "oxlint": "^1.99.0",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
+    "sharp": "^0.35.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
