@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { tabTitle } from '../../shared/pages';
 import { problemOf, searchQuery } from '../lib/api';
 import { hasLink } from '../lib/links';
@@ -9,18 +9,23 @@ import { Card, Waiting } from '../ui/Cards';
 import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
 
+/** Shown first. The rest are one tap away, because the best matches come first. */
+const FIRST = 24;
+
 export function Find() {
-  const { q, shop = 'All' } = useSearch({ strict: false }) as { q: string; shop?: string },
+  const { q, shop = 'All', all } = useSearch({ strict: false }) as { q: string; shop?: string; all?: true },
     navigate = useNavigate(),
     { name } = useSettings(),
     { data, isFetching, error } = useQuery(searchQuery(q)),
-    [text, setText] = useState(q);
+    [text, setText] = useState(q),
+    grid = useRef<HTMLDivElement>(null),
+    opened = useRef(false);
   useEffect(() => setText(q), [q]);
   // Kept in the address, so Back finds it as it was
-  const setShop = (next: string) =>
+  const show = (next: string, all?: true) =>
     void navigate({
       to: '/find',
-      search: { q, ...(next !== 'All' && { shop: next }) },
+      search: { q, ...(next !== 'All' && { shop: next }), ...(all && { all }) },
       replace: true,
       resetScroll: false,
       viewTransition: false,
@@ -31,8 +36,14 @@ export function Find() {
       for (const hit of data?.hits ?? []) count.set(hit.shopName, (count.get(hit.shopName) ?? 0) + 1);
       return [...count].sort((a, b) => b[1] - a[1]);
     }, [data]),
-    shown = shop === 'All' ? hits : hits.filter((hit) => hit.shopName === shop),
+    found = shop === 'All' ? hits : hits.filter((hit) => hit.shopName === shop),
+    shown = all || found.length <= FIRST + 4 ? found : found.slice(0, FIRST),
     none = !isFetching && !error && hits.length === 0;
+  // The button is gone after a tap, so the keyboard goes on at the first new card
+  useEffect(() => {
+    if (all && opened.current) grid.current?.querySelectorAll('a')[FIRST]?.focus({ preventScroll: true });
+    opened.current = false;
+  }, [all]);
   const go = () => {
     const words = text.trim();
     if (hasLink(words)) void navigate({ to: '/', search: { q: words } });
@@ -85,20 +96,34 @@ export function Find() {
         <div className="wrap">
           {(shops.length > 1 || (isFetching && !data)) && (
             <div className="chips" role="group" aria-label="Shop">
-              <button type="button" aria-pressed={shop === 'All'} onClick={() => setShop('All')}>
+              <button type="button" aria-pressed={shop === 'All'} onClick={() => show('All')}>
                 All shops
               </button>
               {shops.map(([label, count]) => (
-                <button type="button" key={label} aria-pressed={shop === label} onClick={() => setShop(label)}>
+                <button type="button" key={label} aria-pressed={shop === label} onClick={() => show(label)}>
                   {label} <small>{count}</small>
                 </button>
               ))}
             </div>
           )}
           <h2 className="sr">Results</h2>
-          <div className="grid">
+          <div className="grid" ref={grid}>
             {isFetching && !data ? <Waiting /> : shown.map((hit) => <Card hit={hit} key={hit.key} />)}
           </div>
+          {shown.length < found.length && (
+            <p className="after">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  opened.current = true;
+                  show(shop, true);
+                }}
+              >
+                Show all {found.length}
+              </button>
+            </p>
+          )}
           {none && (
             <p className="lead">
               Looking for something to buy anyway? <Link to="/deals">See what's cheap today</Link>.
