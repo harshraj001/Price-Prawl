@@ -7,6 +7,7 @@ import {
   Quaternion,
   type ShaderMaterial,
   SkinnedMesh,
+  Sphere,
   Vector3,
 } from 'three';
 import { coatById } from './coats';
@@ -109,6 +110,7 @@ export class Cat {
     body.add(root);
     body.bind(skeleton);
     body.frustumCulled = false;
+    body.boundingSphere = new Sphere(); // Three.js would measure every hair to know what to draw first, and `renderOrder` says that already
     body.renderOrder = 2;
     this.group.add(body);
     this.pose = pose;
