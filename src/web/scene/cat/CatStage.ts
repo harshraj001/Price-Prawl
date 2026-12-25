@@ -4,7 +4,7 @@ import type { Light } from './light';
 import type { Mood } from './moods';
 import { prepare } from '../prepare';
 
-export { strandTexture } from './strands';
+export { growStrands } from './strands';
 
 export interface Framing {
   /** Height of the view in cat units. */ height: number;
@@ -19,8 +19,10 @@ export const FRAMES: Record<Pose, Framing> = {
   walk: { height: 3.3, ground: 0.09, x: 0.12, yaw: 0.95, eye: 1.4 },
 };
 
-/** Can this device draw the cat smoothly? If not, the page shows a picture of it. */
-export function canDraw(): boolean {
+let able: boolean | undefined;
+/** Can this device draw the cat smoothly? If not, the page shows a picture of it. Asking takes a moment, so the answer is kept. */
+export const canDraw = (): boolean => (able ??= tryDrawing());
+function tryDrawing(): boolean {
   try {
     const c = document.createElement('canvas'),
       gl = c.getContext('webgl2', { failIfMajorPerformanceCaveat: true });

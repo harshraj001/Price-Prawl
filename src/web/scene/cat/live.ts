@@ -56,10 +56,10 @@ document.addEventListener('visibilitychange', run);
 
 function load(): Promise<CatStage | null> {
   loading ??= import('./CatStage')
-    .then(async ({ CatStage: Stage, canDraw, strandTexture }) => {
+    .then(async ({ CatStage: Stage, canDraw, growStrands }) => {
       if (!canDraw()) return null;
       await breathe();
-      strandTexture();
+      await growStrands();
       await breathe();
       const canvas = document.createElement('canvas');
       canvas.className = 'live';
