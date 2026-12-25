@@ -7,7 +7,8 @@ import { change, useCalm, useDark, useSettings } from '../lib/settings';
 import { setCalm, setCoat } from '../scene/cat/live';
 import { catPicture } from './CatSpot';
 import { show, useOpen } from './Dialog';
-import { BellIcon, HalfMoon, Paw, SearchIcon, ShopIcon, TagIcon } from './icons';
+import { BellIcon, HalfMoon, SearchIcon, ShopIcon, TagIcon } from './icons';
+import { Mark } from './Logo';
 import { Toaster } from './toast';
 
 // Dialogs load after the page, so the first look is quick and the first click is too
@@ -51,9 +52,7 @@ export function Shell() {
       <header className="bar">
         <div className="wrap">
           <Link to="/" className="logo">
-            <span className="mark">
-              <Paw />
-            </span>
+            <Mark />
             Price-Prawl
           </Link>
           <nav aria-label="Main">
