@@ -258,7 +258,12 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
             }}
           >
             <CityView data={street.city} answer="buy" cat grow={round} onReady={ready} key={attempt} />
-            <div className={`ticker${stage === 'running' ? ' on' : ''}`} ref={live} aria-hidden="true" />
+            <div
+              className={`ticker${stage === 'running' ? ' on' : ''}`}
+              style={{ ['--longest' as string]: rupees(now.high).length }}
+              ref={live}
+              aria-hidden="true"
+            />
             {now.image && stage !== 'running' && (
               <div className={`prize${side}`}>
                 <Photo src={now.image} px={200} now />
