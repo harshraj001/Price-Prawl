@@ -46,12 +46,16 @@
     <script>
       // The chosen theme has to be known before the first frame, or the page flashes
       try {
-        const { theme } = JSON.parse(localStorage.getItem('prawl') || '{}');
+        const { theme, coat = 'calico' } = JSON.parse(localStorage.getItem('prawl') || '{}');
         if (theme) document.documentElement.dataset.theme = theme;
+        new Image().src = `/cats/${coat}-idle.webp`; // every page starts with it
       } catch {}
-      // A product's page needs its prices whatever happens. Asking now saves waiting for the scripts
-      const key = /^\/p\/([\w-]+)$/.exec(location.pathname)?.[1];
-      if (key) (window.asked = { key, answer: fetch('/api/products/' + key) }).answer.catch(() => {});
+      // These pages need their prices whatever happens. Asking now saves waiting for the scripts
+      const { pathname } = location,
+        path = /^\/p\/[\w-]+$/.test(pathname)
+          ? pathname.replace('/p/', '/products/')
+          : { '/deals': '/deals', '/play': '/daily' }[pathname];
+      if (path) (window.asked = { path, answer: fetch('/api' + path) }).answer.catch(() => {});
     </script>
   </head>
   <body>

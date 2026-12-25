@@ -8,9 +8,13 @@ import {
 } from '@tanstack/react-router';
 import { client, dealsQuery, productQuery, searchQuery } from './lib/api';
 import { Broken } from './pages/Broken';
+import { Deals } from './pages/Deals';
+import { Find } from './pages/Find';
 import { Home } from './pages/Home';
 import { Missing } from './pages/Missing';
+import { Play } from './pages/Play';
 import { Product } from './pages/Product';
+import { Shops } from './pages/Shops';
 import { Shell } from './ui/Shell';
 
 const text = (value: unknown): string =>
@@ -58,7 +62,7 @@ const routes = [
     loader: ({ deps }) => {
       if (deps.q.length > 1) void client.prefetchQuery(searchQuery(deps.q));
     },
-    component: lazyRouteComponent(() => import('./pages/Find'), 'Find'),
+    component: Find,
   }),
   createRoute({
     getParentRoute: () => root,
@@ -70,7 +74,7 @@ const routes = [
     loader: () => {
       void client.prefetchQuery(dealsQuery);
     },
-    component: lazyRouteComponent(() => import('./pages/Deals'), 'Deals'),
+    component: Deals,
   }),
   createRoute({
     getParentRoute: () => root,
@@ -80,12 +84,12 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/shops',
-    component: lazyRouteComponent(() => import('./pages/Shops'), 'Shops'),
+    component: Shops,
   }),
   createRoute({
     getParentRoute: () => root,
     path: '/play',
-    component: lazyRouteComponent(() => import('./pages/Play'), 'Play'),
+    component: Play,
   }),
   createRoute({
     getParentRoute: () => root,
