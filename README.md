@@ -92,4 +92,4 @@ To put your own copy online, create a D1 database, change its id and the address
 
 ## License
 
-[MIT](LICENSE). The typeface is [Anek Latin](https://github.com/EkType/Anek) by Ek Type, under the [SIL Open Font License](public/fonts/OFL.txt).
+[MIT](LICENSE), except for the shops' logos in [`public/logos`](public/logos). Those belong to the shops and are only there to name them. The typeface is [Anek Latin](https://github.com/EkType/Anek) by Ek Type, under the [SIL Open Font License](public/fonts/OFL.txt).
