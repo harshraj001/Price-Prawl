@@ -2,22 +2,25 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { calendar, rupees, today } from '../../shared/days';
+import { shortName } from '../../shared/names';
 import type { Product } from '../../shared/types';
 import { daysAtOrUnder, daysInWords, ENOUGH_DAYS, hasGaps, targets } from '../../shared/verdict';
-import { call, listQuery, problemOf, useChange } from '../lib/api';
+import { call, listQuery, useChange } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { useSettings } from '../lib/settings';
 import { Dialog } from './Dialog';
 import { PushButton } from './PushButton';
-import { toast } from './toast';
 
 const BARS = 24;
 /** Asks for a price, showing how often it really got there. */
 export function AskDialog({
   product,
+  named = false,
   onClose,
 }: {
   product: Pick<Product, 'key' | 'name' | 'price' | 'history'>;
+  /** Says which product it's about, where the page has more than one. */
+  named?: boolean;
   onClose: () => void;
 }) {
   const { name } = useSettings(),
@@ -53,7 +56,6 @@ export function AskDialog({
           if (cat) burst(middle(cat), ['fish', 'heart'], 14);
         }, 80);
       },
-      onError: (error) => toast(problemOf(error).error),
     });
 
   if (done)
@@ -78,6 +80,7 @@ export function AskDialog({
           save();
         }}
       >
+        {named && <p className="which">{shortName(product.name)}</p>}
         <div className="tgt num">{rupees(price)}</div>
         <p className="odds" aria-live="polite">
           {hits

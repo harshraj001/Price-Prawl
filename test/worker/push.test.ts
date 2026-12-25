@@ -124,6 +124,11 @@ describe('notifications', () => {
     await sendWaiting(bindings, 1);
     expect(heard('fine')).toBe(1);
   });
+  it('end with signing out, for this device only', async () => {
+    const who = await waiting('phone', 'laptop');
+    expect((await who.ask('/sign-out', { method: 'POST', body: { endpoint: `${AT}phone` } })).status).toBe(200);
+    expect((await env.DB.prepare('SELECT endpoint FROM pushes').all()).results).toEqual([{ endpoint: `${AT}laptop` }]);
+  });
   it('go to the ten newest devices', async () => {
     const who = await waiting();
     for (let i = 0; i < 12; i++) {

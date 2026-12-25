@@ -7,7 +7,7 @@ import { shortName } from '../../shared/names';
 import type { Product, Watch } from '../../shared/types';
 import { call, client, listQuery, meQuery, productQuery, problemOf, useChange } from '../lib/api';
 import { burst, buzz, chime, middle, roll } from '../lib/joy';
-import { turnOff } from '../lib/push';
+import { subscribed } from '../lib/push';
 import { useCalm, useSettings } from '../lib/settings';
 import { AskDialog } from '../ui/AskDialog';
 import { CatSpot } from '../ui/CatSpot';
@@ -45,8 +45,8 @@ export function List() {
     jar = useRef<HTMLElement>(null),
     total = useRef<HTMLDivElement>(null);
   const remove = useChange((key: string) => call(`/list/${key}`, { method: 'DELETE' })),
-    put = useChange(({ key, target }: { key: string; target: number }) =>
-      call(`/list/${key}`, { method: 'PUT', body: { target } }),
+    put = useChange(({ key, ...body }: { key: string; target: number; start?: number; paused?: boolean }) =>
+      call(`/list/${key}`, { method: 'PUT', body }),
     ),
     pause = useChange(({ key, paused }: { key: string; paused: boolean }) =>
       call(`/list/${key}`, { method: 'PATCH', body: { paused } }),
@@ -62,7 +62,8 @@ export function List() {
       }),
     ),
     undo = useChange((id: number) => call(`/purchases/${id}`, { method: 'DELETE' })),
-    read = useChange(() => call('/catches/read', { body: {} }));
+    read = useChange(() => call('/catches/read', { body: {} }), true),
+    wanted = useRef('');
   const watches = [...(data?.watches ?? [])].sort((a, b) => nearness(a) - nearness(b)),
     ready = watches.filter(isReady).length,
     awake = watches.filter((watch) => !watch.paused && !watch.caught && !isReady(watch)).length,
@@ -81,12 +82,14 @@ export function List() {
 
   const ask = async (key: string) => {
     setOpening(key);
+    wanted.current = key; // only the last one tapped gets the dialog
     try {
-      setAsking((await client.fetchQuery(productQuery(key))).product);
+      const { product } = await client.fetchQuery(productQuery(key));
+      if (wanted.current === key) setAsking(product);
     } catch (problem) {
-      oops(problem);
+      if (wanted.current === key) oops(problem);
     }
-    setOpening('');
+    if (wanted.current === key) setOpening('');
   };
   const got = (watch: Watch, at: Element) => {
     if (buy.isPending) return; // two quick taps are still one purchase
@@ -94,7 +97,6 @@ export function List() {
       before = data?.saved ?? 0,
       add = Math.max(0, Math.max(watch.price, watch.usual ?? watch.start) - watch.price);
     buy.mutate(watch, {
-      onError: oops,
       onSuccess: () => {
         burst(from, ['coin'], 14);
         buzz([10, 30, 10]);
@@ -107,12 +109,11 @@ export function List() {
   };
   const drop = (watch: Watch) =>
     remove.mutate(watch.key, {
-      onError: oops,
       onSuccess: () => {
         if (watch.target < watch.price)
           toast('Removed', {
             label: 'Undo',
-            run: () => put.mutate({ key: watch.key, target: watch.target }, { onError: oops }),
+            run: () => put.mutate({ key: watch.key, target: watch.target, start: watch.start, paused: watch.paused }),
           });
         else toast('Removed');
       },
@@ -184,13 +185,13 @@ export function List() {
                 opening={opening === watch.key}
                 buying={buy.isPending}
                 onAsk={() => void ask(watch.key)}
-                onPause={() => pause.mutate({ key: watch.key, paused: !watch.paused }, { onError: oops })}
+                onPause={() => pause.mutate({ key: watch.key, paused: !watch.paused })}
                 onRemove={() => drop(watch)}
                 onAgain={() =>
-                  put.mutate(watch, {
-                    onError: oops,
-                    onSuccess: () => toast(`Watching for ${rupees(watch.target)} again`),
-                  })
+                  put.mutate(
+                    { key: watch.key, target: watch.target },
+                    { onSuccess: () => toast(`Watching for ${rupees(watch.target)} again`) },
+                  )
                 }
                 onGot={(at) => got(watch, at)}
               />
@@ -278,7 +279,7 @@ export function List() {
                           type="button"
                           className="txt"
                           aria-label={`Remove ${shortName(one.name)}`}
-                          onClick={() => undo.mutate(one.id, { onError: oops })}
+                          onClick={() => undo.mutate(one.id)}
                         >
                           Remove
                         </button>
@@ -293,7 +294,7 @@ export function List() {
         </section>
       )}
       {me?.signedIn && <Leave />}
-      {asking && <AskDialog product={asking} onClose={() => setAsking(null)} />}
+      {asking && <AskDialog key={asking.key} product={asking} named onClose={() => setAsking(null)} />}
     </Page>
   );
 }
@@ -414,8 +415,10 @@ function Leave() {
   const leave = async (path: string, body: object, done: string) => {
     setBusy(true);
     try {
-      await turnOff().catch(() => {}); // or this device would keep hearing about a list it no longer has
-      await call(path, { body });
+      // This device shouldn't keep hearing about a list it no longer has. But only once it's really gone from here
+      const push = await subscribed().catch(() => null);
+      await call(path, { body: { ...body, ...(push && { endpoint: push.endpoint }) } });
+      await push?.unsubscribe().catch(() => {});
       setStep('no');
       client.removeQueries({ queryKey: ['list'] });
       void client.invalidateQueries({ queryKey: ['me'] });

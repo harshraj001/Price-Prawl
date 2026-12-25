@@ -173,11 +173,14 @@ api.get('/list', async (c) => {
   return c.json(user ? await getList(c.env, user.id) : { watches: [], catches: [], purchases: [], saved: 0 });
 });
 api.put('/list/:key', async (c) => {
-  const { target } = await body(c, z.object({ target: price })),
+  const { target, start, paused } = await body(
+      c,
+      z.object({ target: price, start: price.optional(), paused: z.boolean().optional() }), // the last two when a removal is undone
+    ),
     id = c.req.param('key');
   if (!isKey(id)) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
   const user = await needUser(c);
-  await addWatch(c.env, user.id, id, target);
+  await addWatch(c.env, user.id, id, target, start, paused);
   return c.json({ ok: true });
 });
 api.patch('/list/:key', async (c) => {
@@ -265,7 +268,8 @@ api.post('/move/use', async (c) => {
   return c.json({ ok: true });
 });
 api.post('/sign-out', async (c) => {
-  await signOut(c);
+  const { endpoint } = await body(c, z.object({ endpoint: z.string().max(1000).optional() }));
+  await signOut(c, endpoint);
   return c.json({ ok: true });
 });
 api.post('/forget', async (c) => {
