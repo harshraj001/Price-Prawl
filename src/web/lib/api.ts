@@ -65,19 +65,17 @@ export const client = new QueryClient({
 
 export type Example = Hit & { answer: Verdict['answer'] };
 /** What index.html asked for before any script was here. It's good for one answer. */
-function askedFor(key: string): Promise<Response> | undefined {
-  const page = globalThis as { asked?: { key: string; answer: Promise<Response> } | undefined },
+async function firstCall<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const page = globalThis as { asked?: { path: string; answer: Promise<Response> } | undefined },
     { asked } = page;
+  if (asked?.path !== path) return call<T>(path, signal && { signal });
   page.asked = undefined;
-  return asked?.key === key ? asked.answer : undefined;
+  return read<T>(await asked.answer);
 }
 export const productQuery = (key: string) =>
   queryOptions({
     queryKey: ['product', key],
-    queryFn: async ({ signal }) => {
-      const answer = askedFor(key);
-      return answer ? read<ProductView>(await answer) : call<ProductView>(`/products/${key}`, { signal });
-    },
+    queryFn: ({ signal }) => firstCall<ProductView>(`/products/${key}`, signal),
     refetchOnWindowFocus: true, // a tab can sleep for days and still say "now"
   });
 export const searchQuery = (q: string) =>
@@ -88,7 +86,7 @@ export const searchQuery = (q: string) =>
   });
 export const dealsQuery = queryOptions({
   queryKey: ['deals'],
-  queryFn: () => call<{ deals: Deal[]; at: number }>('/deals'),
+  queryFn: () => firstCall<{ deals: Deal[]; at: number }>('/deals'),
   refetchOnWindowFocus: true,
 });
 export const examplesQuery = queryOptions({
@@ -98,7 +96,7 @@ export const examplesQuery = queryOptions({
 });
 export const dailyQuery = queryOptions({
   queryKey: ['daily'],
-  queryFn: () => call<Daily>('/daily'),
+  queryFn: () => firstCall<Daily>('/daily'),
   refetchOnReconnect: (query) => !query.state.data, // it mustn't change in the middle of a game
 });
 export const meQuery = queryOptions({
