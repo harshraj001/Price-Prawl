@@ -1,5 +1,6 @@
 import { today } from '../shared/days';
-import { prepareGame, refreshDeals } from './daily';
+import { prepareGame } from './daily';
+import { refreshDeals } from './deals';
 import type { Bindings } from './env';
 import { writeNote } from './notes';
 import { sendWaiting } from './push';

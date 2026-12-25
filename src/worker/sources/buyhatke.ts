@@ -1,4 +1,5 @@
 import { parseDay, tidy } from '../../shared/days';
+import { cleanName } from '../../shared/names';
 import { isUsed, sameProduct } from '../../shared/same';
 import { shopForPos } from '../../shared/shops';
 import type { Coupon, Deal, Festival, Hit, Offer, Product, Stretch } from '../../shared/types';
@@ -21,19 +22,6 @@ export const safeUrl = (v: unknown): string => {
   } catch {
     return '';
   }
-};
-/** Listings often carry shop boilerplate such as "Buy X Online at Best Price | Flipkart.com". */
-export const cleanName = (s: string): string => {
-  const t = s
-    .replace(/&amp;/g, '&')
-    .replace(/&#x20;|&nbsp;/g, ' ')
-    .replace(/&#0?39;|&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const m = /^(.*?)\s*(?:[-|:]\s*Buy .*|Price in India.*|\|\s*[\w. ]+$|Online at (?:Best|Lowest) Price.*)$/i.exec(t);
-  const c = m && m[1]!.length > 12 ? m[1]! : t;
-  return c.slice(0, 240);
 };
 
 async function page(path: string, ttl = 300): Promise<Response> {
