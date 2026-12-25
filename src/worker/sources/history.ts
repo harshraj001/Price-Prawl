@@ -25,6 +25,18 @@ export const safeUrl = (v: unknown): string => {
     return '';
   }
 };
+/** The source signs some shop links with its own name, as a word the shop ignores. Any other word opens the same product. */
+export function shopUrl(v: unknown): string {
+  const link = safeUrl(v);
+  if (!link || !home()) return link;
+  const source = new URL(home()).hostname,
+    u = new URL(link);
+  u.pathname = u.pathname
+    .split('/')
+    .map((word) => (word.length > 4 && source.includes(word.toLowerCase()) ? 'item' : word))
+    .join('/');
+  return u.href;
+}
 
 async function page(path: string, ttl = 300): Promise<Response> {
   let r: Response;
@@ -129,7 +141,7 @@ export async function readProduct(pos: number, ip: number): Promise<Product> {
         shop: shopForPos(num(o?.pos ?? o?.position))?.name ?? text(o?.site_name).replace(/^www\./i, ''),
         name: cleanName(text(o?.prod)),
         price: Math.round(num(o?.price)),
-        url: safeUrl(o?.link),
+        url: shopUrl(o?.link),
         known: !!shopForPos(num(o?.pos ?? o?.position)),
         used: !!o?.refurbished_flag || isUsed(`${text(o?.link)} ${text(o?.prod)}`),
         same: sameProduct(text(p.name), text(o?.prod)),
@@ -177,7 +189,7 @@ export async function readProduct(pos: number, ip: number): Promise<Product> {
     name: cleanName(text(p.name)),
     shop: shop.id,
     shopName: shop.name,
-    url: shopLink(pos, text(p.pid), safeUrl(p.link)),
+    url: shopLink(pos, text(p.pid), shopUrl(p.link)),
     image: images[0] ?? '',
     images,
     price,
