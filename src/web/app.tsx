@@ -49,9 +49,10 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/find',
-    validateSearch: (search: Record<string, unknown>): { q: string; shop?: string } => ({
+    validateSearch: (search: Record<string, unknown>): { q: string; shop?: string; all?: true } => ({
       q: text(search['q']),
       ...(search['shop'] ? { shop: text(search['shop']) } : {}),
+      ...(search['all'] ? { all: true } : {}),
     }),
     loaderDeps: ({ search: { q } }) => ({ q }),
     loader: ({ deps }) => {
