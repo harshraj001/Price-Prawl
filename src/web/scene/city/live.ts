@@ -46,10 +46,13 @@ async function make(): Promise<Rooftops> {
     element.setAttribute('aria-hidden', 'true');
     return element;
   };
+  // Nearly everyone needs it, so it's on its way while we find out
+  const city = import('./City');
+  city.catch(() => {});
   const { canDraw } = await import('../cat/CatStage');
   if (canDraw())
     try {
-      const { City } = await import('./City');
+      const { City } = await city;
       return new City(canvas());
     } catch {
       /* draw it flat instead */
