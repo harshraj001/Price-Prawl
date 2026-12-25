@@ -280,6 +280,12 @@ h2.mid {
   background: light-dark(#c4155a, #8f0f42);
   color: #fff;
 }
+/* Nobody has to install what they have already opened. Here as well, so it isn't in the first frame either */
+@media (display-mode: standalone) {
+  .get-app {
+    display: none;
+  }
+}
 .gold-f .lead,
 .rani-f .lead {
   color: inherit;

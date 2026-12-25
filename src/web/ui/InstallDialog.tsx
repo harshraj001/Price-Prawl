@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canInstall, install, isApple, isInstalled } from '../lib/push';
+import { canInstall, inApp, install, isApple } from '../lib/app';
 import { useSettings } from '../lib/settings';
 import { Dialog } from './Dialog';
 import { PushButton } from './PushButton';
@@ -7,7 +7,7 @@ import { PushButton } from './PushButton';
 /** Adds the app to the home screen, or says how to do it by hand. */
 export function InstallDialog({ onClose }: { onClose: () => void }) {
   const { name } = useSettings(),
-    [done, setDone] = useState(isInstalled()),
+    [done, setDone] = useState(inApp()),
     [offered, setOffered] = useState(canInstall());
   if (done)
     return (
