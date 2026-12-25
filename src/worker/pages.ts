@@ -26,17 +26,10 @@ const write = (value: string) => ({
 });
 
 /** Every page is the same file. The home page is drawn into it, so any other page has to start empty and with its own words. */
-async function dress(c: Ctx, card: Card | null, { status = 200, ask = '' } = {}): Promise<Response> {
+async function dress(c: Ctx, card: Card | null, status = 200): Promise<Response> {
   const file = await c.env.ASSETS.fetch(new URL('/', c.req.url)),
     url = `${c.env.ORIGIN}${c.req.path}`,
     out = new HTMLRewriter().on('#root', write(''));
-  // The script would ask for this a moment later. Asking now saves a trip
-  if (ask)
-    out.on('head', {
-      element: (e) => {
-        e.append(`<link rel="preload" href="${ask}" as="fetch" crossorigin="anonymous">`, { html: true });
-      },
-    });
   if (card)
     out
       .on('title', write(card.tab))
@@ -78,7 +71,7 @@ async function cardOf(c: Ctx, key: string): Promise<Card | null> {
 /** Gives a product page its own title and picture, so a shared link shows the product and not just the site. */
 export async function productPage(c: Ctx): Promise<Response> {
   const key = c.req.param('key') ?? '';
-  if (!isKey(key)) return dress(c, null, { status: 404 });
+  if (!isKey(key)) return dress(c, null, 404);
   const card = await nearby(
     c,
     `card ${key}`,
@@ -90,7 +83,7 @@ export async function productPage(c: Ctx): Promise<Response> {
       }),
     (found) => !!found,
   );
-  return dress(c, card, { ask: `/api/products/${key}` });
+  return dress(c, card);
 }
 
 /** Whatever isn't a file ends up here: our other pages, and addresses that don't exist. */
@@ -98,7 +91,7 @@ export async function anyPage(c: Ctx): Promise<Response> {
   const path = c.req.path;
   // A missing script must not be answered with a page. The browser would keep it under the script's name
   if (/\.\w+$/.test(path)) return c.text('Nothing here', 404, { 'cache-control': 'no-store' });
-  if (!(path in PAGES)) return dress(c, null, { status: 404 });
+  if (!(path in PAGES)) return dress(c, null, 404);
   const page = PAGES[path as keyof typeof PAGES];
   return dress(c, page && { tab: tabTitle(page.title), title: page.title, about: page.about });
 }

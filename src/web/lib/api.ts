@@ -25,11 +25,15 @@ export async function call<T>(
   options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const { method = options.body === undefined ? 'GET' : 'POST', body, signal } = options;
-  const answer = await fetch(`/api${path}`, {
-    method,
-    ...(signal && { signal }),
-    ...(method !== 'GET' && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
-  });
+  return read<T>(
+    await fetch(`/api${path}`, {
+      method,
+      ...(signal && { signal }),
+      ...(method !== 'GET' && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
+    }),
+  );
+}
+async function read<T>(answer: Response): Promise<T> {
   const data: unknown = await answer.json().catch(() => null);
   if (!answer.ok)
     throw new ApiError(
@@ -39,7 +43,7 @@ export async function call<T>(
         : { code: 'broken', error: 'Something went wrong. Try again in a moment.' },
     );
   // A login page on hotel Wi-Fi answers "fine" too, with something that isn't ours
-  if (data === null) throw new Error(`No data from ${path}`);
+  if (data === null) throw new Error(`No data from ${answer.url}`);
   return data as T;
 }
 
@@ -60,10 +64,20 @@ export const client = new QueryClient({
 });
 
 export type Example = Hit & { answer: Verdict['answer'] };
+/** What index.html asked for before any script was here. It's good for one answer. */
+function askedFor(key: string): Promise<Response> | undefined {
+  const page = globalThis as { asked?: { key: string; answer: Promise<Response> } | undefined },
+    { asked } = page;
+  page.asked = undefined;
+  return asked?.key === key ? asked.answer : undefined;
+}
 export const productQuery = (key: string) =>
   queryOptions({
     queryKey: ['product', key],
-    queryFn: ({ signal }) => call<ProductView>(`/products/${key}`, { signal }),
+    queryFn: async ({ signal }) => {
+      const answer = askedFor(key);
+      return answer ? read<ProductView>(await answer) : call<ProductView>(`/products/${key}`, { signal });
+    },
     refetchOnWindowFocus: true, // a tab can sleep for days and still say "now"
   });
 export const searchQuery = (q: string) =>
