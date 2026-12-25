@@ -51,8 +51,25 @@ async function dress(c: Ctx, card: Card | null, status = 200): Promise<Response>
           e.remove();
         },
       });
-  return out.transform(new Response(file.body, { status, headers: file.headers }));
+  return packed(c, out.transform(new Response(file.body, { status, headers: file.headers })));
 }
+/** Our pages ask Cloudflare not to change them (see public/_headers), and then it doesn't compress them either. */
+function packed(c: Ctx, page: Response): Response {
+  const takes = c.req.raw.cf?.clientAcceptEncoding ?? c.req.header('accept-encoding') ?? '';
+  if (!page.body || !/\bgzip\b/.test(String(takes))) return page;
+  const headers = new Headers(page.headers);
+  headers.set('content-encoding', 'gzip');
+  headers.append('vary', 'accept-encoding');
+  headers.delete('content-length');
+  headers.delete('etag'); // it belongs to the file as it was
+  return new Response(page.body.pipeThrough(new CompressionStream('gzip')), {
+    status: page.status,
+    headers,
+    encodeBody: 'manual',
+  });
+}
+/** The only page that is sent just as it was built. */
+export const homePage = async (c: Ctx): Promise<Response> => packed(c, await c.env.ASSETS.fetch(c.req.raw));
 
 async function cardOf(c: Ctx, key: string): Promise<Card | null> {
   const row = await c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key).first<{ data: string }>();
