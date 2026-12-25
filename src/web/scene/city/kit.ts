@@ -1,4 +1,4 @@
-import { type BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from 'three';
+import { Box3, type BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Sphere } from 'three';
 
 export type Place = [x: number, y: number, z: number];
 
@@ -51,6 +51,9 @@ class Lists {
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     for (const [name, values] of Object.entries(own)) geometry.setAttribute(name, values);
     geometry.setIndex(this.triangles);
+    // Good enough to know what is near and what is out of sight. Three.js would look for the farthest corner, which is slow
+    geometry.boundingSphere = new Sphere();
+    new Box3().setFromArray(geometry.getAttribute('position').array).getBoundingSphere(geometry.boundingSphere);
     return geometry;
   }
 }
