@@ -2,12 +2,21 @@ import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { today } from '../../src/shared/days';
 import type { Deal, ListView, Product, Sale, Stretch } from '../../src/shared/types';
-import { asSale, BRANDS, publishSales, visitBrand } from '../../src/worker/brands';
-import { asDeal, bestKnown, hunt, lookAround, pickDeals, publishDeals, readLists } from '../../src/worker/deals';
+import { asSale, BRANDS, publishSales, visitBrand, visitNext } from '../../src/worker/brands';
+import {
+  asDeal,
+  bestKnown,
+  hunt,
+  lookAround,
+  notice,
+  pickDeals,
+  publishDeals,
+  readLists,
+} from '../../src/worker/deals';
 import type { Bindings } from '../../src/worker/env';
 import { goRound } from '../../src/worker/round';
 import type { FoundItem } from '../../src/worker/sources/history';
-import { TOPICS } from '../../src/worker/topics';
+import { kindOf, TOPICS } from '../../src/worker/topics';
 import { asked, listing, publish, results, Visitor } from './world';
 
 const bindings = env as unknown as Bindings;
@@ -277,6 +286,33 @@ describe("the source's own lists", () => {
   });
 });
 
+describe('what visitors look up', () => {
+  it('goes on the page when many people know it and it is cheaper than usual', async () => {
+    const page = (price: number, ratings: number) => ({ ...product, price, ratings, history: past(1500) }), // prettier-ignore
+      product: Product = { key: '63-5', name: 'boAt Airdopes 141 Bluetooth Earbuds', shop: 'amazon', shopName: 'Amazon', url: 'https://www.amazon.in/dp/B09N3ZNHTY', image: 'https://images.example/a.jpg', images: [], price: 999, mrp: 4490, inStock: true, rating: 4, ratings: 900, brand: 'boAt', source: 'history', history: [], offers: [], checkedAt: Date.now() } as unknown as Product; // prettier-ignore
+    await notice(bindings, page(999, 40)); // hardly anyone knows it
+    expect(await publishDeals(bindings)).toBe(0);
+    await notice(bindings, page(999, 900));
+    await publishDeals(bindings);
+    expect((await deals()).deals).toMatchObject([
+      { key: '63-5', off: 33, usual: 1500, group: 'Headphones and speakers' },
+    ]);
+    await later();
+    await notice(bindings, page(1490, 900)); // it's over
+    await publishDeals(bindings);
+    expect((await deals()).deals).toEqual([]);
+  });
+  it.each([
+    ['Apple iPhone 16 128 GB: 5G Mobile Phone with Camera Control', 'Phones'],
+    ['ASUS TUF Gaming F15 Laptop', 'Laptops and tablets'],
+    ['Safari 32 L Laptop Backpack', 'Bags'],
+    ['Titan Crest Smart Watch with AMOLED Display', 'Watches'],
+    ['Dolo 650 Tablet, 15 tablets', null],
+  ])('knows that "%s" belongs to %s', (name, kind) => {
+    expect(kindOf(name)).toBe(kind);
+  });
+});
+
 describe('sales at the brands', () => {
   const turn = BRANDS.findIndex(({ id }) => id === 'boat'),
     page = 'https://boat-lifestyle.com/collections/best-sellers/products.json?limit=30';
@@ -343,6 +379,22 @@ describe('sales at the brands', () => {
     expect(await lookAround(bindings, 1)).toEqual({ read: 1, deals: 1, failed: 0 });
     await publishDeals(bindings);
     expect((await deals()).deals).toMatchObject([{ key, price: 999, usual: 1500, off: 33, group: 'Brand shops' }]);
+  });
+  it('visits the brand it has not seen for longest, and then leaves it alone', async () => {
+    const started = Date.now(),
+      hour = 3_600_000;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { id } = BRANDS[turn]!;
+    await env.DB.prepare("INSERT INTO notes (name, value, at) VALUES ('brands', ?, 0)")
+      .bind(
+        JSON.stringify(
+          Object.fromEntries(BRANDS.map((brand) => [brand.id, started - (brand.id === id ? 7 : 5) * hour])),
+        ),
+      ) // prettier-ignore
+      .run();
+    shelf(thing('450', '999.00', '3990.00'));
+    expect(await visitNext(bindings)).toBe('boat: 1 of 1');
+    expect(await visitNext(bindings)).toBe('all brands visited');
   });
   it('leaves out what the brand did not reduce', () => {
     const product = { price: 500, mrp: null, inStock: true, image: 'x', name: 'x' } as unknown as Product;

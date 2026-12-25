@@ -161,3 +161,36 @@ export const LISTED: Record<string, string> = {
   refrigerators: 'Big appliances',
   smartwatches: 'Watches',
 };
+
+const NAMED: [kind: string, name: RegExp][] = [
+  [
+    'Headphones and speakers',
+    /\b(head|ear)phones?\b|\bear ?buds?\b|\bairdopes\b|\bneckband\b|\bsound ?bars?\b|\bspeakers?\b/,
+  ],
+  ['Bags', /\b(backpacks?|trolley|suitcase|handbags?|luggage|duffle)\b/],
+  ['Watches', /\b(smart ?)?watch\b/],
+  ['Phones', /\bsmartphones?\b|\bmobile phones?\b|\biphone \d|\bgalaxy [asmz]\d/],
+  ['Laptops and tablets', /\b(laptops?|macbook|ipad|kindle|chromebook)\b|\bgalaxy tab\b/],
+  [
+    'Kitchen',
+    /\b(air fryer|mixer grinder|juicer|induction cooktop|pressure cooker|kettle|coffee maker|cookware|otg)\b/,
+  ],
+  [
+    'Home',
+    /\b(vacuum cleaner|ceiling fan|room heater|office chair|steam iron|air purifier|geyser|water heater|mattress|water purifier)\b/,
+  ],
+  [
+    'Big appliances',
+    /\b(washing machine|refrigerator|air conditioner|dishwasher|microwave|smart tv|led tv|google tv)\b|\bsplit ac\b/,
+  ],
+  ['Computer gear', /\b(mouse|keyboard|ssd|router|printer|webcam|gaming monitor)\b/],
+  ['Beauty', /\b(serum|sunscreen|perfume|eau de|lipstick|shampoo|moisturi[sz]er)\b/],
+  ['Grooming', /\b(trimmer|hair dryer|straightener|shaver|electric toothbrush)\b/],
+  ['Shoes', /\b(shoes?|sneakers?|sandals?)\b/],
+  ['Sport', /\b(dumbbells?|yoga mat|treadmill|cricket bat|racket|racquet|whey protein)\b/],
+  ['Toys and games', /\b(lego|board game|remote control car|controller|playstation|xbox|nintendo)\b/],
+  ['Cameras and gadgets', /\b(power ?bank|cam(era)?|projector|tripod|gimbal)\b/],
+];
+/** What kind of thing it is by its name, or null when that isn't clear. The first match counts: a laptop backpack is a bag. */
+export const kindOf = (name: string): string | null =>
+  NAMED.find(([, words]) => words.test(name.toLowerCase()))?.[0] ?? null;
