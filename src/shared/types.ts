@@ -11,7 +11,23 @@ export interface Shop {
   history?: true;
   read?: 'feed' | 'page';
   compare?: true;
+  /** What it mostly sells. */
+  kind: Kind;
 }
+export type Kind =
+  | 'everything'
+  | 'fashion'
+  | 'shoes and bags'
+  | 'electronics'
+  | 'beauty'
+  | 'health'
+  | 'food'
+  | 'home'
+  | 'kids'
+  | 'sports'
+  | 'books and gifts'
+  | 'jewellery and watches'
+  | 'pets';
 /**
  * `same` is false when the listing is only similar, and `known` is false when we've never checked the shop.
  * Those offers are shown, but never decide the answer.
