@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { rupees, showDay } from '../../shared/days';
+import { rupees, showDay, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
-import type { DailyRound } from '../../shared/types';
+import type { Daily, DailyRound } from '../../shared/types';
 import { call, dailyQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
 import { plan, seedOf } from '../lib/roofs';
@@ -24,6 +24,8 @@ interface Played {
   day: number;
   scores: number[];
   better: number | null;
+  /** How many people had played, with this one. Missing until the score has been sent. */
+  plays?: number;
 }
 const load = (): Played | null => {
   try {
@@ -39,6 +41,23 @@ const keep = (played: Played) => {
     /* the game still works */
   }
 };
+let sending: Promise<Played | null> | null = null;
+/** One request at a time, or somebody who leaves and comes back meanwhile would count twice. */
+const sendScore = (played: Played): Promise<Played | null> =>
+  (sending ??= call<{ better: number; plays: number }>('/daily', {
+    body: { day: played.day, score: played.scores.reduce((sum, score) => sum + score, 0) },
+  })
+    .then(
+      ({ better, plays }) => {
+        const sent = { ...played, plays, better: plays > 1 ? better : null };
+        keep(sent);
+        return sent;
+      },
+      () => null,
+    )
+    .finally(() => {
+      sending = null;
+    }));
 const average = (scores: number[]): number =>
   Math.round(scores.reduce((sum, score) => sum + score, 0) / Math.max(1, scores.length));
 const rank = (score: number): string =>
@@ -47,10 +66,29 @@ const cheer = (score: number): string =>
   score >= 97 ? 'Perfect!' : score >= 70 ? 'Nice catch!' : score >= 40 ? 'Close!' : 'Missed it!';
 
 export function Play() {
-  const { data, isPending, error, refetch } = useQuery(dailyQuery),
+  const { data: latest, isPending, error, refetch } = useQuery(dailyQuery),
     [played, setPlayed] = useState(load),
     [again, setAgain] = useState(false),
+    // A game that has begun stays the same until it's over, even if a new day begins meanwhile
+    [begun, setBegun] = useState<Daily | null>(null),
+    data = begun ?? latest,
     done = !!data && played?.day === data.day && played.scores.length === data.rounds.length;
+  // Sends the score, and tries again later if that didn't work
+  const unsent = played?.scores.length && played.plays === undefined && played.better === null ? played : null;
+  useEffect(() => {
+    if (!unsent || Math.abs(unsent.day - today()) > 1) return;
+    let gone = false;
+    const send = () =>
+      void sendScore(unsent).then((sent) => {
+        if (sent && !gone) setPlayed(sent);
+      });
+    send();
+    addEventListener('online', send);
+    return () => {
+      gone = true;
+      removeEventListener('online', send);
+    };
+  }, [unsent]);
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   if (isPending || !data?.rounds.length)
     return (
@@ -73,12 +111,20 @@ export function Play() {
       </Page>
     );
   if (done && !again)
-    return <Result number={data.number} plays={data.plays} played={played} onAgain={() => setAgain(true)} />;
+    return (
+      <Result
+        number={data.number}
+        played={played}
+        onAgain={() => setAgain(true)}
+        onNew={latest && latest.day > data.day && latest.rounds.length ? () => setBegun(null) : null}
+      />
+    );
   return (
     <Game
-      key={again ? 'again' : 'first'}
+      key={`${again ? 'again' : 'first'}-${data.day}`}
       rounds={data.rounds}
       number={data.number}
+      onBegin={() => setBegun(data)}
       onEnd={(scores) => {
         if (again) {
           toast(`${average(scores)}% this time. Your first score is the one that counts.`);
@@ -88,23 +134,23 @@ export function Play() {
         const result: Played = { day: data.day, scores, better: null };
         keep(result);
         setPlayed(result);
-        call<{ better: number; plays: number }>('/daily', {
-          body: { day: data.day, score: scores.reduce((sum, score) => sum + score, 0) },
-        }).then(
-          ({ better, plays }) => {
-            const next = { ...result, better: plays > 1 ? better : null };
-            keep(next);
-            setPlayed(next);
-          },
-          () => {},
-        );
       }}
     />
   );
 }
 
 type Stage = 'ready' | 'running' | 'landed';
-function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number; onEnd: (scores: number[]) => void }) {
+function Game({
+  rounds,
+  number,
+  onBegin,
+  onEnd,
+}: {
+  rounds: DailyRound[];
+  number: number;
+  onBegin: () => void;
+  onEnd: (scores: number[]) => void;
+}) {
   const { name } = useSettings(),
     calm = useCalm(),
     [cat, setCat] = useState<'coming' | 'here' | 'lost'>('coming'),
@@ -117,6 +163,8 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
     [side, setSide] = useState(''),
     city = useRef<Rooftops | null>(null),
     live = useRef<HTMLDivElement>(null),
+    aloud = useRef<HTMLParagraphElement>(null),
+    spoken = useRef(0),
     button = useRef<HTMLButtonElement>(null);
   const now = rounds[round]!,
     last = round === rounds.length - 1,
@@ -130,6 +178,11 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
       const { day, price } = street.priceAt(x);
       if (live.current && price !== null)
         live.current.innerHTML = `<b class="num">${rupees(price)}</b><span>${showDay(day)}</span>`;
+      // For a screen reader: about as often as it can say a price
+      if (aloud.current && price !== null && performance.now() - spoken.current > 1100) {
+        spoken.current = performance.now();
+        aloud.current.textContent = rupees(price);
+      }
     },
     [street],
   );
@@ -144,6 +197,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
         score = Math.max(0, Math.min(100, Math.round(((now.high - paid) / Math.max(1, now.high - now.low)) * 100)));
       setScores((before) => [...before, score]);
       setStage('landed');
+      if (aloud.current) aloud.current.textContent = '';
       setSide(roofs.catX > 0.5 ? ' left' : ' right'); // keep the picture off the cat
       buzz([15, 30, 25]);
       chime(score >= 60 ? 'win' : 'miss');
@@ -183,6 +237,8 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
       roofs.still = false;
       roofs.start();
       setStage('running');
+      onBegin();
+      spoken.current = 0;
       roofs.onStep = tell;
       roofs.dash(RUN, () => land(true));
       tell(0);
@@ -196,7 +252,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
       setSide('');
       setTold({ title: 'Pounce!', text: '' });
     }
-  }, [stage, cat, last, round, scores, land, tell, onEnd]);
+  }, [stage, cat, last, round, scores, land, tell, onBegin, onEnd]);
   useEffect(() => {
     if (stage === 'ready' && cat === 'here') city.current?.getReady();
   }, [stage, cat, round]);
@@ -264,6 +320,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
               ref={live}
               aria-hidden="true"
             />
+            <p className="sr" aria-live="assertive" ref={aloud} />
             {now.image && stage !== 'running' && (
               <div className={`prize${side}`}>
                 <Photo src={now.image} px={200} now />
@@ -306,14 +363,15 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
 
 function Result({
   number,
-  plays,
   played,
   onAgain,
+  onNew,
 }: {
   number: number;
-  plays: number;
   played: Played;
   onAgain: () => void;
+  /** Set once the next day's game is there. */
+  onNew: (() => void) | null;
 }) {
   const score = average(played.scores),
     card = useRef<HTMLDivElement>(null);
@@ -354,7 +412,7 @@ function Result({
                 of the possible savings, over {played.scores.length} rounds.
                 {played.better
                   ? ` Better than ${played.better}% of today's players.`
-                  : played.better === null && plays <= 1
+                  : played.plays === 1
                     ? " You're the first to play today."
                     : ''}
               </p>
@@ -373,11 +431,11 @@ function Result({
             <button type="button" className="btn gold" onClick={() => void share()}>
               Share my score
             </button>
-            <button type="button" className="btn ghost" onClick={onAgain}>
-              Play again
+            <button type="button" className="btn ghost" onClick={onNew ?? onAgain}>
+              {onNew ? "Play today's game" : 'Play again'}
             </button>
           </div>
-          <p className="next">A new set of prices every day.</p>
+          <p className="next">{onNew ? 'A new set of prices is ready.' : 'A new set of prices every day.'}</p>
         </div>
       }
     >
