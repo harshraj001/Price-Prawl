@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from 'react';
-import type { Mood } from '../scene/cat/Cat';
+import type { Mood } from '../scene/cat/moods';
 import { CatSpot } from './CatSpot';
 import { useNote } from './toast';
 

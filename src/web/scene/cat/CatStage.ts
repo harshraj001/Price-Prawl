@@ -1,9 +1,10 @@
 import { NeutralToneMapping, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
-import { Cat, type Mood, type Pose } from './Cat';
-import type { Light } from './fur';
+import { Cat, type Pose } from './Cat';
+import type { Light } from './light';
+import type { Mood } from './moods';
 import { prepare } from '../prepare';
 
-export { strandTexture } from './fur';
+export { strandTexture } from './strands';
 
 export interface Framing {
   /** Height of the view in cat units. */ height: number;

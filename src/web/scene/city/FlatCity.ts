@@ -1,7 +1,7 @@
 import type { CityData } from './City';
 import type { Rooftops } from './live';
 import type { Sky } from './moods';
-import { VIEW } from './view';
+import { RUN, VIEW } from './view';
 
 const WALLS = ['#d9724a', '#3f8f86', '#e2a63d', '#5f9a72', '#d77a7f', '#4f7d99', '#cfae86'];
 /** The same rooftops without 3D, for devices that can't draw them smoothly. */
@@ -27,6 +27,7 @@ export class FlatCity implements Rooftops {
   private run: { ms: number; t: number; from: number; to: number; end: () => void } | null = null;
   constructor(readonly canvas: HTMLCanvasElement) {
     this.pen = canvas.getContext('2d')!;
+    canvas.style.color = 'var(--road)'; // the page goes on below in the same colour
   }
   get catX(): number {
     return this.x;
@@ -89,11 +90,15 @@ export class FlatCity implements Rooftops {
       this.onStep?.(this.x);
     }
   }
-  dash(ms: number, end: () => void, from = 0.015, to = 0.985): void {
-    this.enter(from);
-    this.run = { ms, t: 0, from, to, end };
+  getReady(): void {
+    this.face = 1;
+    this.enter(RUN.from);
   }
-  halt(): void {
+  dash(ms: number, end: () => void): void {
+    this.enter(RUN.from);
+    this.run = { ms, t: 0, ...RUN, end };
+  }
+  pounce(): void {
     this.run = null;
     this.goal = this.x;
   }
@@ -172,7 +177,7 @@ export class FlatCity implements Rooftops {
           );
         }
     });
-    pen.fillStyle = '#565b5f';
+    pen.fillStyle = getComputedStyle(this.canvas).color;
     pen.fillRect(0, up(-0.1), w, h);
     const low = data.roofs.find((roof) => roof.low);
     if (low && this.showFish) {

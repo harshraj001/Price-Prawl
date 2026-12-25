@@ -982,7 +982,7 @@
   padding: 4px 0 0;
 }
 .game h1:not(.sum) {
-  font-size: clamp(58px, 10vw, 124px);
+  font-size: clamp(58px, min(10vw, 13svh), 124px);
   line-height: 0.88;
   font-weight: 800;
   font-stretch: 75%;
@@ -990,7 +990,7 @@
 }
 .game > p {
   font-size: clamp(18px, 2vw, 22px);
-  max-width: 31em;
+  max-width: 40em;
   margin: 12px auto 0;
   text-wrap: balance;
   min-height: 3em; /* the button below must not move while you play */
@@ -1025,8 +1025,14 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* Words, street and button fit on one screen, so nobody has to scroll between a tap and what came of it */
 .arena .city {
-  height: clamp(320px, 40vw, 480px);
+  height: clamp(300px, min(40vw, 100svh - 372px), 480px);
+}
+@media (max-width: 820px) {
+  .arena .city {
+    height: clamp(240px, 100svh - 440px, min(94vw, 480px));
+  }
 }
 .ticker {
   position: absolute;
@@ -1084,10 +1090,14 @@
   justify-content: center;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 20px 16px 28px;
-  background: var(--road);
+  position: relative;
+  margin-top: -34px; /* the button stands on the road */
+  padding: 0 16px 28px;
+  background: linear-gradient(transparent 34px, var(--road) 34px);
+  pointer-events: none;
 }
 .play .btn {
+  pointer-events: auto;
   min-width: 230px;
   min-height: 64px;
   font-size: 22px;
@@ -1395,6 +1405,17 @@
   }
   .play {
     padding-bottom: 22px;
+  }
+  @media (max-height: 700px) {
+    .game h1:not(.sum) {
+      font-size: 46px;
+    }
+    .game > p {
+      margin-top: 6px;
+    }
+    .paws {
+      margin: 6px 0;
+    }
   }
 }
 /* Tablets held upright: the phone's arrangement, without stretching everything to fill the width */
