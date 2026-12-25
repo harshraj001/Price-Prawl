@@ -30,6 +30,9 @@ const ago = (at: number): string => {
       : words.format(-Math.round(minutes / 1440), 'day');
 };
 const nearness = (watch: Watch): number => (watch.price - watch.target) / watch.target;
+/** We stop looking two weeks after a price was reached. What it cost back then is no reason to hurry now. */
+const isReady = (watch: Watch): boolean =>
+  !watch.paused && watch.inStock && watch.price <= watch.target && Date.now() - watch.checkedAt < 3 * 86_400_000;
 
 export function List() {
   const { name } = useSettings(),
@@ -61,8 +64,9 @@ export function List() {
     undo = useChange((id: number) => call(`/purchases/${id}`, { method: 'DELETE' })),
     read = useChange(() => call('/catches/read', { body: {} }));
   const watches = [...(data?.watches ?? [])].sort((a, b) => nearness(a) - nearness(b)),
-    ready = watches.filter((watch) => !watch.paused && watch.price <= watch.target).length,
-    awake = watches.filter((watch) => !watch.paused).length,
+    ready = watches.filter(isReady).length,
+    awake = watches.filter((watch) => !watch.paused && !watch.caught && !isReady(watch)).length,
+    paused = watches.filter((watch) => watch.paused).length,
     unread = me?.unread ?? 0,
     oops = (problem: unknown) => toast(problemOf(problem).error);
   for (const one of data?.catches ?? []) if (one.unread) fresh.current.add(one.id);
@@ -124,7 +128,9 @@ export function List() {
           : `${ready} are ready to buy`
         : awake
           ? 'Still watching'
-          : 'All paused';
+          : paused === watches.length
+            ? 'All paused'
+            : 'Nothing left to watch';
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   return (
     <Page
@@ -136,9 +142,11 @@ export function List() {
           <p className="t">
             {watches.length
               ? ready
-                ? `At or under the price you asked for${awake > ready ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
+                ? `At or under the price you asked for${awake ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
                 : !awake
-                  ? `${name} is having a nap. Press Resume to start watching again.`
+                  ? paused === watches.length
+                    ? `${name} is having a nap. Press Resume to start watching again.`
+                    : 'You heard about these already. Choose a price again to hear about the next drop.'
                   : `${name} is watching ${awake} ${awake === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
               : isPending
                 ? 'Fetching your list'
@@ -311,7 +319,7 @@ function Item({
   onGot: (at: Element) => void;
 }) {
   const gap = watch.price - watch.target,
-    ready = gap <= 0 && !watch.paused,
+    ready = isReady(watch),
     near = gap <= 0 ? STEPS : Math.max(1, Math.min(STEPS - 1, Math.round(STEPS - (gap / watch.target) * 26)));
   return (
     <article className={`it${ready ? ' hit' : ''}${watch.paused ? ' off2' : ''}`}>
@@ -340,9 +348,13 @@ function Item({
             ? 'Paused'
             : ready
               ? 'Caught it!'
-              : watch.caught
-                ? 'It got there, then went back up'
-                : `${rupees(gap)} to go`}
+              : gap <= 0
+                ? watch.inStock
+                  ? 'It got there a while ago'
+                  : 'At your price, but sold out'
+                : watch.caught
+                  ? 'It got there, then went back up'
+                  : `${rupees(gap)} to go`}
         </b>
         <div className="trail" aria-hidden="true">
           {Array.from({ length: STEPS }, (_, i) => (
@@ -370,7 +382,12 @@ function Item({
             </button>
           </>
         )}
-        {watch.caught && !ready && (
+        {gap <= 0 && !ready && !watch.paused && (
+          <Link className="btn ghost small" to="/p/$key" params={{ key: watch.key }}>
+            Look again
+          </Link>
+        )}
+        {watch.caught && gap > 0 && (
           <button type="button" className="btn ghost small" onClick={onAgain}>
             Watch again
           </button>
