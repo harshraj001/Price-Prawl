@@ -4,6 +4,8 @@ import { judge } from '../shared/verdict';
 import { type Bindings, Oops } from './env';
 import { readFresh } from './products';
 import { type Before, record } from './record';
+import { takeRest } from './rest';
+import { Refused } from './sources/history';
 
 /** How long we keep looking after a target was reached, so the list can say if the price went back up. */
 const AFTERWARDS = 14 * 86_400_000;
@@ -12,15 +14,18 @@ const AFTERWARDS = 14 * 86_400_000;
 export async function checkTracked(
   env: Bindings,
   limit: number,
+  /** Leaves the price source alone. Shops we read ourselves are still looked at. */
+  resting = false,
 ): Promise<{ checked: number; failed: number; caught: number }> {
   // Marked as tried before anything is read, so even a page that breaks this run can't be first in line again
   const { results } = await env.DB.prepare(
     `UPDATE products SET tried_at = ?1 WHERE key IN (
        SELECT key FROM products INDEXED BY products_queue WHERE key IN (SELECT key FROM watches WHERE paused = 0 AND (caught_at IS NULL OR caught_at > ?2))
+       AND (?4 = 0 OR key NOT GLOB '[0-9]*')
        ORDER BY MAX(checked_at, tried_at) + MIN(failures, 12) * 1800000 LIMIT ?3
      ) RETURNING key, url, price, doubt, doubt_at, data`,
   )
-    .bind(Date.now(), Date.now() - AFTERWARDS, limit)
+    .bind(Date.now(), Date.now() - AFTERWARDS, limit, resting ? 1 : 0)
     .all<Before & { key: string; url: string; data: string }>();
   let failed = 0,
     caught = 0;
@@ -32,6 +37,10 @@ export async function checkTracked(
     } catch (error) {
       failed++;
       console.warn('check failed', row.key, String(error));
+      if (error instanceof Refused) {
+        await takeRest(env); // the others would hear the same
+        break;
+      }
       await env.DB.prepare('UPDATE products SET failures = failures + 1 WHERE key = ?').bind(row.key).run();
     }
   }

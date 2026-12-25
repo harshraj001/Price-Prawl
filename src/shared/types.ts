@@ -101,8 +101,23 @@ export interface Hit {
 }
 export interface Deal extends Hit {
   usual: number;
-  off: number;
+  /** Percent below that. */ off: number;
   group: string;
+  /** Its lowest price in the days we know, today included. Null until we've read those ourselves. */ low:
+    number | null;
+  /** How many of the last 180 days we know. */ days: number | null;
+  /** What the shop prints as the full price. */ mrp: number | null;
+  rating: number | null;
+  ratings: number | null;
+  /** See trend.ts. */ trend: string;
+  checkedAt: number;
+}
+/** Something reduced at a brand's own shop. We can't tell yet whether that's a good price. */
+export interface Sale extends Hit {
+  /** What the brand prints as the full price. */ printed: number;
+  /** Percent below that. */ off: number;
+  group: string;
+  /** The highest price we have seen ourselves, when that's more than today's. */ was: number | null;
   checkedAt: number;
 }
 export interface Watch {

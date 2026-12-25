@@ -6,8 +6,9 @@ import { bestFirst, betterWords } from '../shared/ranking';
 import { shopForPos } from '../shared/shops';
 import type { Hit, Me } from '../shared/types';
 import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } from './account';
+import { getSales } from './brands';
 import { addScore, getGame } from './daily';
-import { getDeals } from './deals';
+import { getDeals, oneOfEach } from './deals';
 import { type App, Oops } from './env';
 import { find } from './find';
 import { home } from './home';
@@ -16,8 +17,9 @@ import { readNote } from './notes';
 import { create, createOptions, use, useOptions } from './passkeys';
 import { getProduct, isKey } from './products';
 import { isPushAddress, MOST_DEVICES, send } from './push';
-import { asHit, searchItems } from './sources/history';
+import { restingUntil } from './rest';
 import { type Example, getExamples, refreshExamples } from './showcase';
+import { asHit, searchItems } from './sources/history';
 import { addWatch, getList } from './watching';
 
 type C = Context<App>;
@@ -94,13 +96,29 @@ api.get('/examples', async (c) => {
 });
 api.get('/deals', async (c) => {
   c.header('cache-control', 'public, max-age=300');
+  const few = c.req.query('few') !== undefined;
   return c.json(
     await nearby(
       c,
-      'deals',
+      few ? 'deals few' : 'deals',
       300,
-      () => getDeals(c.env),
+      async () => {
+        const all = await getDeals(c.env);
+        return few ? { ...all, deals: oneOfEach(all.deals) } : all;
+      },
       ({ deals }) => deals.length > 0,
+    ),
+  );
+});
+api.get('/sales', async (c) => {
+  c.header('cache-control', 'public, max-age=300');
+  return c.json(
+    await nearby(
+      c,
+      'sales',
+      300,
+      () => getSales(c.env),
+      ({ sales }) => sales.length > 0,
     ),
   );
 });
@@ -123,17 +141,29 @@ api.post('/daily', async (c) => {
   return c.json(await addScore(c.env, day, score));
 });
 api.get('/health', async (c) => {
-  const round = await readNote<Record<string, unknown>>(c.env, 'round'),
-    deals = await c.env.DB.prepare("SELECT at FROM notes WHERE name = 'deals'").first<{ at: number }>();
-  const failed = Object.entries(round?.value ?? {}).flatMap(([job, result]) =>
-    String(result).startsWith('failed') ? [job] : [],
-  );
+  const [resting, round, hunt, deals] = await Promise.all([
+      restingUntil(c.env),
+      readNote<Record<string, unknown>>(c.env, 'round'),
+      readNote<unknown>(c.env, 'hunt'),
+      c.env.DB.prepare(
+        "SELECT at, json_array_length(value, '$.deals') AS count, value ->> '$.known' AS known FROM notes WHERE name = 'deals'",
+      ).first<{ at: number; count: number; known: number }>(),
+    ]),
+    failed = Object.entries({ ...round?.value, hunt: hunt?.value }).flatMap(([job, result]) =>
+      String(result).startsWith('failed') ? [job] : [],
+    );
   return c.json({
-    ok: !!round && Date.now() - round.at < 20 * 60_000 && !failed.length,
+    ok: !!round && Date.now() - round.at < 20 * 60_000 && !failed.length && !resting,
+    /** Until when we leave the price source alone, because it refused us. */
+    resting,
     failed,
     lastRound: round?.at ?? null,
+    lastHunt: hunt?.at ?? null,
     lastDeals: deals?.at ?? null,
+    deals: deals?.count ?? 0,
+    known: deals?.known ?? 0,
     round: round?.value ?? null,
+    hunt: hunt?.value ?? null,
   });
 });
 

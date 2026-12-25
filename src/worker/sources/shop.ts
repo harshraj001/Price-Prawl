@@ -2,6 +2,8 @@ import { today } from '../../shared/days';
 import { cleanName } from '../../shared/names';
 import type { Product, Shop } from '../../shared/types';
 import { Oops } from '../env';
+import { plainLink } from '../link';
+import { digest } from '../secrets';
 import { jsonUpTo, keepFor, upTo } from './body';
 import { safeUrl } from './history';
 
@@ -135,6 +137,38 @@ export async function readFeed(key: string, shop: Pick<Shop, 'id' | 'name'>, url
     inStock: !!(v?.available ?? d.available),
     brand: d.vendor ?? null,
   });
+}
+/** The first products of a list the shop keeps, such as its best sellers. The prices are those `readFeed` would find. */
+export async function readBestSellers(shop: Shop, list: string, most: number): Promise<Product[]> {
+  const origin = `https://${shop.hosts[0]}`,
+    r = await open(
+      `${origin}${list && `/collections/${list}`}/products.json?limit=${most}`,
+      (x) =>
+        // Some of these are answered from the shop's address at Shopify itself
+        sameSite(x, shop.hosts[0]!) || x.endsWith('.myshopify.com'),
+    ),
+    d = (await jsonUpTo(r, LONGEST_DATA)) as Any,
+    all = await Promise.all(
+      ((Array.isArray(d?.products) ? d.products : []) as Any[]).map(async (p): Promise<Product | null> => {
+        const v = ((p?.variants ?? []) as Any[])
+            .filter((x) => x?.available && Number(x.price) > 0)
+            .sort((a, b) => a.price - b.price)[0],
+          url = `${origin}/products/${encodeURIComponent(String(p?.handle ?? ''))}`,
+          title = String(p?.title ?? '').trim(),
+          images = ((p?.images ?? []) as Any[]).map((x) => abs(x?.src, origin)).filter(Boolean);
+        if (!v || !p.handle || !title) return null;
+        return make(`${shop.id}-${(await digest(plainLink(new URL(url)))).slice(0, 12)}`, shop, url, {
+          // "Rockerz 450" means nothing without the brand
+          name: title.toLowerCase().includes(shop.name.toLowerCase().split(' ')[0]!) ? title : `${shop.name} ${title}`,
+          image: images[0] ?? '',
+          images,
+          price: money(v.price),
+          mrp: money(v.compare_at_price),
+          brand: p.vendor ?? null,
+        });
+      }),
+    );
+  return all.filter((p) => p !== null);
 }
 /** A Shopify shop we don't know yet still counts, as long as it sells in rupees. */
 export async function sellsInRupees(origin: string): Promise<boolean> {

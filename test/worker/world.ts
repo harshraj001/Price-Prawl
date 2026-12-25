@@ -61,6 +61,18 @@ export function listing(
   );
 }
 
+/** The price source's answer to a search in one shop. */
+export function results(words: string, pos: number, items: object[]): void {
+  const literal = JSON.stringify({ SearchProductsList: items }).replace(/"(\w+)":/g, '$1:');
+  publish(
+    `https://history.test/search?product=${encodeURIComponent(words)}&pos=${pos}`,
+    () =>
+      new Response(
+        `<html><script>kit.start(app, element, {\ndata: [{type:"data",data:${literal},uses:{}}]});</script></html>`,
+      ),
+  );
+}
+
 let visitors = 0;
 /** A browser that remembers its cookie, like a real one. Each has its own address, so they don't share a speed limit. */
 export class Visitor {
