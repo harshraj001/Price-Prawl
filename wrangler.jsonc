@@ -12,7 +12,7 @@
     "directory": "dist",
     "binding": "ASSETS",
     // Files are served straight from the edge. The Worker answers these, and anything that isn't a file
-    "run_worker_first": ["/api/*", "/p/*", "/sitemap.xml", "/robots.txt"],
+    "run_worker_first": ["/", "/api/*", "/p/*", "/sitemap.xml", "/robots.txt"],
   },
   "d1_databases": [
     {

@@ -7,6 +7,21 @@ const open = async (path: string) => {
   return { status: response.status, headers: response.headers, html: await response.text() };
 };
 
+describe('every page', () => {
+  it('is packed by us, because Cloudflare is asked to leave it alone', async () => {
+    for (const path of ['/', '/deals', '/p/63-2003']) {
+      const ask = (encoding: string) =>
+          SELF.fetch(`https://prawl.test${path}`, { headers: { 'accept-encoding': encoding } }),
+        plain = await ask('identity'),
+        small = await ask('gzip, br');
+      expect(plain.headers.get('cache-control')).toContain('no-transform');
+      expect(plain.headers.get('content-encoding')).toBeNull();
+      expect(small.headers.get('content-encoding')).toBe('gzip');
+      expect(await small.text()).toBe(await plain.text());
+    }
+  });
+});
+
 describe('a shared product link', () => {
   it('has a title people can read', async () => {
     listing('63-2003', { name: 'Test Kettle 1.5 L, Steel, Fast Boil, Auto Shut Off, Two Year Warranty', price: 900 });

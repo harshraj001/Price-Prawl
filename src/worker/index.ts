@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { api } from './api';
 import { type App, type Bindings, Oops } from './env';
-import { anyPage, productPage, sitemap } from './pages';
+import { anyPage, homePage, productPage, sitemap } from './pages';
 import { goRound } from './round';
 
 const app = new Hono<App>();
@@ -9,6 +9,7 @@ app.route('/api', api);
 app.all('/api/*', () => {
   throw new Oops(404, { code: 'not-found', error: "There's nothing at that address." });
 });
+app.get('/', homePage);
 app.get('/p/:key/:name?', productPage);
 app.get('/sitemap.xml', sitemap);
 app.get('/robots.txt', (c) =>
