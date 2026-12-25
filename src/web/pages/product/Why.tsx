@@ -2,6 +2,9 @@ import { rupees, showDay } from '../../../shared/days';
 import type { Product, Verdict } from '../../../shared/types';
 import { ENOUGH_DAYS } from '../../../shared/verdict';
 
+/** Below this share of days, a lower price is so rare that waiting for it may take months. */
+const RARE = 0.04;
+
 /** The sentence below the answer: what it's based on, in plain words. */
 export function Why({ item, verdict, name }: { item: Product; verdict: Verdict; name: string }) {
   const { best, days, low, usual, cheaper } = verdict;
@@ -56,6 +59,13 @@ export function Why({ item, verdict, name }: { item: Product; verdict: Verdict; 
             It has been as low as <b>{rupees(low!)}</b> in the last six months.
           </>
         )}
+      </>
+    );
+  if (cheaper <= days * RARE)
+    return (
+      <>
+        It was cheaper than this on only {cheaper} of the last {days} days, {cheaper === 1 ? 'at' : 'as low as'}{' '}
+        <b>{rupees(low!)}</b>. That could be a long wait.
       </>
     );
   return (
