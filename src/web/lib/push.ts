@@ -49,6 +49,11 @@ export async function turnOff(): Promise<void> {
   await call('/push', { method: 'DELETE', body: { endpoint: subscription.endpoint } }).catch(() => {});
   await subscription.unsubscribe();
 }
+/** After this browser moved to another list, its notifications have to come from that one. */
+export async function followList(): Promise<void> {
+  const { endpoint, keys } = (await subscribed().catch(() => null))?.toJSON() ?? {};
+  if (endpoint) await call('/push', { body: { endpoint, keys } }).catch(() => {});
+}
 export async function tryIt(): Promise<boolean> {
   const subscription = await subscribed();
   return (
