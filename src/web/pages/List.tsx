@@ -213,7 +213,7 @@ export function List() {
         </section>
       )}
       {(watches.length > 0 || !!me?.signedIn) && (
-        <section className="s slim">
+        <section className={`s slim${watches.length && !data?.catches.length ? ' joined' : ''}`}>
           <div className="wrap two">
             <div>
               <h2 className="mid">Hear about it</h2>
