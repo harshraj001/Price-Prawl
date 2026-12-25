@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { levelOf, shopForHost, SHOPS } from '../../shared/shops';
+import { levelOf, searchShops, SHOPS } from '../../shared/shops';
 import type { Kind, Level, Shop } from '../../shared/types';
 import { hasLink } from '../lib/links';
 import { useSettings } from '../lib/settings';
@@ -24,7 +24,7 @@ const GROUPS: { level: Level; title: string; about: string }[] = [
   },
   {
     level: 'compare',
-    title: 'Compared with the others',
+    title: 'Compared with the rest',
     about: "You see their price when they sell the same product. Their own links don't work yet.",
   },
   {
@@ -45,22 +45,12 @@ export function Shops() {
     [text, setText] = useState(''),
     [kind, setKind] = useState<Kind | null>(null),
     box = useRef<HTMLInputElement>(null),
-    q = text
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\/(www\.)?/, '')
-      .split('/')[0]!,
-    found = useMemo(() => {
-      const exact = /\.[a-z]{2,}$/.test(q) ? shopForHost(q) : null; // any of its addresses, such as dl.flipkart.com
-      return exact
-        ? [exact]
-        : SHOPS.filter((shop) => shop.name.toLowerCase().includes(q) || shop.hosts.some((host) => host.includes(q)));
-    }, [q]),
-    only = found.length === 1 ? found[0]! : null;
+    q = text.trim(),
+    { shops: found, exact: only, guess } = useMemo(() => searchShops(q), [q]);
   const answer = !q
     ? `${has('history')} with full history, ${has('live')} with live prices, and ${has('compare')} compared with the rest.`
     : !found.length
-      ? `"${text.trim().slice(0, 40)}" isn't on the list. Paste a product link on the first page anyway: many shops publish prices we can read.`
+      ? `"${q.slice(0, 40)}" isn't on the list.${guess ? '' : ' Paste a product link on the first page anyway: many shops publish prices we can read.'}`
       : only
         ? tellAbout(only)
         : `${found.length} matches.`;
@@ -104,6 +94,18 @@ export function Shops() {
           <p className="t told" role="status">
             {only && <ShopLogo of={only} px={44} />}
             {answer}{' '}
+            {guess && (
+              <button
+                type="button"
+                className="txt"
+                onClick={() => {
+                  setText(guess.name);
+                  box.current?.focus();
+                }}
+              >
+                Did you mean {guess.name}?
+              </button>
+            )}
             {hasLink(text) && (
               <Link to="/" search={{ q: text.trim() }}>
                 Check this link
@@ -152,7 +154,7 @@ export function Shops() {
           })}
           {found.length > 0 && !found.some((shop) => !kind || shop.kind === kind) && (
             <p className="lead">
-              None of these sell {kind}.{' '}
+              None of these are under "{title(kind!)}".{' '}
               <button type="button" className="txt" onClick={() => setKind(null)}>
                 Show all kinds
               </button>
@@ -169,7 +171,7 @@ export function Shops() {
 }
 function tellAbout(shop: Shop): string {
   return {
-    history: `Yes! ${shop.name} works, with full price history.`,
+    history: `Yes. ${shop.name} works, with full price history.`,
     live: `Yes. ${shop.name} works, with live prices.`,
     compare: `Partly. You'll see ${shop.name}'s price next to other shops.`,
     new: `Not yet. We know ${shop.name}, but can't read its prices.`,
@@ -184,7 +186,7 @@ const List = ({ shops }: { shops: Shop[] }) => (
           <ShopLogo of={shop} px={48} />
           <span>
             <b>{shop.name}</b>
-            <small>{title(shop.kind)}</small>
+            <small>{shop.kind === 'general stores' ? 'General store' : title(shop.kind)}</small>
           </span>
         </a>
       </li>
