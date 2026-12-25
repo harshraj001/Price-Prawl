@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Offer, Stretch } from '../../src/shared/types';
-import { bestElsewhere, daysAtOrUnder, judge, targets } from '../../src/shared/verdict';
+import { bestElsewhere, daysAtOrUnder, inShort, judge, otherListing, targets } from '../../src/shared/verdict';
 
 const NOW = 20_800;
 const offer = (price: number, more: Partial<Offer> = {}): Offer => ({
@@ -38,9 +38,22 @@ describe('the answer', () => {
 
   it('always has a cheaper day to show when it says wait', () => {
     for (let low = 970; low < 1000; low++) {
-      const verdict = judge(product(1000, [...steady(60, 1100, NOW - 1), [NOW, NOW, low]]), NOW);
+      const verdict = judge(product(1000, [...steady(60, 1000, NOW - 1), [NOW, NOW, low]]), NOW);
       expect([low, verdict.answer, verdict.cheaper]).toEqual(low <= 980 ? [low, 'wait', 1] : [low, 'buy', 0]);
     }
+  });
+
+  it("doesn't wait for a price it hardly ever had, when today's is clearly below the usual one", () => {
+    const after = (dips: number, usual = 42_990, now = 40_990) =>
+      judge(
+        product(now, past(...Array<number>(140 - dips).fill(usual), ...Array<number>(dips).fill(36_432), now)),
+        NOW,
+      );
+    expect(after(1)).toMatchObject({ answer: 'buy', cheaper: 1, low: 36_432, usual: 42_990, high: 42_990 });
+    expect(after(5).answer).toBe('buy'); // 5 of 141 days is under 4%
+    expect(after(6).answer).toBe('wait');
+    expect(after(1, 40_990).answer).toBe('wait'); // it costs what it always does
+    expect(after(1, 42_990, 41_800).answer).toBe('wait'); // 2.8% below isn't clearly less
   });
 
   it('knows when days are missing', () => {
@@ -96,6 +109,30 @@ describe('other shops', () => {
   });
   it('distrusts a price that is far too low', () => {
     expect(at([offer(120), offer(870)])).toBe(870);
+  });
+});
+
+describe('other pages of the same shop', () => {
+  const at = (offers: Offer[]) => otherListing({ price: 1099, offers, shopName: 'Amazon' })?.price;
+  it('are found when they are clearly cheaper, new, and the same thing', () => {
+    expect(at([offer(786, { shop: 'amazon' }), offer(900, { shop: 'Amazon' }), offer(700)])).toBe(786);
+    expect(at([offer(1090, { shop: 'Amazon' })])).toBeUndefined();
+    expect(
+      at([offer(786, { shop: 'Amazon', used: true }), offer(786, { shop: 'Amazon', same: false })]),
+    ).toBeUndefined();
+  });
+});
+
+describe('the answer as a message', () => {
+  const say = (price: number, offers: Offer[] = [], inStock = true) => {
+    const item = { ...product(price, steady(100, price), offers), inStock };
+    return inShort(item, judge(item, NOW), 'Kettle');
+  };
+  it('names the shop and the price it sends people to', () => {
+    expect(say(1000)).toBe('Buy it. Kettle is ₹1,000 at Amazon.');
+    expect(say(1000, [offer(800)])).toBe("Kettle is ₹800 at Croma. That's ₹200 less than at Amazon.");
+    expect(say(1000, [offer(970)], false)).toBe("Kettle is ₹970 at Croma. It's sold out at Amazon.");
+    expect(say(1000, [], false)).toBe('Wait. Kettle is ₹1,000 at Amazon, but sold out.');
   });
 });
 

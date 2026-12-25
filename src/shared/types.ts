@@ -15,7 +15,7 @@ export interface Shop {
   kind: Kind;
 }
 export type Kind =
-  | 'everything'
+  | 'general stores'
   | 'fashion'
   | 'shoes and bags'
   | 'electronics'
@@ -81,6 +81,7 @@ export interface Verdict {
   low: number | null;
   lowDay: number | null;
   usual: number | null;
+  high: number | null;
   /** How many of those days were cheaper than today. */ cheaper: number;
   best: Offer | null;
   /** The last day a price was seen. */ seen: number | null;
@@ -90,6 +91,8 @@ export interface ProductView {
   product: Product;
   verdict: Verdict;
   stale: boolean;
+  /** The price fell so far at once that it may be a mistake, and nobody has seen it twice yet. */
+  doubted: boolean;
 }
 export interface Hit {
   key: string;
@@ -119,6 +122,7 @@ export interface Sale extends Hit {
   /** Percent below that. */ off: number;
   group: string;
   /** The highest price we have seen ourselves, when that's more than today's. */ was: number | null;
+  /** Whether the brand itself calls it a best seller. Some shops keep no such list. */ best: boolean;
   checkedAt: number;
 }
 export interface Watch {

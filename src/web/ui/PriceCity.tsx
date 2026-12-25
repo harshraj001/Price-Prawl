@@ -4,6 +4,7 @@ import type { Answer, Festival, Stretch } from '../../shared/types';
 import { plan } from '../lib/roofs';
 import { useSettings, useWidth } from '../lib/settings';
 import type { Rooftops } from '../scene/city/live';
+import { VIEW } from '../scene/city/view';
 import { CityView } from './CityView';
 import { Paw } from './icons';
 
@@ -43,6 +44,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
       () => plan(history, span, today(), festivals, { seed, kites: 2, roomForToday: true }),
       [history, span, festivals, seed],
     );
+  const least = street.city.roofs.find((roof) => roof.low); // where the fish hangs
   const width = useWidth(),
     city = useRef<Rooftops | null>(null),
     say = useRef<HTMLDivElement>(null),
@@ -157,6 +159,19 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
             {festival.name}
           </span>
         ))}
+        {least && street.low && (
+          <span
+            className="least"
+            aria-hidden="true"
+            key={`${span}-${least.a}`}
+            style={{
+              left: `clamp(58px, ${((least.a + least.b) / 2) * 100}%, calc(100% - 58px))`,
+              top: `${(1 - (least.y - VIEW.floor) / VIEW.high) * 100}%`,
+            }}
+          >
+            {rupees(street.low.price)} lowest
+          </span>
+        )}
         <div className="say" ref={say} aria-hidden="true">
           <b className="num">{rupees(price)}</b>
           <span>Today</span>

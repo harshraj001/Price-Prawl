@@ -1,13 +1,30 @@
 import { rupees, showDay } from '../../../shared/days';
 import type { Product, Verdict } from '../../../shared/types';
-import { compare, daysInWords, ENOUGH_DAYS } from '../../../shared/verdict';
+import { compare, daysInWords, ENOUGH_DAYS, RARE, span } from '../../../shared/verdict';
 
-/** Below this share of days, a lower price is so rare that waiting for it may take months. */
-const RARE = 0.04;
+/** Between its lowest and its highest, a price that hardly moves differs by this much at most. */
+const STEADY = 1.05;
 
 /** The sentence below the answer: what it's based on, in plain words. */
-export function Why({ item, verdict, name }: { item: Product; verdict: Verdict; name: string }) {
-  const { best, days, low, usual, cheaper } = verdict;
+export function Why({
+  item,
+  verdict,
+  doubted,
+  name,
+}: {
+  item: Product;
+  verdict: Verdict;
+  doubted: boolean;
+  name: string;
+}) {
+  const { best, days, low, high, usual, cheaper } = verdict;
+  if (doubted)
+    return (
+      <>
+        This price just fell by more than 60%. That's more often a mistake than a sale, so {name} wants to see it twice.
+        Look again in about 15 minutes.
+      </>
+    );
   if (verdict.answer === 'unsure')
     return verdict.old && verdict.seen ? (
       <>
@@ -17,8 +34,8 @@ export function Why({ item, verdict, name }: { item: Product; verdict: Verdict; 
       <>
         {item.shopName} doesn't publish old prices.{' '}
         {days > 1
-          ? `${name} has ${days} days of them so far and needs ${ENOUGH_DAYS} to judge. Track it, and none are missed.`
-          : `${name} starts keeping them today, so track it and the answer gets better every day.`}
+          ? `${name} has ${days} days of them so far and needs ${ENOUGH_DAYS} to judge. Watch it, and none are missed.`
+          : `${name} starts keeping them today, so watch it and the answer gets better every day.`}
       </>
     ) : (
       <>
@@ -35,40 +52,49 @@ export function Why({ item, verdict, name }: { item: Product; verdict: Verdict; 
         {item.shopName}.
       </>
     );
-  if (verdict.answer === 'buy')
-    return compare(usual!, item.price) === 'more' ? (
+  const all = daysInWords(days, verdict.gaps),
+    rarely = (
       <>
-        This is{' '}
-        {item.price <= low! ? 'the lowest price' : `within ${rupees(item.price - low! + 1)} of the lowest price`} in six
-        months. It usually sells for <b>{rupees(usual!)}</b>.
-      </>
-    ) : (
-      <>
-        {item.price <= low!
-          ? "It hasn't been cheaper in six months."
-          : `It's within ${rupees(item.price - low! + 1)} of the lowest price in six months.`}{' '}
-        The price hardly moves, so there's little to wait for.
+        only {cheaper} of {all}, {cheaper === 1 ? 'at' : 'as low as'} <b>{rupees(low!)}</b>
       </>
     );
+  if (verdict.answer === 'buy') {
+    if (cheaper)
+      return (
+        <>
+          It usually sells for <b>{rupees(usual!)}</b>, so this is {rupees(usual! - item.price)} less. It was cheaper on{' '}
+          {rarely}. Waiting for that could take months.
+        </>
+      );
+    const lowest =
+      item.price <= low!
+        ? `This is the lowest price in ${span(days)}.`
+        : `This is only ${rupees(item.price - low!)} more than the lowest price in ${span(days)}.`;
+    return compare(usual!, item.price) === 'more' ? (
+      <>
+        {lowest} It usually sells for <b>{rupees(usual!)}</b>.
+      </>
+    ) : high! <= low! * STEADY ? (
+      <>{lowest} The price hardly moves, so there's little to wait for.</>
+    ) : (
+      <>
+        {lowest} It's also about the usual price, though it has been as high as <b>{rupees(high!)}</b>.
+      </>
+    );
+  }
   if (!item.inStock)
     return (
       <>
         It's sold out at {item.shopName} right now.{' '}
         {cheaper > 0 && (
           <>
-            It has been as low as <b>{rupees(low!)}</b> in the last six months.
+            It has been as low as <b>{rupees(low!)}</b> in the last {span(days)}.
           </>
         )}
       </>
     );
-  const all = daysInWords(days, verdict.gaps);
   if (cheaper <= days * RARE)
-    return (
-      <>
-        It was cheaper than this on only {cheaper} of {all}, {cheaper === 1 ? 'at' : 'as low as'} <b>{rupees(low!)}</b>.
-        That could be a long wait.
-      </>
-    );
+    return <>This is about its usual price. It was cheaper on {rarely}, so that could be a long wait.</>;
   return (
     <>
       It was cheaper than this on {cheaper} of {all}, and went as low as <b>{rupees(low!)}</b>.

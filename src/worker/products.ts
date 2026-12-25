@@ -1,7 +1,7 @@
 import { extend, today, withReading } from '../shared/days';
 import { shopById } from '../shared/shops';
 import type { Product, ProductView, Shop, Stretch } from '../shared/types';
-import { judge } from '../shared/verdict';
+import { isOld, judge } from '../shared/verdict';
 import { type Bindings, Oops } from './env';
 import { type Before, record } from './record';
 import { readProduct } from './sources/history';
@@ -45,7 +45,8 @@ export async function getProduct(
     row = products!.results[0] as Row | undefined,
     seen = new Map((prices!.results as Day[]).map(({ day, price }) => [day, price]));
   let product = row ? (JSON.parse(row.data) as Product) : null,
-    stale = false;
+    stale = false,
+    doubted = false;
   if (!product || !row || Date.now() - row.checked_at > FRESH) {
     try {
       const fresh = await readFresh(
@@ -53,10 +54,11 @@ export async function getProduct(
         row?.url ?? first?.url ?? null,
         product ? { id: product.shop, name: product.shopName } : first?.shop,
       );
-      await record(env, fresh, row ?? null).catch((error: unknown) => {
+      const saved = await record(env, fresh, row ?? null).catch((error: unknown) => {
         if (first) throw error; // without this, nothing remembers where the product lives
         console.error('not saved', key, error);
       });
+      doubted = saved?.believed === false;
       product = fresh;
     } catch (error) {
       if (!product) throw error;
@@ -64,7 +66,7 @@ export async function getProduct(
     }
   }
   if (product.source === 'shop') {
-    seen.set(today(product.checkedAt), product.price); // a reading made just now isn't in what we fetched
+    if (!doubted) seen.set(today(product.checkedAt), product.price); // a reading made just now isn't in what we fetched
     const days = [...seen].sort(([a], [b]) => a - b);
     product = {
       ...product,
@@ -74,8 +76,14 @@ export async function getProduct(
       ),
     };
   }
-  // Our reading fills in the days since the source's last one, but doesn't make an old record any newer
-  const last = product.history.at(-1)?.[1] ?? null,
-    whole = { ...product, history: withReading(product.history, product.price, today(product.checkedAt)) };
-  return { product: whole, verdict: judge(whole, today(), last), stale };
+  // Our reading fills in the days since the source's last one, but doesn't make an old record any newer.
+  // A price we don't believe yet stays out of it, or it would be the lowest one
+  const now = today(),
+    last = product.history.at(-1)?.[1] ?? null,
+    whole =
+      doubted || isOld(last, now)
+        ? product
+        : { ...product, history: withReading(product.history, product.price, today(product.checkedAt)) },
+    verdict = judge(whole, now, last);
+  return { product: whole, verdict: doubted ? { ...verdict, answer: 'unsure' } : verdict, stale, doubted };
 }

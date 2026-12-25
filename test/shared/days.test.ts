@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { calendar, extend, parseDay, priceOn, rupees, showDay, tidy, today, withReading } from '../../src/shared/days';
+import {
+  calendar,
+  extend,
+  parseDay,
+  priceOn,
+  readPrice,
+  rupees,
+  showDay,
+  tidy,
+  today,
+  withReading,
+} from '../../src/shared/days';
 
 describe('days', () => {
   it('change at midnight in India', () => {
@@ -14,6 +25,20 @@ describe('days', () => {
   it('group rupees the Indian way', () => {
     expect(rupees(1234567.4)).toBe('₹12,34,567');
   });
+});
+
+describe('a typed price', () => {
+  it.each([
+    ['1299', 1299],
+    ['1,29,999', 129999],
+    ['₹ 1,299', 1299],
+    ['Rs. 1,299.00', 1299],
+    ['499.5', 500],
+    ['', null],
+    ['cheap', null],
+    ['-5', null],
+    ['1.2.3', null],
+  ])('%s', (typed, price) => expect(readPrice(typed)).toBe(price));
 });
 
 describe('price stretches', () => {
@@ -62,7 +87,14 @@ describe('price stretches', () => {
       [13, 13, 90],
     ]);
     expect(withReading([[1, 10, 100]], 100, 12)).toEqual([[1, 12, 100]]);
-    expect(withReading([[1, 10, 100]], 90, 10)).toEqual([[1, 10, 100]]);
+    // The record may already cover today, at the price it had this morning
+    expect(withReading([[1, 10, 100]], 90, 10)).toEqual([
+      [1, 9, 100],
+      [10, 10, 90],
+    ]);
+    expect(withReading([[10, 10, 100]], 90, 10)).toEqual([[10, 10, 90]]);
+    expect(withReading([[1, 10, 100]], 100, 10)).toEqual([[1, 10, 100]]);
+    expect(withReading([[1, 10, 100]], 90, 9)).toEqual([[1, 10, 100]]);
     expect(withReading([], 90, 10)).toEqual([]);
   });
   it('accept our own prices only after the source stops', () => {

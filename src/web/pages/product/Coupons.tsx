@@ -1,4 +1,4 @@
-import { DAY, showDay } from '../../../shared/days';
+import { DAY, showDay, today } from '../../../shared/days';
 import type { Product } from '../../../shared/types';
 import { chime } from '../../lib/joy';
 import { toast } from '../../ui/toast';
@@ -33,9 +33,7 @@ export function Coupons({ item }: { item: Product }) {
               </button>
               <p>
                 {coupon.title}
-                {coupon.ends && coupon.ends - Date.now() < 60 * DAY
-                  ? `. Until ${showDay(Math.floor(coupon.ends / DAY))}`
-                  : ''}
+                {coupon.ends && coupon.ends - Date.now() < 60 * DAY ? `. Until ${showDay(today(coupon.ends))}` : ''}
               </p>
             </li>
           ))}
