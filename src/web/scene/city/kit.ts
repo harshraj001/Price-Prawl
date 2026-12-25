@@ -1,269 +1,229 @@
-import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
+import { type BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from 'three';
 
-const c0 = new Color(),
-  cache = new Map<string, [number, number, number]>();
-const rgb = (hex: string): [number, number, number] => {
-  let c = cache.get(hex);
-  if (!c) {
-    c0.set(hex);
-    c = [c0.r, c0.g, c0.b];
-    cache.set(hex, c);
-  }
-  return c;
+export type Place = [x: number, y: number, z: number];
+
+/** Random numbers that come out the same every time for the same seed, so a product always gets the same street. */
+export type Dice = () => number;
+export const dice = (seed: number): Dice => {
+  let state = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    state ^= state << 13;
+    state >>>= 0;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    return state / 4294967296;
+  };
 };
-type P3 = [number, number, number];
+export const oneOf = <T>(list: readonly T[], random: Dice): T => list[(random() * list.length) | 0]!;
+
+/** Corners written like in an SVG polygon: "0,0 0.3,0 0.3,0.5". */
+export const points = (text: string): [x: number, y: number][] => corners(text);
+const corners = <T extends number[]>(text: string): T[] =>
+  text.split(' ').map((corner) => corner.split(',').map(Number) as T);
+
+const mixer = new Color(),
+  known = new Map<string, Place>();
+function rgb(hex: string): Place {
+  let color = known.get(hex);
+  if (!color) {
+    mixer.set(hex);
+    color = [mixer.r, mixer.g, mixer.b];
+    known.set(hex, color);
+  }
+  return color;
+}
+
+/** Everything the graphics card wants to know about each corner, in plain lists until the end. */
+class Lists {
+  protected readonly places: number[] = [];
+  protected readonly normals: number[] = [];
+  protected readonly colors: number[] = [];
+  protected readonly triangles: number[] = [];
+  /** The number of corners so far, which is also the number of the next one. */
+  protected get next(): number {
+    return this.places.length / 3;
+  }
+  protected geometry(own: Record<string, BufferAttribute>): BufferGeometry {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(this.places, 3));
+    geometry.setAttribute('normal', new Float32BufferAttribute(this.normals, 3));
+    geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
+    for (const [name, values] of Object.entries(own)) geometry.setAttribute(name, values);
+    geometry.setIndex(this.triangles);
+    return geometry;
+  }
+}
+
+// A box's six sides: a letter to leave it out by, which way it faces, and its corners.
+// Corners are 1 or -1 for right or left, 1 or 0 for top or bottom, 1 or -1 for front or back
+const SIDES: [name: string, normal: Place, corners: Place[]][] = [
+  ['f', [0, 0, 1], corners('-1,0,1 1,0,1 1,1,1 -1,1,1')],
+  ['b', [0, 0, -1], corners('1,0,-1 -1,0,-1 -1,1,-1 1,1,-1')],
+  ['r', [1, 0, 0], corners('1,0,1 1,0,-1 1,1,-1 1,1,1')],
+  ['l', [-1, 0, 0], corners('-1,0,-1 -1,0,1 -1,1,1 -1,1,-1')],
+  ['t', [0, 1, 0], corners('-1,1,1 1,1,1 1,1,-1 -1,1,-1')],
+  ['u', [0, -1, 0], corners('-1,0,-1 1,0,-1 1,0,1 -1,0,1')],
+];
 
 /** Collects many small shapes into one geometry, so a whole city is a handful of draw calls. */
-export class Kit {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private col: number[] = [];
-  private ext: number[] = [];
-  private idx: number[] = [];
-  get empty(): boolean {
-    return this.idx.length === 0;
+export class Kit extends Lists {
+  private readonly extras: number[] = [];
+
+  private corner(place: Place, normal: Place, color: Place, extra: number): void {
+    this.places.push(...place);
+    this.normals.push(...normal);
+    this.colors.push(...color);
+    this.extras.push(extra);
   }
-  private vert(p: P3, n: P3, c: P3, e: number): void {
-    this.pos.push(...p);
-    this.nor.push(...n);
-    this.col.push(...c);
-    this.ext.push(e);
-  }
-  /** A box standing on y, centred on x and z. `turn` rotates it round its own upright axis. `extra` is handed to the shader. */
+
+  /** A box standing on y, centred on x and z. `tilt` leans it towards us. `extra` is handed to the shader. */
   box(
     x: number,
     y: number,
     z: number,
-    w: number,
-    h: number,
-    d: number,
+    width: number,
+    height: number,
+    depth: number,
     color: string,
-    { turn = 0, tilt = 0, extra = 0, skip = '' }: { turn?: number; tilt?: number; extra?: number; skip?: string } = {},
-  ): this {
-    const c = rgb(color),
-      ct = Math.cos(turn),
-      st = Math.sin(turn),
-      cx = Math.cos(tilt),
-      sx = Math.sin(tilt),
-      a = w / 2,
-      b = d / 2;
-    const put = (p: P3): P3 => {
-        const y1 = p[1] * cx - p[2] * sx,
-          z1 = p[1] * sx + p[2] * cx;
-        return [x + p[0] * ct + z1 * st, y + y1, z - p[0] * st + z1 * ct];
-      },
-      dir = (p: P3): P3 => {
-        const q = put(p);
-        return [q[0] - x, q[1] - y, q[2] - z];
-      };
-    const F: [string, P3, P3[]][] = [
-      [
-        'f',
-        [0, 0, 1],
-        [
-          [-a, 0, b],
-          [a, 0, b],
-          [a, h, b],
-          [-a, h, b],
-        ],
-      ],
-      [
-        'b',
-        [0, 0, -1],
-        [
-          [a, 0, -b],
-          [-a, 0, -b],
-          [-a, h, -b],
-          [a, h, -b],
-        ],
-      ],
-      [
-        'r',
-        [1, 0, 0],
-        [
-          [a, 0, b],
-          [a, 0, -b],
-          [a, h, -b],
-          [a, h, b],
-        ],
-      ],
-      [
-        'l',
-        [-1, 0, 0],
-        [
-          [-a, 0, -b],
-          [-a, 0, b],
-          [-a, h, b],
-          [-a, h, -b],
-        ],
-      ],
-      [
-        't',
-        [0, 1, 0],
-        [
-          [-a, h, b],
-          [a, h, b],
-          [a, h, -b],
-          [-a, h, -b],
-        ],
-      ],
-      [
-        'u',
-        [0, -1, 0],
-        [
-          [-a, 0, -b],
-          [a, 0, -b],
-          [a, 0, b],
-          [-a, 0, b],
-        ],
-      ],
-    ];
-    for (const [k, n, v] of F) {
-      if (skip.includes(k)) continue;
-      const i = this.pos.length / 3;
-      for (const p of v) this.vert(put(p), dir(n), c, extra);
-      this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    { tilt = 0, extra = 0, skip = '' }: { tilt?: number; extra?: number; skip?: string } = {},
+  ): void {
+    const paint = rgb(color),
+      cos = Math.cos(tilt),
+      sin = Math.sin(tilt),
+      lean = (py: number, pz: number): [number, number] => [py * cos - pz * sin, py * sin + pz * cos];
+    for (const [name, normal, four] of SIDES) {
+      if (skip.includes(name)) continue;
+      const first = this.next,
+        facing: Place = [normal[0], ...lean(normal[1], normal[2])];
+      for (const [cx, cy, cz] of four) {
+        const [py, pz] = lean(cy * height, cz * (depth / 2));
+        this.corner([x + cx * (width / 2), y + py, z + pz], facing, paint, extra);
+      }
+      this.triangles.push(first, first + 1, first + 2, first, first + 2, first + 3);
     }
-    return this;
   }
-  /** A shape turned on a lathe: pairs of radius and height, drawn from the bottom up. */
+
+  /** A shape turned on a lathe: pairs of radius and height, from the bottom up. */
   spin(
     x: number,
     y: number,
     z: number,
-    profile: [number, number][],
+    profile: [radius: number, height: number][],
     color: string,
-    { sides = 14, extra = 0, squash = 1, lean = 0 } = {},
-  ): this {
-    const c = rgb(color);
-    let i = this.pos.length / 3;
-    for (let s = 0; s < profile.length - 1; s++) {
-      const [r0, h0] = profile[s]!,
-        [r1, h1] = profile[s + 1]!,
-        l = Math.hypot(h1 - h0, r0 - r1) || 1,
-        nr = (h1 - h0) / l,
-        ny = (r0 - r1) / l;
-      i = this.pos.length / 3;
+    { sides = 14, extra = 0, lean = 0 } = {},
+  ): void {
+    const paint = rgb(color);
+    for (let i = 0; i < profile.length - 1; i++) {
+      const edge = [profile[i]!, profile[i + 1]!] as const,
+        [[r0, h0], [r1, h1]] = edge,
+        slope = Math.hypot(h1 - h0, r0 - r1) || 1,
+        out = (h1 - h0) / slope,
+        up = (r0 - r1) / slope,
+        first = this.next;
       for (let k = 0; k <= sides; k++) {
-        const a = (k / sides) * Math.PI * 2,
-          cs = Math.cos(a),
-          sn = Math.sin(a);
-        this.vert([x + cs * r0 + h0 * lean, y + h0, z + sn * r0 * squash], [cs * nr, ny, sn * nr], c, extra);
-        this.vert([x + cs * r1 + h1 * lean, y + h1, z + sn * r1 * squash], [cs * nr, ny, sn * nr], c, extra);
+        const angle = (k / sides) * Math.PI * 2,
+          cos = Math.cos(angle),
+          sin = Math.sin(angle);
+        for (const [r, h] of edge)
+          this.corner([x + cos * r + h * lean, y + h, z + sin * r], [cos * out, up, sin * out], paint, extra);
       }
       for (let k = 0; k < sides; k++) {
-        const a = i + k * 2;
-        this.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        const a = first + k * 2;
+        this.triangles.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
     }
-    return this;
   }
-  ball(x: number, y: number, z: number, r: number, color: string, { sides = 10, extra = 0, tall = 1 } = {}): this {
-    const n = 6;
-    return this.spin(
-      x,
-      y - r * tall,
-      z,
-      Array.from({ length: n + 1 }, (_, i) => {
-        const a = (i / n) * Math.PI;
-        return [Math.sin(a) * r, (1 - Math.cos(a)) * r * tall] as [number, number];
-      }),
-      color,
-      { sides, extra },
-    );
-  }
-  /** A thin rod between two points. */
-  rod(a: P3, b: P3, r: number, color: string, extra = 0): this {
-    const c = rgb(color),
-      d: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-      l = Math.hypot(...d) || 1,
-      u: P3 = [d[0] / l, d[1] / l, d[2] / l],
-      s: P3 = Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-    let e: P3 = [u[1] * s[2] - u[2] * s[1], u[2] * s[0] - u[0] * s[2], u[0] * s[1] - u[1] * s[0]];
-    const el = Math.hypot(...e);
-    e = [e[0] / el, e[1] / el, e[2] / el];
-    const f: P3 = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]],
-      i = this.pos.length / 3,
-      n = 5;
-    for (let k = 0; k <= n; k++) {
-      const t = (k / n) * Math.PI * 2,
-        cs = Math.cos(t),
-        sn = Math.sin(t),
-        m: P3 = [e[0] * cs + f[0] * sn, e[1] * cs + f[1] * sn, e[2] * cs + f[2] * sn];
-      this.vert([a[0] + m[0] * r, a[1] + m[1] * r, a[2] + m[2] * r], m, c, extra);
-      this.vert([b[0] + m[0] * r, b[1] + m[1] * r, b[2] + m[2] * r], m, c, extra);
-    }
-    for (let k = 0; k < n; k++) {
-      const q = i + k * 2;
-      this.idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3);
-    }
-    return this;
-  }
-  /** Any flat outline standing in x and y, seen from both sides. */
-  sheet(points: [number, number][], x: number, y: number, z: number, color: string, extra = 0, tilt = 0): this {
-    const c = rgb(color),
-      i = this.pos.length / 3;
-    for (const [px, py] of points) this.vert([x + px, y + py, z + py * tilt], [0, 0.2, 0.98], c, extra);
-    for (let k = 1; k < points.length - 1; k++) this.idx.push(i, i + k, i + k + 1);
-    return this;
-  }
-  build(): BufferGeometry {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
-    g.setAttribute('extra', new Float32BufferAttribute(this.ext, 1));
-    g.setIndex(this.idx);
-    return g;
-  }
-}
 
-/** The front and sides of a building. The shader paints windows, rooms, shopfronts and wear onto them. */
-export class Walls {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private col: number[] = [];
-  private uv: number[] = [];
-  private info: number[] = [];
-  private idx: number[] = [];
-  /** uv holds distance from the left edge and from the top, in units. info holds width, height, style and a random seed. */
-  face(o: P3, along: P3, w: number, h: number, n: P3, color: string, style: number, seed: number, top = 0): void {
-    const c = rgb(color),
-      i = this.pos.length / 3;
-    for (const [s, t] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ] as const) {
-      this.pos.push(o[0] + along[0] * w * s, o[1] + h * t, o[2] + along[2] * w * s);
-      this.nor.push(...n);
-      this.col.push(...c);
-      this.uv.push(w * s, h * (1 - t) + top);
-      this.info.push(w, h, style, seed);
-    }
-    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  ball(x: number, y: number, z: number, radius: number, color: string, { sides = 10, extra = 0, tall = 1 } = {}): void {
+    const rings = 6,
+      profile = Array.from({ length: rings + 1 }, (_, i): [number, number] => {
+        const angle = (i / rings) * Math.PI;
+        return [Math.sin(angle) * radius, (1 - Math.cos(angle)) * radius * tall];
+      });
+    this.spin(x, y - radius * tall, z, profile, color, { sides, extra });
   }
+
+  /** A thin five-sided rod between two points. */
+  rod(from: Place, to: Place, radius: number, color: string, extra = 0): void {
+    const paint = rgb(color),
+      way: Place = [to[0] - from[0], to[1] - from[1], to[2] - from[2]],
+      length = Math.hypot(...way) || 1,
+      along: Place = [way[0] / length, way[1] / length, way[2] / length],
+      // two directions at right angles to the rod, to go round it with
+      helper: Place = Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0],
+      side = cross(along, helper),
+      size = Math.hypot(...side),
+      a: Place = [side[0] / size, side[1] / size, side[2] / size],
+      b = cross(along, a),
+      first = this.next,
+      sides = 5;
+    for (let k = 0; k <= sides; k++) {
+      const angle = (k / sides) * Math.PI * 2,
+        cos = Math.cos(angle),
+        sin = Math.sin(angle),
+        out: Place = [a[0] * cos + b[0] * sin, a[1] * cos + b[1] * sin, a[2] * cos + b[2] * sin];
+      for (const end of [from, to])
+        this.corner([end[0] + out[0] * radius, end[1] + out[1] * radius, end[2] + out[2] * radius], out, paint, extra);
+    }
+    for (let k = 0; k < sides; k++) {
+      const q = first + k * 2;
+      this.triangles.push(q, q + 2, q + 1, q + 1, q + 2, q + 3);
+    }
+  }
+
+  /** Any flat outline standing upright, seen from both sides. */
+  sheet(outline: [number, number][], x: number, y: number, z: number, color: string, extra = 0, tilt = 0): void {
+    const paint = rgb(color),
+      first = this.next;
+    for (const [px, py] of outline) this.corner([x + px, y + py, z + py * tilt], [0, 0.2, 0.98], paint, extra);
+    for (let k = 1; k < outline.length - 1; k++) this.triangles.push(first, first + k, first + k + 1);
+  }
+
   build(): BufferGeometry {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
-    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('info', new Float32BufferAttribute(this.info, 4));
-    g.setIndex(this.idx);
-    return g;
+    return this.geometry({ extra: new Float32BufferAttribute(this.extras, 1) });
   }
 }
-/** The same numbers every time for the same seed, so a product always gets the same street. */
-export const dice = (seed: number) => {
-  let s = (seed * 2654435761) >>> 0 || 1;
-  return () => {
-    s ^= s << 13;
-    s >>>= 0;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    s >>>= 0;
-    return s / 4294967296;
-  };
-};
+const cross = (a: Place, b: Place): Place => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+const UNIT = points('0,0 1,0 1,1 0,1');
+
+/** The front and sides of buildings. The shader paints windows, rooms and wear onto them. */
+export class Walls extends Lists {
+  private readonly uvs: number[] = [];
+  private readonly infos: number[] = [];
+
+  /** Starts at a bottom corner and goes `width` along. The shader needs to know its size, its style and a random seed. */
+  face(
+    from: Place,
+    along: Place,
+    width: number,
+    height: number,
+    normal: Place,
+    color: string,
+    style: number,
+    seed: number,
+  ): void {
+    const paint = rgb(color),
+      first = this.next;
+    for (const [s, t] of UNIT) {
+      this.places.push(from[0] + along[0] * width * s, from[1] + height * t, from[2] + along[2] * width * s);
+      this.normals.push(...normal);
+      this.colors.push(...paint);
+      this.uvs.push(width * s, height * (1 - t)); // measured from the top left
+      this.infos.push(width, height, style, seed);
+    }
+    this.triangles.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+
+  build(): BufferGeometry {
+    return this.geometry({
+      uv: new Float32BufferAttribute(this.uvs, 2),
+      info: new Float32BufferAttribute(this.infos, 4),
+    });
+  }
+}
