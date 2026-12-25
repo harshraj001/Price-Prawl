@@ -29,6 +29,7 @@
 
 :root {
   color-scheme: light dark;
+  --night: 0; /* 1 in the dark, for what light-dark() can't say because it isn't a colour */
   --bg: light-dark(#fff, #0b1715);
   --soft: light-dark(#edf4f2, #13231f);
   --ink: light-dark(#0d2320, #e9f3f0);
@@ -48,6 +49,12 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --night: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --night: 1;
+  }
 }
 
 /* The weather: each answer has its own sky, and the page takes its colour. These match SKIES in scene/city/moods.ts */
@@ -422,24 +429,24 @@ body[data-a='else'] .dot i {
     transform 0.6s var(--spring),
     opacity 0.4s;
 }
-.sky:not(.night) .late,
-.sky.night .early {
-  opacity: 0;
+.sky .late {
+  opacity: var(--night);
 }
-.sky:not(.night) .stars {
-  transform: translateY(-9px);
+.sky .early {
+  opacity: calc(1 - var(--night));
 }
-.sky.night .clouds {
-  transform: translate(14px, 5px);
+.sky .stars {
+  transform: translateY(calc(var(--night) * 9px - 9px));
 }
-.sky.night :is(.orb, .orb-glow) {
-  transform: translateX(28px);
+.sky .clouds {
+  transform: translate(calc(var(--night) * 14px), calc(var(--night) * 5px));
+}
+.sky :is(.orb, .orb-glow) {
+  transform: translateX(calc(var(--night) * 28px));
 }
 .sky .moon {
   transform-origin: 16px 16px;
-}
-.sky:not(.night) .moon {
-  transform: rotate(-120deg);
+  transform: rotate(calc(var(--night) * 120deg - 120deg));
 }
 :root:not(.calm) .sky:active svg {
   transform: scale(0.93);
@@ -768,11 +775,8 @@ details[open] > summary::before {
   :root:not(.calm) .sky:hover:not(:active) svg {
     transform: scale(1.06);
   }
-  :root:not(.calm) .sky:not(.night):hover .clouds {
-    transform: translateX(-3px);
-  }
-  :root:not(.calm) .sky.night:hover .stars {
-    transform: scale(1.1);
+  :root:not(.calm) .sky:hover .clouds {
+    transform: translate(calc(var(--night) * 17px - 3px), calc(var(--night) * 5px));
   }
   :root:not(.calm) .icon.pet:hover:not(:active) img {
     transform: translateY(-1px) scale(1.09);

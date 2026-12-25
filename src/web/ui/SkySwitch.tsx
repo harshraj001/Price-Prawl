@@ -29,7 +29,7 @@ export function SkySwitch() {
   return (
     <button
       type="button"
-      className={dark ? 'icon sky night' : 'icon sky'}
+      className="icon sky"
       aria-label={dark ? 'Switch to light' : 'Switch to dark'}
       onClick={(event) => turn(event.currentTarget, dark)}
     >
