@@ -17,6 +17,7 @@ import { applyCoat, furMaterial } from './fur';
 import { applyLight, DAYLIGHT, type Light } from './light';
 import { loadModel } from './model';
 import { type Expression, express, type Mood } from './moods';
+import { Paw } from './Paw';
 import { Spring } from './Spring';
 
 export type Pose = 'sit' | 'sleep' | 'walk';
@@ -51,6 +52,7 @@ export class Cat {
   private readonly fur: ShaderMaterial;
   private readonly face = new Face();
   private readonly collar = new Collar(this.face.ink);
+  private readonly paw = new Paw();
   private body: SkinnedMesh | null = null;
   private bones: Record<string, Bone> = {};
   /** How the bones were when nothing had moved them yet. */
@@ -71,7 +73,6 @@ export class Cat {
     earR: new Spring(0, 220, 14),
   };
   private readonly fish = new Spring(0, 150, 13);
-  private readonly arm = new Spring(0, 90, 11);
   private readonly height = new Spring(0, 120, 9);
   private readonly low = new Spring(0, 90, 14);
   private readonly pressed = new Spring(0, 60, 14);
@@ -85,7 +86,6 @@ export class Cat {
   private twitch = 3;
   private glance = 1;
   /** Seconds left. */
-  private waving = 0;
   private touched = 0;
   private readonly looking = new Vector3(0, 0, 1);
   private readonly hand = new Vector3();
@@ -128,6 +128,7 @@ export class Cat {
       collar = this.collar.body;
     collar.visible = !!chest; // a sleeping cat hides it
     chest?.add(collar);
+    this.paw.hold(bones['pawR']);
     if (pose === 'sit') {
       collar.position.set(0, 0.485, 0.15);
       collar.rotation.set(0, 0, 0);
@@ -143,11 +144,13 @@ export class Cat {
     applyCoat(this.fur, coat);
     this.face.dress(coat);
     this.collar.dress(coat);
+    this.paw.dress(coat);
   }
   lit(light: Light): void {
     applyLight(this.fur, light);
     this.face.light(light);
     this.collar.light(light);
+    this.paw.light(light);
   }
 
   /** A hand strokes the fur at a point, moving in a direction. */
@@ -160,9 +163,9 @@ export class Cat {
   hop(speed = 3.4): void {
     this.height.kick(speed);
   }
-  /** Waves a paw. */
+  /** Waves a paw, if it's sitting. */
   hello(): void {
-    this.waving = 1.7;
+    if (!this.still) this.paw.wave();
   }
   flinch(): void {
     this.mind.earL.kick(9);
@@ -230,6 +233,12 @@ export class Cat {
       face.roll += limit((this.hand.x - head.x) * -0.35, -0.22, 0.22); // leans into the hand
       face.pitch -= 0.06;
     }
+    // while it waves it tilts its head and beams
+    const { up } = this.paw;
+    face.roll -= up * 0.13;
+    face.yaw += up * 0.06;
+    if (up > 0.1) face.smile = 1;
+    if (up > 0.6) face.open = 0;
     this.blink -= dt;
     if (this.blink < 0) this.blink = Math.random() < 0.18 ? 0.32 : 2 + Math.random() * 4.5; // sometimes twice in a row
     if (this.blink < 0.13 && face.open > 0.3 && lively) face.open = 0;
@@ -273,7 +282,7 @@ export class Cat {
     this.fish.jump(this.mood === 'happy' ? 1 : 0);
     this.low.jump(this.crouch);
     this.height.jump(0);
-    this.arm.jump(0);
+    this.paw.rest();
   }
 
   private moveHead(turn: Turn, breath: number, lively: number): void {
@@ -302,11 +311,8 @@ export class Cat {
   private sit(dt: number, turn: Turn, breath: number, lively: number): void {
     const { time, mood } = this;
     this.bones['chest']!.scale.set(1 + breath * 0.008, 1 + breath * 0.004, 1 + breath * 0.014);
-    turn('chest', this.mind.lean.at * 0.5, this.mind.yaw.at * 0.12);
-
-    this.waving = Math.max(0, this.waving - dt);
-    const up = this.arm.to(this.waving > 0 ? 1 : 0, dt);
-    turn('armR', -up * 2.1, 0, up * (0.95 + Math.sin(time * 13) * 0.3));
+    this.paw.move(dt, this.bones);
+    turn('chest', this.mind.lean.at * 0.5, this.mind.yaw.at * 0.12, this.paw.up * 0.03);
 
     const wide = mood === 'away' ? 1.5 : mood === 'happy' ? 1.7 : 1,
       quick = mood === 'happy' ? 1.6 : 1;
@@ -366,7 +372,7 @@ export class Cat {
   dispose(): void {
     this.loads++;
     this.body?.skeleton.dispose();
-    const materials: Material[] = [this.fur, ...this.face.materials, ...this.collar.materials];
+    const materials: Material[] = [this.fur, this.paw.material, ...this.face.materials, ...this.collar.materials];
     for (const material of materials) material.dispose();
     this.group.traverse((thing) => {
       if (thing instanceof Mesh && !(thing instanceof SkinnedMesh)) thing.geometry.dispose();
