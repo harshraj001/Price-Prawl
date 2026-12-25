@@ -30,6 +30,7 @@ Online shops in India love a crossed-out price. Price-Prawl ignores it and looks
 - **198 shops.** 16 with full history, 98 read live from the shop's own page, 21 compared with the rest. [The site](https://priceprawl.project67.qzz.io/shops) says plainly which ones don't work yet.
 - **Pounce.** A daily game made of five real price histories. Tap when you think the price is at its lowest.
 - **A cat you can pet.** Six coats, 3D fur, and it watches your pointer. There's a calm mode, and everything works by keyboard and screen reader.
+- **It works like an app.** Install it, and it opens without a connection. Tested in Chrome, Firefox and WebKit, from 320 pixels wide.
 
 ![Four phone screens: another shop is cheaper, choosing a target price, the saved list, and the game at night](docs/images/phones.webp)
 

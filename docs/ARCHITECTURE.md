@@ -52,6 +52,7 @@ Tracked products are kept for as long as someone tracks them. Of all the others,
 
 - **The home page is drawn at build time.** [`first-frame.mjs`](../tools/first-frame.mjs) renders it into `index.html`, so there is something to see and type into before any script has loaded. Text typed that early is kept.
 - **Other pages start as the same file, emptied.** [`pages.ts`](../src/worker/pages.ts) gives each its own title, and a product page its own picture, for links people share.
+- **The Worker packs pages itself.** They tell Cloudflare not to rewrite them, because a script added on the way would break the content security policy. Cloudflare then leaves them uncompressed too, so [`pages.ts`](../src/worker/pages.ts) does that as they pass through.
 - **Answers that are the same for everyone stay near the visitor.** The database is in one place, and a trip there can take 200 ms. [`nearby.ts`](../src/worker/nearby.ts) keeps products, deals and the daily game for a few minutes in the data center that answered. Nothing about a visitor goes in there.
 - **An update doesn't break open tabs.** Built files carry a fingerprint in their names, so an old tab may ask for one that is gone. It gets a plain 404, never a page the browser would remember as a script, and reloads itself once.
 - **It opens without a connection.** [`offline.mjs`](../tools/offline.mjs) writes the list of built files into the service worker. Prices are never served from that copy.
@@ -73,8 +74,11 @@ Both are drawn with three.js, and both are built in code.
 - [`tools/models`](../tools/models) sculpts the cat from smooth blended shapes, then turns it into a mesh with fur direction, colour regions and bones. Each pose is one small binary file, loaded when it is needed.
 - **Fur** is drawn as shells: the same mesh many times, each a little larger, with a pattern that thins out towards the tips.
 - **There is one cat.** Pages ask for it, and its canvas moves to wherever it's needed. A picture of the same cat in the same pose is shown until then, so nothing pops in, and a device without WebGL keeps the picture.
+- **Expressions are data.** [`moods.ts`](../src/web/scene/cat/moods.ts) says what each mood does to the head, eyes and ears. [`Cat.ts`](../src/web/scene/cat/Cat.ts) moves towards it on springs, so a change of mood is never a jump.
 - **The city is the chart.** [`roofs.ts`](../src/web/lib/roofs.ts) turns price stretches into roofs, and is tested like any other data code. The canvas is decoration for a screen reader. The real control is a slider that announces each day and price.
 - **Calm mode** follows the system's reduced motion setting and can be turned on by hand. Things still change, they just don't move.
+
+Buildings don't move, so their shadows are drawn once, and again only while a new street grows. The houses, everything on and in front of them, and the skyline behind are one mesh each. [`build.ts`](../src/web/scene/city/build.ts) puts them together, and a seed made from the product decides everything that isn't a price, so a product always has the same street.
 
 Without WebGL the street is drawn by [`FlatCity.ts`](../src/web/scene/city/FlatCity.ts) on a 2D canvas instead.
 

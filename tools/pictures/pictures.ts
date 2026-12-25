@@ -129,6 +129,7 @@ async function scenes(): Promise<void> {
   for (const { id } of COATS) {
     city.paint(SKIES.light.buy);
     city.set(street(200, 4));
+    await city.warm();
     city.resize();
     await city.addCat(id);
     city.enter(0.3);
@@ -159,6 +160,7 @@ async function share(): Promise<void> {
   const city = new City(view);
   city.paint(SKIES.light.buy);
   city.set(street(330, 7));
+  await city.warm();
   city.resize();
   for (let i = 0; i < 90; i++) city.draw(1 / 60);
   const image = new Image();
