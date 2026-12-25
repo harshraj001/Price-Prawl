@@ -481,7 +481,7 @@ dialog[open]::backdrop {
 }
 .perch {
   position: relative;
-  margin-top: 112px;
+  margin-top: 140px; /* the cat's ears need this much */
 }
 dialog .cat {
   --w: 168px;
@@ -492,7 +492,7 @@ dialog .cat {
   padding: 28px 26px;
   background: var(--bg);
   border-radius: 30px;
-  max-height: calc(100dvh - 150px);
+  max-height: calc(100dvh - 164px);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -652,7 +652,7 @@ dialog .cat {
 .coats img {
   width: 84px;
   height: 84px;
-  margin: 0 auto 2px;
+  margin: -12px auto 2px; /* the pictures have room above the ears */
 }
 .choices {
   display: flex;
@@ -779,6 +779,18 @@ dialog .cat {
   }
   .stalls li:hover {
     transform: translateY(-6px);
+  }
+}
+@media (max-height: 720px) {
+  .perch {
+    margin-top: 98px;
+  }
+  dialog .cat {
+    --w: 116px;
+    bottom: calc(100% - 9px);
+  }
+  .dlg {
+    max-height: calc(100dvh - 116px);
   }
 }
 @media (max-width: 820px) {
