@@ -49,7 +49,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // Kept until the next version of the site clears everything out
-  if (/^\/(assets|fonts|cats|art)\//.test(url.pathname)) {
+  if (/^\/(assets|fonts|cats|art|logos)\//.test(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
         (saved) =>
