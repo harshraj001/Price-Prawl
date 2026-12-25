@@ -146,7 +146,7 @@ export function Home({ start = '' }: { start?: string }) {
             <li className="else">
               <img src={catPicture(coat, 'away-small')} alt="" width="400" height="400" loading="lazy" />
               <b>Not here.</b>
-              <p>Another shop sells the same thing new for at least 10% less.</p>
+              <p>Another shop sells the same thing new for more than 10% less.</p>
             </li>
             <li className="unsure">
               <img src={catPicture(coat, 'puzzled-small')} alt="" width="400" height="400" loading="lazy" />

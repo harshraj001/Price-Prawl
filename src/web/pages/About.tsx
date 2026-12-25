@@ -56,9 +56,9 @@ export function About() {
                 <b>Wait</b> means it has been cheaper, or it's sold out. You see on how many days, and how low it went.
               </li>
               <li>
-                <b>Not here</b> means another shop we know sells the same thing new for over 10% less, or still has it
-                when this one is sold out. Refurbished and display pieces never count, and neither do listings that only
-                look similar.
+                <b>Not here</b> means another shop we know sells the same thing new for more than 10% less, or still has
+                it when this one is sold out. Refurbished and display pieces never count, and neither do listings that
+                only look similar.
               </li>
               <li>
                 <b>Can't say yet</b> means there are fewer than 30 days of prices, or nobody has seen a price for two

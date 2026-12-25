@@ -1,6 +1,6 @@
 import { today } from '../shared/days';
 import type { Catch, ListView, Product, Purchase, Watch } from '../shared/types';
-import { judge } from '../shared/verdict';
+import { bestElsewhere, judge } from '../shared/verdict';
 import { issue, redeem } from './account';
 import { type Bindings, Oops } from './env';
 import { readFresh } from './products';
@@ -70,7 +70,8 @@ export async function getList(env: Bindings, user: string): Promise<ListView> {
     }[]
   ).map((row): Watch => {
     const product = JSON.parse(row.data) as Product,
-      verdict = judge(product.source === 'shop' ? { ...product, history: own.get(row.key) ?? [] } : product, now);
+      verdict = judge(product.source === 'shop' ? { ...product, history: own.get(row.key) ?? [] } : product, now),
+      best = bestElsewhere(product);
     return {
       key: row.key,
       url: product.url,
@@ -88,6 +89,7 @@ export async function getList(env: Bindings, user: string): Promise<ListView> {
       inStock: product.inStock,
       addedAt: row.added_at,
       checkedAt: product.checkedAt,
+      elsewhere: best && { shop: best.shop, price: best.price },
     };
   });
   const seen = (

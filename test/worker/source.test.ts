@@ -8,6 +8,7 @@ import { hunt } from '../../src/worker/deals';
 import type { Bindings } from '../../src/worker/env';
 import { writeNote } from '../../src/worker/notes';
 import { save } from '../../src/worker/record';
+import { getExamples } from '../../src/worker/showcase';
 import { restingUntil, sourceFailed, sourceWorks, takeRest } from '../../src/worker/rest';
 import { goRound } from '../../src/worker/round';
 import { asked, listing, publish, Visitor } from './world';
@@ -85,6 +86,17 @@ describe('while the price source wants to be left alone', () => {
     await takeRest(bindings);
     for (let i = 0; i < 3; i++) await visitor.ask('/examples');
     expect(reads()).toBe(0);
+  });
+  it('an example never says something else than its page', async () => {
+    const { key, name, image, price, shop, shopName } = product(1);
+    const example = { key, name, image, price, shop, shopName, answer: 'buy' };
+    await writeNote(bindings, 'examples', { [key]: { at: Date.now(), tried: Date.now(), example } });
+    expect(await getExamples(bindings, now)).toMatchObject([{ key, answer: 'buy' }]);
+    const dearer = { ...product(1), price: 1200, history: [...LIVELY.slice(0, -1), [now - 13, now, 1200]] };
+    await env.DB.prepare('INSERT INTO products (key, url, data, price, checked_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(key, 'x', JSON.stringify(dearer), 1200, Date.now())
+      .run();
+    expect(await getExamples(bindings, now)).toMatchObject([{ key, answer: 'wait', price: 1200 }]);
   });
   it('one refused example is enough to stop', async () => {
     answerWith(403, '63-69920687', '2-140602153', '2-166257614', '63-118790582');

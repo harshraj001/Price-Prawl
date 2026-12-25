@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
 import { useId, useMemo, useRef, useState } from 'react';
 import { calendar, readPrice, rupees, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
@@ -7,6 +7,7 @@ import type { Product } from '../../shared/types';
 import { daysAtOrUnder, daysInWords, ENOUGH_DAYS, hasGaps, span, targets } from '../../shared/verdict';
 import { call, listQuery, useChange } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
+import { pushState, type PushState } from '../lib/push';
 import { useSettings } from '../lib/settings';
 import { Dialog } from './Dialog';
 import { PushButton } from './PushButton';
@@ -55,9 +56,12 @@ export function AskDialog({
   const watch = useChange((value: number) => call(`/list/${product.key}`, { method: 'PUT', body: { target: value } }));
   const hits = daysAtOrUnder(product, price),
     tallest = Math.max(1, ...bars);
+  const [told, setTold] = useState<PushState | null>(null),
+    here = useLocation().pathname === '/list';
   const save = () =>
     watch.mutate(price, {
       onSuccess: () => {
+        void pushState().then(setTold);
         setDone(true);
         buzz([12, 40, 12]);
         chime('win');
@@ -72,13 +76,16 @@ export function AskDialog({
     return (
       <Dialog title={`${name} is on it`} mood="happy" onClose={onClose}>
         <p className="say-it">
-          Watching for <b>{rupees(price)}</b>. You'll hear once, when it gets there.
+          Watching for <b>{rupees(price)}</b>. When it gets there,{' '}
+          {told === 'blocked' || told === 'none' ? "it's marked in your list." : 'you hear once.'}
         </p>
         <div className="stack">
           <PushButton />
-          <Link to="/list" className="btn ghost" onClick={onClose}>
-            See my list
-          </Link>
+          {!here && (
+            <Link to="/list" className="btn ghost" onClick={onClose}>
+              See my list
+            </Link>
+          )}
         </div>
       </Dialog>
     );
@@ -110,14 +117,14 @@ export function AskDialog({
             onChange={(event) => {
               const value = readPrice(event.target.value);
               setTyped(event.target.value);
-              if (fits(value, max)) setTarget(value);
+              if (value !== null) setTarget(Math.max(1, Math.min(max, value))); // too much is as far right as it goes
             }}
             onBlur={() => {
               if (!wrong) setTyped(null);
             }}
           />
         </label>
-        <p className="odds" id={help} aria-live="polite">
+        <p className={`odds${wrong ? ' wrong' : ''}`} id={help} aria-live="polite">
           {wrong
             ? `Type a price from ₹1 to ${rupees(max)}. It costs ${rupees(product.price)} now.`
             : hits
@@ -150,7 +157,7 @@ export function AskDialog({
             <button
               key={pick.label}
               type="button"
-              aria-pressed={pick.price === price}
+              aria-pressed={!wrong && pick.price === price}
               onClick={() => {
                 choose(pick.price);
                 buzz(8);
@@ -163,7 +170,7 @@ export function AskDialog({
           ))}
         </div>
         <div className="pair">
-          <button type="submit" className="btn solid" disabled={watch.isPending}>
+          <button type="submit" className="btn solid" disabled={watch.isPending} aria-disabled={wrong}>
             {watch.isPending ? 'Saving' : had ? 'Change my price' : 'Tell me'}
           </button>
         </div>

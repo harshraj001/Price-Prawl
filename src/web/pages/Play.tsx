@@ -116,6 +116,7 @@ export function Play() {
     return (
       <Result
         number={data.number}
+        names={data.rounds.map((round) => shortName(round.name, 40))}
         played={played}
         onAgain={() => {
           setBegun(data); // or tomorrow's game could come in as a replay of this one
@@ -224,7 +225,7 @@ function Game({
         text:
           paid <= now.low
             ? `${rupees(paid)} on ${showDay(day)}. That's the lowest it got.`
-            : `${late ? 'You waited until the end and paid' : 'You paid'} ${rupees(paid)}. The fish was at ${rupees(now.low)}, ${rupees(paid - now.low)} less.`,
+            : `${late ? 'You waited until the end and paid' : 'You paid'} ${rupees(paid)}. The lowest was ${rupees(now.low)}, ${rupees(paid - now.low)} less.`,
       });
       if (score >= CAUGHT) {
         const box = roofs.canvas.getBoundingClientRect();
@@ -385,12 +386,15 @@ function Game({
 
 function Result({
   number,
+  names,
   played,
   onAgain,
   onNew,
   onDue,
 }: {
   number: number;
+  /** Of the products, in the order of the rounds. */
+  names: string[];
   played: Played;
   onAgain: () => void;
   /** Set once the next day's game is there. */
@@ -452,7 +456,9 @@ function Result({
               <p>
                 You caught {score}% of the possible savings in {played.scores.length} rounds.
                 {played.better
-                  ? ` Better than ${played.better}% of today's players.`
+                  ? played.better === 100
+                    ? ' The best score so far today.'
+                    : ` Better than ${played.better}% of today's players.`
                   : played.plays === 1
                     ? " You're the first to play today."
                     : ''}
@@ -460,8 +466,8 @@ function Result({
               <ol className="bars">
                 {played.scores.map((one, i) => (
                   <li key={i}>
-                    <span>{i + 1}</span>
-                    <i style={{ width: `${Math.max(3, one)}%` }} />
+                    <span>{names[i]}</span>
+                    <i style={{ width: `${one}%` }} />
                     <b className="num">{one}%</b>
                   </li>
                 ))}

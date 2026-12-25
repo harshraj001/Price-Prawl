@@ -41,10 +41,10 @@ function within(at: number): string {
   const hours = Math.ceil((Date.now() - at) / 3_600_000);
   return hours <= 1 ? 'in the last hour' : `in the last ${hours} hours`;
 }
-/** Each value with how many there are, most first. */
-function count(values: string[]): [string, number][] {
+/** Each value with how many there are, most first. A reported drop isn't one we found, so it adds a value but doesn't count. */
+function count(from: (Deal | Sale)[], of: 'group' | 'shopName'): [string, number][] {
   const all = new Map<string, number>();
-  for (const value of values) all.set(value, (all.get(value) ?? 0) + 1);
+  for (const one of from) all.set(one[of], (all.get(one[of]) ?? 0) + Number(!isDeal(one) || isChecked(one)));
   return [...all].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
@@ -80,10 +80,16 @@ export function Deals() {
     list = JSON.stringify(filters),
     [, redraw] = useState(0),
     shown = rest.slice(0, unrolled.get(list) ?? STEP),
-    kinds = count(all.filter((one) => fits(one, 'kind')).map((one) => one.group)),
+    kinds = count(
+      all.filter((one) => fits(one, 'kind')),
+      'group',
+    ),
     brandCount = new Set(sold?.sales.map((sale) => sale.shop)).size,
     checkedCount = data?.deals.filter(isChecked).length ?? 0,
-    shops = count(all.filter((one) => fits(one, 'shop')).map((one) => one.shopName)),
+    shops = count(
+      all.filter((one) => fits(one, 'shop')),
+      'shopName',
+    ),
     lowCount = brands ? 0 : (data?.deals ?? []).filter((one) => lowest(one)).length,
     pickFrom = shown.length ? shown : reported,
     waiting = brands ? isSalePending : isPending,
@@ -150,7 +156,7 @@ export function Deals() {
   const state = (key: string) => (key === lit ? 'lit' : key === won ? 'won' : '');
   return (
     <Page
-      title={tabTitle(PAGES['/deals'].title)}
+      title={tabTitle(brands ? 'On sale at the brands' : PAGES['/deals'].title)}
       weather="buy"
       top={
         <div className="wrap ph">
@@ -214,7 +220,7 @@ export function Deals() {
                   aria-pressed={label === kind}
                   onClick={() => arrange({ kind: label })}
                 >
-                  {label} <small>{many}</small>
+                  {label} {many > 0 && <small>{many}</small>}
                 </button>
               ),
             )}
@@ -232,7 +238,10 @@ export function Deals() {
               label="Shop"
               value={shop}
               onPick={(value) => arrange({ shop: value })}
-              options={[['', 'All shops'], ...shops.map(([label, many]) => [label, `${label} (${many})`] as const)]}
+              options={[
+                ['', 'All shops'],
+                ...shops.map(([label, many]) => [label, many ? `${label} (${many})` : label] as const),
+              ]}
             />
             <Pick
               label="Price"
@@ -253,7 +262,8 @@ export function Deals() {
           </div>
           <h2 className="sr">{brands ? 'Brand sales' : 'Deals'}</h2>
           <p className="sr" role="status">
-            {!waiting && `${sorted.length} found`}
+            {!waiting &&
+              `${sorted.length - reported.length} found${reported.length ? `, and ${reported.length} reported` : ''}`}
           </p>
           {failed ? (
             <div className="empty">
