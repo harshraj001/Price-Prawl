@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { rupees } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import type { Deal, Hit, Sale } from '../../shared/types';
-import { compare, ENOUGH_DAYS } from '../../shared/verdict';
+import { compare, ENOUGH_DAYS, span } from '../../shared/verdict';
 import { StarIcon } from './icons';
 import { Photo } from './Photo';
 import { ShopLogo } from './ShopLogo';
@@ -33,7 +33,7 @@ export function Awning({ index, width = 200 }: { index: number; width?: number }
 /** "Lowest in six months", or in as many days as we know. Nothing when it was cheaper before, or when we know too few. */
 export function lowest({ low, days, price }: Deal): string | null {
   if (low === null || days === null || days < ENOUGH_DAYS || compare(low, price) === 'less') return null;
-  return `Lowest in ${days >= 170 ? 'six months' : `${days} days`}`;
+  return `Lowest in ${span(days)}`;
 }
 const Stars = ({ of: { rating, ratings } }: { of: Deal }) =>
   rating ? (

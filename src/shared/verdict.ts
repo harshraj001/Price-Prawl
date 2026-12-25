@@ -25,6 +25,9 @@ export const hasGaps = (days: (number | null)[]): boolean =>
 export const daysInWords = (days: number, gaps: boolean): string =>
   gaps ? `${days} known days` : `the last ${days} days`;
 
+/** How far back we can look: "six months" is only true when we know nearly all of it. */
+export const span = (days: number): string => (days >= 170 ? 'six months' : `${days} days`);
+
 export function judge(
   p: Pick<Product, 'price' | 'history' | 'offers' | 'shopName' | 'inStock'>,
   now = today(),
