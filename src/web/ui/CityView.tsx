@@ -29,6 +29,7 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
   ready.current = onReady;
 
   useEffect(() => {
+    const spot = host.current!; // the ref is empty again by the time this page is cleaned up
     let gone = false,
       held: Rooftops | null = null,
       clean = () => {};
@@ -82,7 +83,8 @@ export function CityView({ data, answer, cat = false, grow = 0, className = '', 
       clean();
       clearTimeout(wait);
       ready.current?.(null);
-      if (held && host.current?.contains(held.canvas)) {
+      // Unless the next page has borrowed it already
+      if (held && spot.contains(held.canvas)) {
         held.stop();
         held.canvas.remove();
       }
