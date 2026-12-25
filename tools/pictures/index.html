@@ -69,6 +69,10 @@
     width: 372px;
     z-index: 2;
   }
+  /* It sits on the roofs, and these streets are not equally high */
+  #share.site > img:not(.street) {
+    top: 60px;
+  }
   /* One for each answer */
   #share.buy h1,
   #share.wait h1 {
@@ -115,6 +119,9 @@
   }
   #share.wait > img:not(.street) {
     width: 560px;
+  }
+  #share:is(.else, .unsure) > img:not(.street) {
+    top: 62px;
   }
 </style>
 <body>

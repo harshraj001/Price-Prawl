@@ -117,11 +117,11 @@ async function scenes(): Promise<void> {
 
 /** What a shared link shows. For a product it's the answer, in words as large as they get: a chat shows them at a quarter of the size. */
 const CARDS: Record<'site' | Answer, [words: string, look: string, sky: Answer, high: number, seed: number]> = {
-  site: ['Buy it now,<br>or wait?', 'happy', 'buy', 380, 7],
+  site: ['Buy it now,<br>or wait?', 'happy', 'buy', 330, 7],
   buy: ['Buy it.', 'happy', 'buy', 300, 7],
   wait: ['Wait.', 'asleep', 'wait', 300, 4],
-  else: ['Not<br>here.', 'away', 'else', 300, 9],
-  unsure: ["Can't<br>say yet.", 'puzzled', 'unsure', 300, 5],
+  else: ['Not<br>here.', 'away', 'else', 250, 9],
+  unsure: ["Can't<br>say yet.", 'puzzled', 'unsure', 250, 5],
 };
 async function share(name: keyof typeof CARDS): Promise<void> {
   const [words, look, sky, high, seed] = CARDS[name],
