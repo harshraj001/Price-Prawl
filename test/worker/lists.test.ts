@@ -106,6 +106,14 @@ describe('a price drop', () => {
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 780 });
     expect((await checkTracked(bindings, 5)).caught).toBe(1);
   });
+  it("isn't told, or called ready, while it's sold out", async () => {
+    const who = await tracking();
+    listing(KEY, { name: 'Test Kettle 1.5 L', price: 700, inStock: 0 });
+    expect(await checkTracked(bindings, 5)).toMatchObject({ checked: 1, caught: 0 });
+    const [watch] = (await list(who)).watches;
+    expect(watch).toMatchObject({ price: 700, inStock: false, caught: false });
+    expect(Date.now() - watch!.checkedAt).toBeLessThan(60_000);
+  });
   it('stays quiet above the target', async () => {
     await tracking();
     listing(KEY, { name: 'Test Kettle 1.5 L', price: 801 });

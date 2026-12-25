@@ -77,7 +77,9 @@ export async function getList(env: Bindings, user: string): Promise<ListView> {
       answer: verdict.answer,
       paused: !!row.paused,
       caught: row.caught_at !== null,
+      inStock: product.inStock,
       addedAt: row.added_at,
+      checkedAt: product.checkedAt,
     };
   });
   const seen = (

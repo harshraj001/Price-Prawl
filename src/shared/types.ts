@@ -103,7 +103,9 @@ export interface Watch {
   answer: Answer;
   paused: boolean;
   caught: boolean;
+  inStock: boolean;
   addedAt: number;
+  checkedAt: number;
 }
 export interface Catch {
   id: number;

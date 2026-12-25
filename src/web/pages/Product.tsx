@@ -94,7 +94,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
       className={`btn ${verdict.answer === 'wait' || verdict.answer === 'unsure' ? 'solid' : 'ghost'}`}
       onClick={() => setAsking(true)}
     >
-      {watch
+      {watch && !watch.caught && !watch.paused
         ? `Watching for ${rupees(watch.target)}`
         : verdict.answer === 'else'
           ? `Tell me if ${item.shopName} drops`
