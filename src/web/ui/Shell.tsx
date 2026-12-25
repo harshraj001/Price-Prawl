@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useRouterState } from '@tanstack/react-router';
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Answer } from '../../shared/types';
 import { meQuery } from '../lib/api';
-import { change, useCalm, useDark, useSettings } from '../lib/settings';
+import { useCalm, useSettings } from '../lib/settings';
 import { setCalm, setCoat } from '../scene/cat/live';
 import { catPicture } from './CatSpot';
 import { show, useOpen } from './Dialog';
-import { BellIcon, HalfMoon, SearchIcon, ShopIcon, TagIcon } from './icons';
+import { BellIcon, SearchIcon, ShopIcon, TagIcon } from './icons';
 import { Mark } from './Logo';
+import { SkySwitch } from './SkySwitch';
 import { Toaster } from './toast';
 
 // Dialogs load after the page, so the first look is quick and the first click is too
@@ -25,7 +26,6 @@ const PetDialog = lazy(async () => ({ default: (await load.pet()).PetDialog })),
 export function Shell() {
   const settings = useSettings(),
     calm = useCalm(),
-    dark = useDark(),
     open = useOpen(),
     { data: me } = useQuery(meQuery),
     path = useRouterState({ select: (state) => state.location.pathname });
@@ -76,22 +76,8 @@ export function Shell() {
               Shops
             </Link>
           </nav>
-          <button
-            type="button"
-            className="icon pet"
-            aria-label={`Change ${settings.name}'s name, coat and movement`}
-            onClick={() => show('pet')}
-          >
-            <img src={catPicture(settings.coat, 'face')} alt="" width="40" height="40" decoding="sync" />
-          </button>
-          <button
-            type="button"
-            className="icon"
-            aria-label={dark ? 'Switch to light' : 'Switch to dark'}
-            onClick={() => change({ theme: dark ? 'light' : 'dark' })}
-          >
-            <HalfMoon />
-          </button>
+          <PetButton />
+          <SkySwitch />
         </div>
       </header>
       <Outlet />
@@ -114,6 +100,37 @@ export function Shell() {
       </Suspense>
       <Toaster />
     </>
+  );
+}
+
+/** A portrait of the visitor's cat. It winks at a mouse or the Tab key, and opens its settings. */
+function PetButton() {
+  const { name, coat } = useSettings(),
+    calm = useCalm(),
+    [ready, setReady] = useState(''),
+    wink = catPicture(coat, 'wink');
+  // Most visitors never need this picture, so it waits until someone comes near
+  const perk = () => {
+    if (calm || ready === wink) return;
+    const image = new Image();
+    image.src = wink;
+    image.decode().then(
+      () => setReady(wink),
+      () => {},
+    );
+  };
+  return (
+    <button
+      type="button"
+      className="icon pet"
+      aria-label={`Change ${name}'s name, coat and movement`}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && perk()}
+      onFocus={(event) => event.currentTarget.matches(':focus-visible') && perk()}
+      onClick={() => show('pet')}
+    >
+      <img src={catPicture(coat, 'face')} alt="" width="48" height="48" decoding="sync" />
+      {!calm && ready === wink && <img className="wink" src={wink} alt="" width="48" height="48" />}
+    </button>
   );
 }
 
