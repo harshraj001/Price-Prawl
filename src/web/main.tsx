@@ -10,13 +10,18 @@ import { client } from './lib/api';
 import { worker } from './lib/push';
 import { isCalm } from './lib/settings';
 
-// After an update, the files this tab knows about are gone. One reload brings the new ones
-addEventListener('vite:preloadError', (event) => {
-  const last = Number(sessionStorage.getItem('reloaded') ?? 0);
-  if (!navigator.onLine || Date.now() - last < 60_000) return;
-  sessionStorage.setItem('reloaded', String(Date.now()));
-  event.preventDefault();
-  location.reload();
+// After an update, the files this tab knows about are gone, and one reload brings the new ones. Leaving a page while
+// it's still loading looks the same from here, so this first asks whether there really is an update
+addEventListener('vite:preloadError', () => {
+  void fetch('/', { cache: 'no-store' })
+    .then((answer) => answer.text())
+    .then((page) => {
+      const last = Number(sessionStorage.getItem('reloaded') ?? 0);
+      if (page.includes(new URL(import.meta.url).pathname) || Date.now() - last < 60_000) return;
+      sessionStorage.setItem('reloaded', String(Date.now()));
+      location.reload();
+    })
+    .catch(() => {});
 });
 
 // Leaving before a page has finished sliding in is fine, and no reason for an error in the console
@@ -24,7 +29,12 @@ addEventListener('unhandledrejection', (event) => {
   if (/view ?transition/i.test(String((event.reason as Error | null)?.message))) event.preventDefault();
 });
 
-const router = makeRouter({ defaultViewTransition: !isCalm() && 'startViewTransition' in document });
+const router = makeRouter();
+// Pages slide in, except the first: it has nothing to slide in from, and Safari's engine can crash on that
+const settled = router.subscribe('onRendered', () => {
+  settled();
+  router.options.defaultViewTransition = !isCalm() && 'startViewTransition' in document;
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
