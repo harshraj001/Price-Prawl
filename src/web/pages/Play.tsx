@@ -41,23 +41,26 @@ const keep = (played: Played) => {
     /* the game still works */
   }
 };
-let sending: Promise<Played | null> | null = null;
+const sending = new Map<number, Promise<Played | null>>();
 /** One request at a time, or somebody who leaves and comes back meanwhile would count twice. */
-const sendScore = (played: Played): Promise<Played | null> =>
-  (sending ??= call<{ better: number; plays: number }>('/daily', {
+const sendScore = (played: Played): Promise<Played | null> => {
+  const already = sending.get(played.day);
+  if (already) return already;
+  const sent = call<{ better: number; plays: number }>('/daily', {
     body: { day: played.day, score: played.scores.reduce((sum, score) => sum + score, 0) },
   })
     .then(
       ({ better, plays }) => {
-        const sent = { ...played, plays, better: plays > 1 ? better : null };
-        keep(sent);
-        return sent;
+        const result = { ...played, plays, better: plays > 1 ? better : null };
+        if (load()?.day === played.day) keep(result); // they may have played the next day's by now
+        return result;
       },
       () => null,
     )
-    .finally(() => {
-      sending = null;
-    }));
+    .finally(() => sending.delete(played.day));
+  sending.set(played.day, sent);
+  return sent;
+};
 const average = (scores: number[]): number =>
   Math.round(scores.reduce((sum, score) => sum + score, 0) / Math.max(1, scores.length));
 const rank = (score: number): string =>
@@ -115,7 +118,10 @@ export function Play() {
       <Result
         number={data.number}
         played={played}
-        onAgain={() => setAgain(true)}
+        onAgain={() => {
+          setBegun(data); // or tomorrow's game could come in as a replay of this one
+          setAgain(true);
+        }}
         onNew={latest && latest.day > data.day && latest.rounds.length ? () => setBegun(null) : null}
       />
     );
