@@ -1,7 +1,7 @@
 import { type Bone, type Camera, Group, Mesh, PlaneGeometry, type Scene, SkinnedMesh } from 'three';
 import type { ShaderMaterial, WebGLRenderer } from 'three';
-import type { Light } from '../cat/fur';
-import { gloss, lightGloss } from '../cat/gloss';
+import { applyLight, type Light } from '../cat/light';
+import { gloss } from '../cat/gloss';
 import { loadModel } from '../cat/model';
 import { prepare } from '../prepare';
 import { seenAt } from './view';
@@ -36,7 +36,7 @@ export class Fish {
     this.body.add(swimmer);
   }
   light(light: Light): void {
-    lightGloss(this.skin, light);
+    applyLight(this.skin, light);
   }
   update(time: number, across: number, show: boolean): void {
     this.body.visible = show && !!this.over;
