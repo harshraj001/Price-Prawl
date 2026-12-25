@@ -98,7 +98,7 @@ export class City implements Ground {
   private slow = 0;
   private frames = 0;
   private ready = false;
-  private warming = false;
+  private warming: Promise<void> | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -283,10 +283,11 @@ export class City implements Ground {
     this.moving = [...flying, ...birds, ...(street ? traffic(this.across, random) : [])];
     this.world.add(...this.moving.map((thing) => thing.body));
   }
-  /** Gets the shaders ready before anything is shown. */
-  private async warm(): Promise<void> {
-    if (this.warming) return;
-    this.warming = true;
+  /** Gets the shaders ready. Nothing is shown before that. */
+  warm(): Promise<void> {
+    return (this.warming ??= this.getShaders());
+  }
+  private async getShaders(): Promise<void> {
     this.canvas.style.visibility = 'hidden';
     await breathe();
     await prepare(this.renderer, this.scene, this.camera);
