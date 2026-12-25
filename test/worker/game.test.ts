@@ -66,6 +66,12 @@ describe('the daily game', () => {
   });
 });
 
+it('never lets a browser keep an error', async () => {
+  const answer = await SELF.fetch('https://prawl.test/api/deals'); // there are none yet, and the source is down
+  expect(answer.ok).toBe(false);
+  expect(answer.headers.get('cache-control')).toBe('no-store');
+});
+
 describe('the round', () => {
   it('finishes and reports even when the outside world is down', async () => {
     const health = async () => (await visitor.ask<{ ok: boolean; failed: string[]; round: object }>('/health')).data;

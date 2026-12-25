@@ -202,7 +202,7 @@ function shopLink(pos: number, pid: string, link: string): string {
 
 export type RawDeal = Omit<Deal, 'checkedAt'>;
 export async function dealList(): Promise<RawDeal[]> {
-  const d = (await (await page('/genericDeals/', 1800)).json()) as Any,
+  const d = (await (await page('/genericDeals/', 300)).json()) as Any,
     out = new Map<string, RawDeal>();
   for (const g of (d?.data ?? []) as Any[])
     for (const p of (g?.products ?? []) as Any[]) {
