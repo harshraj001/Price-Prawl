@@ -2,13 +2,14 @@ import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { today } from '../../src/shared/days';
 import type { Deal, ListView, Product, Sale, Stretch } from '../../src/shared/types';
-import { asSale, BRANDS, publishSales, visitBrand, visitNext } from '../../src/worker/brands';
+import { asSale, BRANDS, lineUp, publishSales, visitBrand, visitNext } from '../../src/worker/brands';
 import {
   asDeal,
   bestKnown,
   hunt,
   lookAround,
   notice,
+  oneOfEach,
   pickDeals,
   publishDeals,
   readLists,
@@ -26,7 +27,7 @@ const HOUR = 3_600_000,
 const past = (usual: number, days = 100): Stretch[] => [[now - days, now, usual]];
 /** Forgets what was kept near the visitor, and makes everything in the queue due. */
 const later = async (ms = 0) => {
-  for (const name of ['deals', 'deals few', 'sales'])
+  for (const name of ['deals', 'deals few', 'sales', 'sales few'])
     await caches.default.delete(`https://prawl.test/nearby/${encodeURIComponent(name)}`);
   if (ms) await env.DB.prepare('UPDATE finds SET due = due - ?').bind(ms).run();
 };
@@ -60,6 +61,24 @@ describe('what counts as a deal', () => {
     expect(asDeal({ ...product, price: 950 }, 'Kitchen')).toBeNull();
     // The shop still says 80% off, but this is what it always costs
     expect(asDeal({ ...product, history: past(800) }, 'Kitchen')).toBeNull();
+  });
+  it('starts at exactly eight percent, here and in the database', async () => {
+    expect(asDeal({ ...product, price: 920 }, 'Kitchen')).toMatchObject({ off: 8 });
+    expect(asDeal({ ...product, price: 921 }, 'Kitchen')).toBeNull();
+    const { words, pos } = TOPICS[0]!,
+      seen = async (price: number) => {
+        await env.DB.prepare(
+          'INSERT OR REPLACE INTO finds (key, kind, listed, due, usual) VALUES (?, ?, 0, 9e15, 1000)',
+        )
+          .bind(`${pos}-1`, 'Phones')
+          .run();
+        results(words, pos, [
+          { pos, internalPid: 1, price, prod: 'Samsung Galaxy number 1, Blue', popularity: 1, ln: 1 },
+        ]);
+        await hunt(bindings, TOPICS.length * 10);
+        return env.DB.prepare('SELECT due < 9e15 AS soon FROM finds').first('soon');
+      };
+    expect([await seen(921), await seen(920)]).toEqual([0, 1]);
   });
   it('is never something we can not judge, buy, or recommend', () => {
     expect(asDeal({ ...product, history: past(1000, 12) }, 'Kitchen')).toBeNull();
@@ -112,6 +131,20 @@ describe('the order of deals', () => {
   it('lists the same thing once, whatever its colour', () => {
     expect(names(deal('Revoltt Smartwatch (Beige Strap)'), deal('Revoltt Smartwatch (Blue Strap)'))).toHaveLength(1);
     expect(names(deal('Galaxy S25 5G (Mint)', { price: 900 }), deal('Galaxy S25 5G (Mint)'))).toHaveLength(2);
+  });
+  it('puts what the source only reports after everything we checked', () => {
+    const reported = deal('Reported', { off: 80, days: null });
+    expect(names(reported, deal('Small', { off: 9 }), deal('Big', { off: 50 }))).toEqual(['Big', 'Small', 'Reported']);
+    // The same thing from both: ours counts
+    expect(pickDeals([{ ...reported, name: 'Big' }, deal('Big', { off: 50 })])).toMatchObject([{ days: 100 }]);
+  });
+  it('gives the home page one of each kind, then the next best, and only what we checked', () => {
+    const all = [
+      ...Array.from({ length: 6 }, (_, i) => deal(`Phone ${i}`, { group: 'Phones' })),
+      ...['Kitchen', 'Shoes', 'Bags', 'Home', 'Sport'].map((group) => deal(group)),
+    ];
+    expect(oneOfEach(all).map(({ name }) => name)).toEqual(['Phone 0', 'Kitchen', 'Shoes', 'Bags', 'Home', 'Sport', 'Phone 1', 'Phone 2']); // prettier-ignore
+    expect(oneOfEach([deal('Reported', { days: null })])).toEqual([]);
   });
   it('does not start with ten of a kind', () => {
     const phones = Array.from({ length: 10 }, (_, i) => deal(`Phone ${i}`, { group: 'Phones', off: 40 }));
@@ -199,6 +232,25 @@ describe('the hunt', () => {
   });
 });
 
+describe('new finds', () => {
+  it('get their turn, however many deals there are', async () => {
+    const add = (key: string, off: number) =>
+      env.DB.prepare(
+        "INSERT INTO finds (key, kind, listed, due, usual, off, deal) VALUES (?, 'Phones', 0, 0, ?, ?, '{}')",
+      )
+        .bind(key, off ? 1000 : null, off)
+        .run();
+    for (let n = 1; n <= 8; n++) await add(`63-${n}`, 20);
+    for (let n = 11; n <= 18; n++) await add(`63-${n}`, 0);
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18])
+      listing(`63-${n}`, { name: `Prestige Kettle number ${n}`, price: 800, history: past(1000) });
+    for (const minute of [1, 2, 3, 4, 6, 7]) await hunt(bindings, minute);
+    const read = asked.map((url) => Number(url.split('-').at(-1)));
+    expect(read).toHaveLength(6);
+    expect(read.filter((n) => n > 10)).toHaveLength(2);
+  });
+});
+
 describe('when the price source refuses', () => {
   const refuse = (key: string) =>
     publish(`https://history.test/x-price-in-india-${key}`, () => new Response('', { status: 403 }));
@@ -261,6 +313,25 @@ describe("the source's own lists", () => {
       { key: '2-7', price: 14_999, usual: 17_796, off: 16, group: 'Phones', low: null, trend: '', ratings: 4886 },
     ]);
   });
+  it('do not reach the home page, where nothing says that they are only reported', async () => {
+    list(14_999);
+    expect((await visitor().ask<{ deals: Deal[] }>('/deals?few')).data.deals).toEqual([]);
+    expect((await deals()).deals).toHaveLength(1);
+  });
+  it.each([
+    ['back at its usual price', { price: 17_990 }],
+    ['sold out', { inStock: false }],
+    ['without a record', { history: [] }],
+  ])('are corrected by a visitor who finds it %s', async (_, more) => {
+    list(14_999);
+    await readLists(bindings);
+    expect(await publishDeals(bindings)).toBe(1);
+    const page = { key: '2-7', name: 'Ai+ Nova 2 Pro 5G (Red, 128 GB)', shop: 'flipkart', shopName: 'Flipkart', url: 'x', image: 'x', images: [], price: 14_999, mrp: null, inStock: true, rating: 4, ratings: 900, brand: null, source: 'history', history: past(17_990), offers: [], festivals: [], coupons: [], checkedAt: Date.now(), ...more } as Product; // prettier-ignore
+    await notice(bindings, page);
+    expect(await publishDeals(bindings)).toBe(0);
+    await readLists(bindings);
+    expect(await publishDeals(bindings)).toBe(0);
+  });
   it('do not take -1 for a rating', async () => {
     list(14_999, { rating: -1, rating_count: -1 });
     expect((await deals()).deals).toMatchObject([{ rating: null, ratings: null }]);
@@ -301,6 +372,20 @@ describe('what visitors look up', () => {
     await notice(bindings, page(1490, 900)); // it's over
     await publishDeals(bindings);
     expect((await deals()).deals).toEqual([]);
+  });
+  it('leaves alone what the hunt found, even when few people rated it', async () => {
+    const page = { key: '63-5', name: 'Prestige Something Nice', shop: 'amazon', shopName: 'Amazon', url: 'x', image: 'x', images: [], price: 999, mrp: null, inStock: true, rating: 4, ratings: 3, brand: null, source: 'history', history: past(1500), offers: [], festivals: [], coupons: [], checkedAt: Date.now() } as unknown as Product; // prettier-ignore
+    await env.DB.prepare("INSERT INTO finds (key, kind, listed, due) VALUES ('63-5', 'Kitchen', 0, 0)").run();
+    await notice(bindings, page);
+    await publishDeals(bindings);
+    expect((await deals()).deals).toMatchObject([{ key: '63-5', group: 'Kitchen', off: 33 }]);
+  });
+  it("stays off when the product's own page can't say whether it is a good price", async () => {
+    const page = { key: '63-5', name: 'boAt Airdopes 141 Bluetooth Earbuds', shop: 'amazon', shopName: 'Amazon', url: 'x', image: 'x', images: [], price: 999, mrp: null, inStock: true, rating: 4, ratings: 900, brand: null, source: 'history', history: [[now - 150, now - 40, 1500]], offers: [], festivals: [], coupons: [], checkedAt: Date.now() } as unknown as Product; // prettier-ignore
+    listing('63-5', { name: page.name, price: 999, history: page.history });
+    await visitor().ask('/products/63-5');
+    await notice(bindings, page);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM finds').first('n')).toBe(0);
   });
   it.each([
     ['Apple iPhone 16 128 GB: 5G Mobile Phone with Camera Control', 'Phones'],
@@ -395,6 +480,34 @@ describe('sales at the brands', () => {
     shelf(thing('450', '999.00', '3990.00'));
     expect(await visitNext(bindings)).toBe('boat: 1 of 1');
     expect(await visitNext(bindings)).toBe('all brands visited');
+  });
+  it('opens with other brands each day, those with a real list of best sellers first', () => {
+    const days = [now, now + 1, now + 2].map(lineUp);
+    expect(lineUp(now)).toEqual(days[0]);
+    expect(new Set(days.map(([first]) => first)).size).toBeGreaterThan(1);
+    for (const day of days) {
+      expect(new Set(day).size).toBe(BRANDS.length);
+      expect(day.indexOf('hammer')).toBeGreaterThan(day.indexOf('boat')); // Hammer keeps no such list
+    }
+  });
+  it("puts everyone's first before anyone's second, once each, and a few on the home page", async () => {
+    const sale = (shop: string, name: string, place: number, price = 500) =>
+      env.DB.prepare('INSERT INTO sales (key, shop, place, sale, seen_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(`${shop} ${name} ${place}`, shop, place, JSON.stringify({ shop, name, price }), Date.now())
+        .run();
+    await sale('hammer', 'Watch', 0);
+    await sale('boat', 'Rockerz', 0);
+    await sale('boat', 'Rockerz', 1); // in blue
+    await sale('boat', 'Rockerz', 2, 600);
+    for (let i = 3; i < 12; i++) await sale('boat', `Thing ${i}`, i);
+    const all = await sales();
+    expect(all.slice(0, 3)).toMatchObject([
+      { shop: 'boat', price: 500, best: true },
+      { shop: 'hammer', best: false },
+      { shop: 'boat', price: 600 },
+    ]);
+    expect(all).toHaveLength(12);
+    expect((await visitor().ask<{ sales: Sale[] }>('/sales?few')).data.sales).toEqual(all.slice(0, 8));
   });
   it('leaves out what the brand did not reduce', () => {
     const product = { price: 500, mrp: null, inStock: true, image: 'x', name: 'x' } as unknown as Product;

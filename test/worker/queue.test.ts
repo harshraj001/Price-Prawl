@@ -1,5 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { today } from '../../src/shared/days';
 import type { ListView, Product } from '../../src/shared/types';
 import type { Bindings } from '../../src/worker/env';
 import { record, save } from '../../src/worker/record';
@@ -127,6 +128,25 @@ describe('the shelves', () => {
     }>();
     expect(results.map((row) => row.key)).toEqual(['63-1', '63-2', '63-3', '63-4', '63-900']);
     expect(await clearShelves(bindings, 4)).toBe(0);
+  });
+  it('keep what we write a price down for every day, because nobody else has that record', async () => {
+    const now = Date.now(),
+      shop = (letter: string): Product => ({ ...product(1, now - 90 * 24 * HOUR), key: `boat-${letter.repeat(12)}`, source: 'shop' }); // prettier-ignore
+    for (const letter of ['a', 'b', 'c']) await env.DB.batch(save(bindings, shop(letter)));
+    const wrote = (letter: string, ...daysAgo: number[]) =>
+      env.DB.batch(
+        daysAgo.map((ago) =>
+          env.DB.prepare('INSERT OR REPLACE INTO prices (key, day, price) VALUES (?, ?, 1000)').bind(
+            shop(letter).key,
+            today() - ago,
+          ),
+        ),
+      );
+    await wrote('a', 0, 1, 2, 30); // one of the brand's best sellers
+    await env.DB.prepare('DELETE FROM prices WHERE key = ?').bind(shop('b').key).run();
+    await wrote('b', 20, 21, 22); // was one, long ago. The third was only looked at once
+    expect(await clearShelves(bindings, 0)).toBe(2);
+    expect((await env.DB.prepare('SELECT DISTINCT key FROM prices').all()).results).toEqual([{ key: shop('a').key }]);
   });
   it('take a product without anyone being told', async () => {
     expect(await record(bindings, product(1, Date.now()))).toEqual({ caught: 0, believed: true });

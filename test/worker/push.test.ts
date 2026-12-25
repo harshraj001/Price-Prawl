@@ -1,5 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { hunt } from '../../src/worker/deals';
 import type { Bindings } from '../../src/worker/env';
 import { sendWaiting } from '../../src/worker/push';
 import { checkTracked } from '../../src/worker/watching';
@@ -74,6 +75,40 @@ describe('notifications', () => {
     works('phone');
     expect(await sendWaiting(bindings)).toBe(1);
   });
+  it('are never repeated when we could not write down that they went out', async () => {
+    works('phone');
+    publish(`${AT}old`, () => new Response(null, { status: 500 }));
+    await waiting('phone', 'old');
+    await drop();
+    const broken = {
+      prepare: (sql: string) => env.DB.prepare(sql),
+      batch: () => Promise.reject(new Error('the database is away')),
+    } as unknown as D1Database;
+    for (let i = 0; i < 4; i++) await sendWaiting({ ...bindings, DB: broken }).catch(() => {});
+    expect(heard('phone')).toBe(1);
+  });
+  it('are not sent twice by two runs at once', async () => {
+    works('phone');
+    await waiting('phone');
+    await drop();
+    await Promise.all([sendWaiting(bindings), sendWaiting(bindings), sendWaiting(bindings)]);
+    expect(heard('phone')).toBe(1);
+  });
+  it('go out within a minute or two, and only bother a broken device every five', async () => {
+    publish(`${AT}broken`, () => new Response(null, { status: 500 }));
+    works('fine');
+    await waiting('broken');
+    await waiting('fine');
+    await drop();
+    await hunt(bindings, 1);
+    await env.DB.prepare('UPDATE catches SET sent = 0 WHERE user_id = (SELECT user_id FROM pushes WHERE endpoint = ?)')
+      .bind(`${AT}fine`)
+      .run();
+    for (const minute of [2, 3, 4]) await hunt(bindings, minute);
+    expect([heard('broken'), heard('fine')]).toEqual([1, 2]);
+    await hunt(bindings, 6);
+    expect(heard('broken')).toBe(2);
+  });
   it('forget a browser that said goodbye, or that refuses again and again', async () => {
     publish(`${AT}gone`, () => new Response(null, { status: 410 }));
     publish(`${AT}stubborn`, () => new Response(null, { status: 403 }));
@@ -92,10 +127,10 @@ describe('notifications', () => {
     for (const devices of people) await waiting(...devices);
     await drop();
     let sent = 0;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const before = asked.length;
       sent += await sendWaiting(bindings);
-      expect(asked.length - before).toBeLessThanOrEqual(30);
+      expect(asked.length - before).toBeLessThanOrEqual(8); // a run has very little time, but nobody is cut in two
     }
     expect(sent).toBe(48);
   });
@@ -109,9 +144,9 @@ describe('notifications', () => {
     await waiting(); // has no notifications, and needn't be waited for
     await drop();
     await env.DB.prepare('UPDATE catches SET at = at - 4000000').run();
-    await sendWaiting(bindings, 2); // tried, and given up after an hour
+    await sendWaiting(bindings, true, 2); // tried, and given up after an hour
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM catches WHERE sent = 0').first('n')).toBe(3);
-    for (let i = 0; i < 2; i++) await sendWaiting(bindings, 2);
+    for (let i = 0; i < 2; i++) await sendWaiting(bindings, true, 2);
     expect(heard('late')).toBe(1);
   });
   it('go to the working devices first', async () => {
@@ -120,8 +155,8 @@ describe('notifications', () => {
     await waiting('broken');
     await waiting('fine');
     await drop();
-    await sendWaiting(bindings, 1);
-    await sendWaiting(bindings, 1);
+    await sendWaiting(bindings, true, 1);
+    await sendWaiting(bindings, true, 1);
     expect(heard('fine')).toBe(1);
   });
   it('end with signing out, for this device only', async () => {

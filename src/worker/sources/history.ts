@@ -42,6 +42,11 @@ export function shopUrl(v: unknown): string {
 export class Refused extends Oops {}
 
 async function page(path: string, ttl = 300): Promise<Response> {
+  if (!home())
+    throw new Oops(503, {
+      code: 'busy',
+      error: 'This copy of PricePrawl has no source of old prices. See its README.',
+    });
   let r: Response;
   try {
     r = await fetch(home() + path, {
