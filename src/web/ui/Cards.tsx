@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { rupees } from '../../shared/days';
 import type { Deal, Hit } from '../../shared/types';
 import { Photo } from './Photo';
+import { ShopLogo } from './ShopLogo';
 
 const AWNING = ['#c4155a', '#00897b', '#ff9d1c', '#3f6fd8'];
 /** A shop's striped awning. */
@@ -28,7 +29,7 @@ export function Awning({ index, width = 200 }: { index: number; width?: number }
 export function DealCard({ deal, className = '' }: { deal: Deal; className?: string }) {
   return (
     <Card hit={deal} className={className} flag={`${deal.off}% below usual`}>
-      Usually {rupees(deal.usual)}, {deal.shopName}
+      {deal.shopName}, usually {rupees(deal.usual)}
     </Card>
   );
 }
@@ -51,7 +52,10 @@ export function Card({
       </div>
       <h3>{hit.name}</h3>
       <div className="p num">{rupees(hit.price)}</div>
-      <small>{children ?? `At ${hit.shopName}`}</small>
+      <small>
+        <ShopLogo of={hit.shopName} />
+        <span>{children ?? hit.shopName}</span>
+      </small>
     </Link>
   );
 }

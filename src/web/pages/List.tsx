@@ -17,6 +17,7 @@ import { Jar } from '../ui/Jar';
 import { Photo } from '../ui/Photo';
 import { PushButton } from '../ui/PushButton';
 import { Page } from '../ui/Shell';
+import { ShopLogo } from '../ui/ShopLogo';
 import { toast } from '../ui/toast';
 import { Broken } from './Broken';
 
@@ -335,7 +336,7 @@ function Item({
         </h3>
         <div className="p num">{rupees(watch.price)}</div>
         <small>
-          {watch.shopName}
+          <ShopLogo of={watch.shopName} px={20} /> {watch.shopName}
           {watch.price < watch.start
             ? `, ${rupees(watch.start - watch.price)} less than when you added it`
             : watch.price > watch.start
@@ -371,6 +372,7 @@ function Item({
         {ready && (
           <>
             <a className="btn solid small" href={watch.url} target="_blank" rel="noopener noreferrer">
+              <ShopLogo of={watch.shopName} px={24} />
               Buy at {watch.shopName}
             </a>
             <button

@@ -2,12 +2,16 @@ import { DAY, showDay } from '../../../shared/days';
 import type { Product } from '../../../shared/types';
 import { chime } from '../../lib/joy';
 import { toast } from '../../ui/toast';
+import { ShopLogo } from '../../ui/ShopLogo';
 
 export function Coupons({ item }: { item: Product }) {
   return (
     <section className="s slim soft">
       <div className="wrap">
-        <h2 className="mid">Codes for {item.shopName}</h2>
+        <h2 className="mid signed">
+          <ShopLogo of={item.shopName} px={44} />
+          Codes for {item.shopName}
+        </h2>
         <p className="lead">Shared by other shoppers. We can't promise they work on this product.</p>
         <ul className="coupons">
           {item.coupons.map((coupon) => (

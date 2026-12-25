@@ -16,6 +16,7 @@ import { OutIcon } from '../ui/icons';
 import { Photo } from '../ui/Photo';
 import { PriceCity } from '../ui/PriceCity';
 import { Page } from '../ui/Shell';
+import { ShopLogo } from '../ui/ShopLogo';
 import { toast } from '../ui/toast';
 import { Broken } from './Broken';
 import { Coupons } from './product/Coupons';
@@ -84,6 +85,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
       target="_blank"
       rel="noopener noreferrer"
     >
+      <ShopLogo of={item.shopName} px={26} />
       {verdict.answer === 'buy' ? 'Buy' : 'See it'} at {item.shopName}
       <OutIcon />
     </a>
@@ -134,7 +136,9 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
               <div className="lhs">
                 <p className="who">
                   {shortName(item.name)}
-                  <small>{item.shopName}</small>
+                  <small>
+                    <ShopLogo of={item.shopName} /> {item.shopName}
+                  </small>
                 </p>
                 <h1 className={`verdict${WORDS[verdict.answer].length > 10 ? ' long' : ''}`}>
                   {WORDS[verdict.answer]}
@@ -154,6 +158,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
                   {verdict.answer === 'else' ? (
                     <>
                       <a className="btn solid" href={verdict.best!.url} target="_blank" rel="noopener noreferrer">
+                        <ShopLogo of={verdict.best!.shop} px={26} />
                         {rupees(verdict.best!.price)} at {verdict.best!.shop}
                         <OutIcon />
                       </a>

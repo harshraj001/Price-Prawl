@@ -8,6 +8,7 @@ import { useSettings } from '../lib/settings';
 import { Card, Waiting } from '../ui/Cards';
 import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
+import { ShopLogo } from '../ui/ShopLogo';
 
 /** Shown first. The rest are one tap away, because the best matches come first. */
 const FIRST = 24;
@@ -102,6 +103,7 @@ export function Find() {
               </button>
               {shops.map(([label, count]) => (
                 <button type="button" key={label} aria-pressed={shop === label} onClick={() => show(label)}>
+                  <ShopLogo of={label} px={24} />
                   {label} <small>{count}</small>
                 </button>
               ))}

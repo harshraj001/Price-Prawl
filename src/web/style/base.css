@@ -452,6 +452,13 @@ footer .links a {
   margin-right: -4px;
   opacity: 0.75;
 }
+.btn .brand {
+  margin-left: -8px;
+}
+.chips .brand {
+  margin: 0 5px 0 -6px;
+  vertical-align: -0.38em;
+}
 .btn.small {
   min-height: 46px;
   font-size: 17px;
