@@ -7,6 +7,7 @@ import { CatStage, FRAMES, type Framing } from '../../src/web/scene/cat/CatStage
 import { COATS } from '../../src/web/scene/cat/coats';
 import { City } from '../../src/web/scene/city/City';
 import { catLight, SKIES } from '../../src/web/scene/city/moods';
+import { LOGO } from '../../src/web/ui/Logo';
 
 type Save = (name: string, data: string) => Promise<void>;
 const save = (globalThis as unknown as { save: Save }).save;
@@ -20,7 +21,6 @@ function canvas(width: number, height: number): HTMLCanvasElement {
   return made;
 }
 
-let face = '';
 function smaller(from: HTMLCanvasElement, size: number): string {
   const view = document.createElement('canvas'),
     pen = view.getContext('2d')!;
@@ -58,7 +58,6 @@ async function cats(): Promise<void> {
       stage.resize();
       for (let i = 0; i < 40; i++) stage.cat.update(1 / 60);
       stage.draw(1 / 60);
-      if (name === 'face' && id === 'calico') face = view.toDataURL();
       await save(`cats/${id}-${name}.webp`, name === 'face' ? smaller(view, 192) : view.toDataURL('image/webp', 0.86));
     }
     stage.frame = FRAMES.sit;
@@ -67,56 +66,34 @@ async function cats(): Promise<void> {
   view.remove();
 }
 
-/** The app icon: the cat's face on marigold. */
+/** The logo as an icon: `tile` rounds the corners, `room` is the space around the cat, and `small` leaves out what a tiny icon can't show. */
+function logo({ tile = 17, room = 0, small = false, plain = false } = {}): string {
+  const cat = `<path fill-rule="evenodd" d="${LOGO.cat}${small ? LOGO.nose : ''}"/>`,
+    more = `<path d="${LOGO.pupils}"/><path fill="${LOGO.coral}" d="${LOGO.nose}"/>`,
+    size = (64 - room * 2) / 64;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${
+    plain ? '' : `<rect width="64" height="64" rx="${tile}" fill="${LOGO.marigold}"/>`
+  }<g fill="${plain ? '#fff' : LOGO.ink}" transform="translate(${room} ${room}) scale(${size})">${cat}${small || plain ? '' : more}</g></svg>`;
+}
 async function icons(): Promise<void> {
-  if (!face) await cats();
-  const cat = new Image();
-  cat.src = face;
-  await cat.decode();
-  for (const [name, size, room, radius] of [
-    ['192', 192, 0.04, 0.24],
-    ['512', 512, 0.04, 0.24],
-    ['mask', 512, 0.13, 0],
-    ['apple', 180, 0.06, 0],
-    ['32', 32, 0, 0.26],
+  await save('favicon.svg', `data:image/svg+xml;base64,${btoa(logo({ small: true }))}`);
+  for (const [name, size, look] of [
+    ['192', 192, {}],
+    ['512', 512, {}],
+    ['mask', 512, { tile: 0, room: 9 }],
+    ['apple', 180, { tile: 0, room: 4 }],
+    ['32', 32, { small: true }],
+    ['badge', 96, { plain: true }], // Android tints this one itself, so only its shape matters
   ] as const) {
     const view = document.createElement('canvas'),
-      pen = view.getContext('2d')!;
+      image = new Image();
     view.width = view.height = size;
-    pen.imageSmoothingQuality = 'high';
-    pen.beginPath();
-    pen.roundRect(0, 0, size, size, size * radius);
-    pen.clip();
-    const sky = pen.createLinearGradient(0, 0, 0, size);
-    sky.addColorStop(0, '#ffc53d');
-    sky.addColorStop(1, '#ff9d1c');
-    pen.fillStyle = sky;
-    pen.fillRect(0, 0, size, size);
-    pen.drawImage(cat, size * room, size * room * 2, size * (1 - room * 2), size * (1 - room * 2));
+    image.width = image.height = size;
+    image.src = `data:image/svg+xml;base64,${btoa(logo(look))}`;
+    await image.decode();
+    view.getContext('2d')!.drawImage(image, 0, 0, size, size);
     await save(`icons/${name}.png`, view.toDataURL('image/png'));
   }
-  // Android tints this one itself, so only its shape matters
-  const badge = document.createElement('canvas'),
-    pen = badge.getContext('2d')!;
-  badge.width = badge.height = 96;
-  pen.scale(3, 3);
-  pen.fillStyle = '#fff';
-  for (const [x, y, turn] of [
-    [7.6, 14.3, -18],
-    [13, 9, -6],
-    [19, 9, 6],
-    [24.4, 14.3, 18],
-  ] as const) {
-    pen.beginPath();
-    pen.ellipse(x, y, 2.8, 3.6, (turn * Math.PI) / 180, 0, 7);
-    pen.fill();
-  }
-  pen.fill(
-    new Path2D(
-      'M16 14.5c4 0 7.800 4.500 7.800 8 0 2.500-1.900 3.600-4 3.600-1.500 0-2.500-.7-3.800-.7s-2.300.7-3.800.7c-2.100 0-4-1.100-4-3.600 0-3.500 3.800-8 7.800-8z',
-    ),
-  );
-  await save('icons/badge.png', badge.toDataURL('image/png'));
 }
 
 const NOW = SAMPLE.at(-1)![1];
@@ -153,7 +130,7 @@ async function scenes(): Promise<void> {
 async function share(): Promise<void> {
   const card = document.createElement('div');
   card.id = 'share';
-  card.innerHTML = '<h1>Buy it now,<br>or wait?</h1><img src="/cats/calico-happy.webp" alt="">';
+  card.innerHTML = `<h1>Buy it now,<br>or wait?</h1><p>${logo()}Price-Prawl</p><img src="/cats/calico-happy.webp" alt="">`;
   document.body.append(card);
   const view = canvas(1200, 380);
   card.append(view);
