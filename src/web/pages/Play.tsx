@@ -210,9 +210,9 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
     addEventListener('keydown', press);
     return () => removeEventListener('keydown', press);
   }, [act]);
-  const ready = useCallback((roofs: Rooftops | null, came: boolean) => {
+  const ready = useCallback((roofs: Rooftops | null, came?: boolean) => {
     city.current = roofs;
-    setCat(came ? 'here' : roofs ? 'lost' : 'coming');
+    setCat(came === undefined ? 'coming' : came ? 'here' : 'lost');
     if (roofs) {
       roofs.showFish = false;
       roofs.draw(0);
