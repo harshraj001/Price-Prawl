@@ -264,7 +264,8 @@ function Found({ view: { product: item, verdict, stale, doubted } }: { view: Pro
     >
       <div className="wrap cap">
         Taller buildings are higher prices, and the fish marks the lowest. The street doesn't start at ₹0, so
-        differences look bigger.{unfinished && ' Buildings under scaffolding are days nobody recorded.'}
+        differences look bigger, and a price that didn't last gets more room than its days.
+        {unfinished && ' Buildings under scaffolding are days nobody recorded.'}
       </div>
       <section className="s first">
         <div className="wrap two">
