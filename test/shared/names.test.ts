@@ -28,6 +28,7 @@ describe('names as shops write them', () => {
       'Samsung Galaxy S24 Ultra 5g (Gray, 512 Gb)*##*Titanium Gray~512 GB',
       'Samsung Galaxy S24 Ultra 5g (Gray, 512 Gb)',
     ],
+    ['Inalsa Air Fryer, 200\uFFFDC Temperature Control', 'Inalsa Air Fryer, 200C Temperature Control'],
     ['Tic Tic Toy', 'Tic Tic Toy'],
   ])('%s', (written, clean) => expect(cleanName(written)).toBe(clean));
 

@@ -124,7 +124,7 @@ export async function readProduct(pos: number, ip: number): Promise<Product> {
     price,
     ((d['dealsData']?.dealsList ?? []) as Any[])
       .map((o): Offer => ({
-        shop: shopForPos(num(o?.pos ?? o?.position))?.name ?? text(o?.site_name),
+        shop: shopForPos(num(o?.pos ?? o?.position))?.name ?? text(o?.site_name).replace(/^www\./i, ''),
         name: cleanName(text(o?.prod)),
         price: Math.round(num(o?.price)),
         url: safeUrl(o?.link),

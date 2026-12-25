@@ -5,6 +5,7 @@ export function cleanName(name: string): string {
     .replace(/&#x20;|&nbsp;/g, ' ')
     .replace(/&#0?39;|&#x27;/g, "'")
     .replace(/&quot;/g, '"')
+    .replace(/\uFFFD/g, '') // letters lost on the way
     .replace(/\*##\*.*$/, '') // Flipkart's own notes
     .replace(/\s+/g, ' ')
     .trim()
