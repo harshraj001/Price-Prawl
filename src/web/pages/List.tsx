@@ -6,9 +6,10 @@ import { rupees } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import type { Product, Watch } from '../../shared/types';
 import { call, client, listQuery, meQuery, productQuery, problemOf, useChange } from '../lib/api';
-import { burst, buzz, chime, middle, roll } from '../lib/joy';
+import { burst, buzz, middle, roll } from '../lib/joy';
 import { subscribed } from '../lib/push';
 import { useCalm, useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import { AskDialog } from '../ui/AskDialog';
 import { CatSpot } from '../ui/CatSpot';
 import { show } from '../ui/Dialog';
@@ -89,11 +90,15 @@ export function List() {
     lost = watches.filter((watch) => isLost(watch)).length,
     paused = watches.filter((watch) => watch.paused).length,
     unread = me?.unread ?? 0,
-    oops = (problem: unknown) => toast(problemOf(problem).error);
+    oops = (problem: unknown) => {
+      play('sorry');
+      toast(problemOf(problem).error);
+    };
   for (const one of data?.catches ?? []) if (one.unread) fresh.current.add(one.id);
   // Seeing the list is reading it. The dots stay for this visit, so nothing vanishes under the pointer
   useEffect(() => {
     if (unread > 0) {
+      play('drop');
       const timer = setTimeout(() => read.mutate(undefined), 2500);
       return () => clearTimeout(timer);
     }
@@ -125,7 +130,7 @@ export function List() {
       onSuccess: ({ was, id }) => {
         burst(from, ['coin'], 14);
         buzz([10, 30, 10]);
-        chime('coin');
+        play(add >= 1000 ? 'coins' : 'coin');
         jar.current?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
         setTimeout(() => roll(total.current, before, before + add, 1300), 500);
         focusOn(after(watch));

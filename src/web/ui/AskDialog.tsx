@@ -6,8 +6,9 @@ import { shortName } from '../../shared/names';
 import type { Product } from '../../shared/types';
 import { daysAtOrUnder, daysInWords, ENOUGH_DAYS, hasGaps, span, targets } from '../../shared/verdict';
 import { call, listQuery, useChange } from '../lib/api';
-import { burst, buzz, chime, middle } from '../lib/joy';
+import { burst, buzz, middle } from '../lib/joy';
 import { useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import { Dialog } from './Dialog';
 import { PushButton } from './PushButton';
 
@@ -60,7 +61,7 @@ export function AskDialog({
       onSuccess: () => {
         setDone(true);
         buzz([12, 40, 12]);
-        chime('win');
+        play('saved');
         setTimeout(() => {
           const cat = document.querySelector('dialog .cat');
           if (cat) burst(middle(cat), ['fish', 'heart'], 14);
@@ -87,8 +88,10 @@ export function AskDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (wrong) field.current?.focus();
-          else save();
+          if (wrong) {
+            play('sorry');
+            field.current?.focus();
+          } else save();
         }}
       >
         {named && <p className="which">{shortName(product.name)}</p>}
@@ -143,7 +146,10 @@ export function AskDialog({
           value={price}
           aria-label="Target price"
           aria-valuetext={rupees(price)}
-          onChange={(event) => choose(Number(event.target.value))}
+          onChange={(event) => {
+            choose(Number(event.target.value));
+            play('tick');
+          }}
         />
         <div className="picks">
           {picks.map((pick) => (
@@ -154,7 +160,6 @@ export function AskDialog({
               onClick={() => {
                 choose(pick.price);
                 buzz(8);
-                chime('tap');
               }}
             >
               {pick.label}

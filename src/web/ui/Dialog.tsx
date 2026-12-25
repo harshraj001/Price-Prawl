@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { play } from '../lib/speaker';
 import type { Mood } from '../scene/cat/moods';
 import { CatSpot } from './CatSpot';
 import { useNote } from './toast';
@@ -25,10 +26,13 @@ export function Dialog({
   useEffect(() => {
     const dialog = box.current!;
     dialog.showModal();
+    play('open');
     dialog.querySelector('h2')?.focus(); // or the cat would take it, being first
     // The browser announces a close a moment late, by which time the dialog may be open again
     const done = () => {
-      if (!dialog.open) close.current();
+      if (dialog.open) return;
+      play('close');
+      close.current();
     };
     dialog.addEventListener('close', done);
     return () => {

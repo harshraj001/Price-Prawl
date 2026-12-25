@@ -6,6 +6,7 @@ import { findKey, problemOf, productQuery } from '../lib/api';
 import { buzz } from '../lib/joy';
 import { hasLink, keyIn, shopIn } from '../lib/links';
 import { useSettings, useWidth } from '../lib/settings';
+import { play } from '../lib/speaker';
 import type { Mood } from '../scene/cat/moods';
 import { catNow } from '../scene/cat/live';
 import { CatSpot, lookTowards } from './CatSpot';
@@ -40,6 +41,7 @@ export function Ask({ start = '' }: { start?: string }) {
     setBusy(false);
     setMood('puzzled');
     buzz(30);
+    play('sorry');
     catNow()?.cat.flinch();
   }, []);
   /** With `instead`, the answer takes this page's place, or Back would land here and be sent forward again. */

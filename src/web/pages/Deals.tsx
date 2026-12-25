@@ -7,8 +7,9 @@ import { PAGES, tabTitle } from '../../shared/pages';
 import type { Deal, Sale } from '../../shared/types';
 import type { Filters } from '../app';
 import { dealsQuery, salesQuery } from '../lib/api';
-import { burst, buzz, chime, middle } from '../lib/joy';
+import { burst, buzz, middle } from '../lib/joy';
 import { useCalm, useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import { BigDeal, DealCard, isChecked, lowest, SaleCard, Waiting } from '../ui/Cards';
 import { CatSpot } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';
@@ -128,7 +129,7 @@ export function Deals() {
       for (let i = 0; i < 14; i++) {
         setLit(pickFrom[i % around]!.key);
         buzz(5);
-        chime('tap');
+        play('tap');
         await pause(70 + i * i * 1.6);
         if (picking.current !== mine) return;
       }
@@ -141,7 +142,7 @@ export function Deals() {
     if (picking.current !== mine) return;
     if (card?.isConnected) {
       burst(middle(card), ['fish', 'heart'], 14);
-      chime('win');
+      play('nice');
       toast(`${name} picked ${shortName(end.name, 40)}`);
       (card as HTMLElement).focus({ preventScroll: true });
     }

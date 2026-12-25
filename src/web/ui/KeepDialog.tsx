@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { call, meQuery, problemOf } from '../lib/api';
 import { signInWithPasskey, usesPasskeys } from '../lib/passkey';
 import { followList } from '../lib/push';
+import { play } from '../lib/speaker';
 import { CodeForm } from './CodeForm';
 import { Dialog } from './Dialog';
 import { KeyIcon, PhoneIcon } from './icons';
@@ -33,9 +34,13 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
     setBusy(what);
     try {
       const words = await job();
-      if (words) toast(words);
+      if (words) {
+        play('saved');
+        toast(words);
+      }
       await cache.invalidateQueries({ predicate: (query) => ['me', 'list'].includes(String(query.queryKey[0])) });
     } catch (error) {
+      play('sorry');
       const kind = (error as Error).name;
       if (kind === 'InvalidStateError') toast('This device already has a passkey for your list.');
       else if (kind !== 'NotAllowedError' && kind !== 'AbortError') toast(problemOf(error).error);

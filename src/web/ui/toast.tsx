@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { play } from '../lib/speaker';
 
 interface Note {
   text: string;
@@ -44,6 +45,7 @@ export function Toaster() {
   const act = () => {
     const held = box.current?.contains(document.activeElement);
     now?.action?.run();
+    play('undo'); // the only thing a message ever offers
     set(null);
     // The button is about to go, and the keyboard shouldn't go with it
     if (held) (from.current?.isConnected ? from.current : document.getElementById('main'))?.focus();

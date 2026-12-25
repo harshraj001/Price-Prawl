@@ -6,7 +6,7 @@ import { rupees, showDay, today } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import type { Daily, DailyRound } from '../../shared/types';
 import { call, dailyQuery } from '../lib/api';
-import { burst, buzz, chime, middle } from '../lib/joy';
+import { burst, buzz, middle } from '../lib/joy';
 import {
   CAUGHT,
   countDay,
@@ -20,6 +20,7 @@ import {
   write,
 } from '../lib/pounce';
 import { useCalm, useSettings } from '../lib/settings';
+import { play } from '../lib/speaker';
 import type { Rooftops } from '../scene/city/live';
 import { CatSpot } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
@@ -218,7 +219,11 @@ function Game({
       if (aloud.current) aloud.current.textContent = '';
       setSide(roofs.catX > 0.5 ? ' left' : ' right'); // keep the picture off the cat
       buzz([15, 30, 25]);
-      chime(score >= CAUGHT ? 'win' : 'miss');
+      play('pounce');
+      setTimeout(
+        () => play(score >= 97 ? 'perfect' : score >= 70 ? 'nice' : score >= CAUGHT ? 'nearly' : 'missed'),
+        340,
+      );
       setTold({
         title: cheer(score),
         text:
@@ -240,6 +245,18 @@ function Game({
   );
   useEffect(() => {
     changed.current = performance.now();
+    if (stage !== 'running') return;
+    // Paws in twos, closer and closer together as the street runs out
+    let step = 0,
+      timer = 0;
+    const from = performance.now() + 450,
+      run = () => {
+        const part = Math.max(0, Math.min(1, (performance.now() - from) / RUN));
+        play(step % 4 < 2 ? 'plaster' : 'wood', { loud: 0.7 + part * 0.3, pitch: 0.94 + part * 0.14 });
+        timer = window.setTimeout(run, (step++ % 2 ? 1.35 : 0.65) * (190 - 75 * part));
+      };
+    timer = window.setTimeout(run, 450);
+    return () => clearTimeout(timer);
   }, [stage]);
   const act = useCallback(() => {
     const roofs = city.current;
@@ -255,14 +272,17 @@ function Game({
       roofs.still = false;
       roofs.start();
       setStage('running');
+      play('ready');
       onBegin();
       spoken.current = 0;
       roofs.onStep = tell;
       roofs.dash(RUN, () => land(true));
       tell(0);
     } else if (stage === 'running') land(false);
-    else if (last) onEnd(scores);
-    else {
+    else if (last) {
+      play(average(scores) >= 45 ? 'finale' : 'lullaby');
+      onEnd(scores);
+    } else {
       roofs?.leave();
       if (roofs) roofs.showFish = false;
       setRound(round + 1);
@@ -432,6 +452,7 @@ function Result({
       if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
       else {
         await navigator.clipboard.writeText(text);
+        play('copy');
         toast('Score copied');
       }
     } catch {
