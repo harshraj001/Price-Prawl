@@ -14,6 +14,7 @@ import { CatSpot } from '../ui/CatSpot';
 import { show } from '../ui/Dialog';
 import { Fish, Paw } from '../ui/icons';
 import { Jar } from '../ui/Jar';
+import { Photo } from '../ui/Photo';
 import { PushButton } from '../ui/PushButton';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
@@ -315,7 +316,7 @@ function Item({
   return (
     <article className={`it${ready ? ' hit' : ''}${watch.paused ? ' off2' : ''}`}>
       <Link className="im" to="/p/$key" params={{ key: watch.key }} tabIndex={-1} aria-hidden="true">
-        {watch.image && <img src={watch.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+        <Photo src={watch.image} px={200} />
       </Link>
       <div>
         <h3>

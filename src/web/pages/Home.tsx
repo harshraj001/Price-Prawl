@@ -13,6 +13,7 @@ import { catPicture } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
 import { show } from '../ui/Dialog';
 import { BellIcon, Paw, ShareIcon } from '../ui/icons';
+import { Photo } from '../ui/Photo';
 import { Page } from '../ui/Shell';
 
 export function Home({ start = '' }: { start?: string }) {
@@ -41,7 +42,7 @@ export function Home({ start = '' }: { start?: string }) {
             <div className="tags">
               {examples?.examples.map((item) => (
                 <Link key={item.key} className="tag" to="/p/$key" params={{ key: item.key }} preload="intent">
-                  <img src={item.image} alt="" referrerPolicy="no-referrer" />
+                  <Photo src={item.image} px={120} now />
                   <b>{shortName(item.name, 30)}</b>
                   <span className={item.answer}>{WORDS[item.answer].replace('.', '')}</span>
                 </Link>

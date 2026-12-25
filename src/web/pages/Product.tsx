@@ -14,6 +14,7 @@ import { AskDialog } from '../ui/AskDialog';
 import { Awning } from '../ui/Cards';
 import { CatSpot, MOOD } from '../ui/CatSpot';
 import { OutIcon } from '../ui/icons';
+import { Photo } from '../ui/Photo';
 import { PriceCity } from '../ui/PriceCity';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
@@ -202,7 +203,7 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
               <div className="hang">
                 <CatSpot mood={MOOD[verdict.answer]} answer={verdict.answer} />
                 <div className="shot">
-                  {item.image && <img src={item.image} alt={shortName(item.name)} referrerPolicy="no-referrer" />}
+                  <Photo src={item.image} px={640} alt={shortName(item.name)} now />
                 </div>
               </div>
               <div className="rest">

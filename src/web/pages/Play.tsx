@@ -13,6 +13,7 @@ import type { Rooftops } from '../scene/city/live';
 import { CatSpot } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
 import { Paw } from '../ui/icons';
+import { Photo } from '../ui/Photo';
 import { Page } from '../ui/Shell';
 import { toast } from '../ui/toast';
 import { Broken } from './Broken';
@@ -257,7 +258,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
             <div className={`ticker${stage === 'running' ? ' on' : ''}`} ref={live} aria-hidden="true" />
             {now.image && stage !== 'running' && (
               <div className={`prize${side}`}>
-                <img src={now.image} alt="" referrerPolicy="no-referrer" />
+                <Photo src={now.image} px={200} now />
               </div>
             )}
           </div>

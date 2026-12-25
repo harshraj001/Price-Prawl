@@ -370,6 +370,7 @@ body[data-a='else'] .dot i {
 .icon {
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 99px;
   background: none;
