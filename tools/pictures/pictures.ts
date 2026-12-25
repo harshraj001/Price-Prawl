@@ -7,7 +7,7 @@ import { CatStage, FRAMES, type Framing } from '../../src/web/scene/cat/CatStage
 import { COATS } from '../../src/web/scene/cat/coats';
 import { City } from '../../src/web/scene/city/City';
 import { catLight, SKIES } from '../../src/web/scene/city/moods';
-import { LOGO } from '../../src/web/ui/Logo';
+import { logo } from './logo';
 
 type Save = (name: string, data: string) => Promise<void>;
 const save = (globalThis as unknown as { save: Save }).save;
@@ -66,15 +66,6 @@ async function cats(): Promise<void> {
   view.remove();
 }
 
-/** The logo as an icon: `tile` rounds the corners, `room` is the space around the cat, and `small` leaves out what a tiny icon can't show. */
-function logo({ tile = 17, room = 0, small = false, plain = false } = {}): string {
-  const cat = `<path fill-rule="evenodd" d="${LOGO.cat}${small ? LOGO.nose : ''}"/>`,
-    more = `<path d="${LOGO.pupils}"/><path fill="${LOGO.coral}" d="${LOGO.nose}"/>`,
-    size = (64 - room * 2) / 64;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${
-    plain ? '' : `<rect width="64" height="64" rx="${tile}" fill="${LOGO.marigold}"/>`
-  }<g fill="${plain ? '#fff' : LOGO.ink}" transform="translate(${room} ${room}) scale(${size})">${cat}${small || plain ? '' : more}</g></svg>`;
-}
 async function icons(): Promise<void> {
   await save('favicon.svg', `data:image/svg+xml;base64,${btoa(logo({ small: true }))}`);
   for (const [name, size, look] of [

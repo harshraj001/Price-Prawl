@@ -1,17 +1,27 @@
-<p align="center">
+<h1 align="center">
   <a href="https://priceprawl.project67.qzz.io">
-    <img src="docs/images/home.webp" alt="The home page: a fluffy 3D calico cat sits on the search box, above a street of Indian rooftops" width="900" />
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-still.webp" />
+      <img src="docs/images/hero.webp" alt="Price-Prawl. Buy it now, or wait? A fluffy calico cat, as tall as the buildings behind it, waves hello" width="100%" />
+    </picture>
   </a>
+</h1>
+
+<p align="center">
+  Paste a product link. A cat tells you to buy it now, wait, or get it somewhere else.
 </p>
 
-<h1 align="center"><img src="public/icons/192.png" alt="" width="64" /><br />Price-Prawl</h1>
+<p align="center">
+  <a href="https://priceprawl.project67.qzz.io"><img src="docs/images/try.webp" alt="Ask Prawl about a price" width="330" /></a>
+</p>
 
 <p align="center">
-  Paste a product link. A cat tells you to buy it now, wait, or get it somewhere else.<br />
-  <a href="https://priceprawl.project67.qzz.io"><b>Try it at priceprawl.project67.qzz.io</b></a>
+  <a href="https://github.com/harshraj001/Price-Prawl/actions/workflows/ci.yml"><img src="https://github.com/harshraj001/Price-Prawl/actions/workflows/ci.yml/badge.svg?branch=main" alt="Whether the checks pass" /></a>
 </p>
 
 Online shops in India love a crossed-out price. Price-Prawl ignores it and looks at what the product really sold for, day by day, over the last six months. Then it gives one plain answer.
+
+![Three phones, one for each answer. Buy it: AirPods at their lowest price in six months. Wait: a Nintendo Switch that has been cheaper. Not here: a JBL speaker that costs ₹1,000 less at JioMart](docs/images/answers.webp)
 
 | Answer            | When                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------- |
@@ -20,33 +30,40 @@ Online shops in India love a crossed-out price. Price-Prawl ignores it and looks
 | **Not here**      | A shop we know sells the same thing, new, for at least 10% less                             |
 | **Can't say yet** | Fewer than 30 days of prices, or nobody has seen a price for two weeks. No guess is made up |
 
-![A product page that says Wait. The price history is drawn as a street of buildings, with the cat walking on the roofs](docs/images/wait.webp)
+## The price history is a street
 
-## What's in it
+Every product gets its own. Walk the cat along the roofs to read any day of it.
 
-- **The price history is a street.** Taller buildings are higher prices, a half-built one is a gap in the record, and the fish hangs at the lowest price. Drag the cat along the roofs to read any day.
-- **Tell me when it drops.** Pick a target from prices the product really had. You hear once, by browser notification, when it gets there.
-- **No sign-up.** Saving something creates an anonymous list. Keep it with a passkey, or open it on another device with a QR code that works once.
-- **198 shops.** 16 with full history, 98 read live from the shop's own page, 21 compared with the rest. [The site](https://priceprawl.project67.qzz.io/shops) says plainly which ones don't work yet.
-- **Pounce.** A daily game made of five real price histories. Tap when you think the price is at its lowest.
-- **A cat you can pet.** Six coats, 3D fur, and it watches your pointer. There's a calm mode, and everything works by keyboard and screen reader.
-- **It works like an app.** Install it, and it opens without a connection. Tested in Chrome, Firefox and WebKit, from 320 pixels wide.
+![A street drawn from a price history. Taller buildings are dearer, wider ones lasted longer. Lights mean a sale, a fish hangs at the lowest price, and a half-built house means nobody saw a price](docs/images/street.webp)
 
-![Four phone screens: another shop is cheaper, choosing a target price, the saved list, and the game at night](docs/images/phones.webp)
+## The shops it knows
+
+**16** come with their full price history, **98** are read live from the shop's own page, and **21** are compared with the rest. [The shops page](https://priceprawl.project67.qzz.io/shops) also says plainly which 63 don't work yet.
+
+<a href="https://priceprawl.project67.qzz.io/shops"><img src="docs/images/shops.webp" alt="A shop front with a striped awning and the logos of the shops that work, from Amazon, Flipkart and Myntra to Zepto" width="100%" /></a>
+
+## What else it does
+
+![Four phones: choosing a target price, the list of watched products, the shops page, and the game at night](docs/images/phones.webp)
+
+- **Tells you when it drops.** Pick a target from prices the product really had. You hear once, by browser notification, when it gets there.
+- **Needs no sign-up.** Saving something creates an anonymous list. Keep it with a passkey, or open it on another device with a QR code that works once.
+- **Has a daily game.** Pounce is made of five real price histories. Tap when you think the price is at its lowest.
+- **Works like an app.** Install it, and it opens without a connection. Tested in Chrome, Firefox and WebKit, from 320 pixels wide.
+
+## Meet Prawl
+
+Prawl comes in six coats, watches your pointer, purrs when you pet it, and falls asleep when you should wait. There's a calm mode, and everything works by keyboard and screen reader.
+
+![The six cats: Calico, Ginger, Smoke, Midnight, Tuxedo and Siamese](docs/images/cats.webp)
+
+It is all made here. The cat is [sculpted in code](tools/models/sculpt.mjs), its fur is drawn by a shader, and [the sounds](src/web/lib/sounds.ts) are worked out from numbers. There are no downloaded models or recordings.
 
 ## How it works
 
-One Cloudflare Worker serves the pages, answers the API, and goes on a round every five minutes to look at tracked products. There is no other server.
+One Cloudflare Worker serves the pages, answers the API, and looks at tracked products every five minutes. There is no other server.
 
-```mermaid
-flowchart LR
-  B[Browser<br/>React, three.js] -->|/api| W[Worker<br/>Hono]
-  T((Every 5 minutes)) --> W
-  W --> D[(D1<br/>products, lists, sessions)]
-  W --> H[A public price site<br/>price history]
-  W --> S[Shops' own pages<br/>today's price]
-  W -->|encrypted web push| B
-```
+![Your browser talks to one Cloudflare Worker, which reads today's price from the shops' own pages and old prices from a public price site, keeps products, lists and sessions in a D1 database, and sends alerts by web push](docs/images/how.webp)
 
 The parts I'd read first:
 
@@ -54,7 +71,7 @@ The parts I'd read first:
 - [`same.ts`](src/shared/same.ts) decides whether two listings are the same product. An iPhone 16 is not a 16e, a 16 Plus, or a case for one.
 - [`literal.ts`](src/worker/sources/literal.ts) reads data out of a page's JavaScript with a small parser, because Workers have no `eval` and shouldn't.
 - [`watching.ts`](src/worker/watching.ts) finds the targets a price has reached and marks them as told in the same database step, so nobody hears twice.
-- [`City.ts`](src/web/scene/city/City.ts) and [`Cat.ts`](src/web/scene/cat/Cat.ts) draw the street and the cat. The cat's body is [sculpted in code](tools/models/sculpt.mjs), and there are no downloaded 3D models.
+- [`City.ts`](src/web/scene/city/City.ts) and [`Cat.ts`](src/web/scene/cat/Cat.ts) draw the street and the cat.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the choices behind them.
 
@@ -80,8 +97,9 @@ Then open http://localhost:5173.
 | `npm run preview`  | The built site, as it will be deployed                                     |
 | `npm run models`   | Sculpts the cat again                                                      |
 | `npm run pictures` | Photographs the cat and the city for icons and first frames                |
+| `npm run readme`   | Draws the pictures on this page, while `npm run dev` is running            |
 
-To put your own copy online, create a D1 database, change its id and the address in `wrangler.jsonc`, store the two keys with `npx wrangler secret put`, and run `npm run deploy`.
+To put your own copy online, create a D1 database, change its id and the address in `wrangler.jsonc`, store the two keys and `HISTORY_URL` with `npx wrangler secret put`, and run `npm run deploy`.
 
 ## Honest limits
 
@@ -89,6 +107,17 @@ To put your own copy online, create a D1 database, change its id and the address
 - Shops without a public history start from the first day someone checks a product.
 - A rule about the past is not a prediction. Nobody knows what a shop will charge tomorrow.
 - Price-Prawl is not connected to any shop and earns nothing when you buy.
+
+## Logo
+
+[`docs/brand`](docs/brand) has it as a vector, a picture, and with its name next to it for light and dark backgrounds. The shape itself lives in [`Logo.tsx`](src/web/ui/Logo.tsx), and every icon is drawn from there.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-light.png" />
+    <img src="docs/brand/wordmark-dark.png" alt="Price-Prawl, with its logo: a letter P that is a cat" width="300" />
+  </picture>
+</p>
 
 ## License
 

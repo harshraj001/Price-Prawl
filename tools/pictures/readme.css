@@ -1,0 +1,337 @@
+/* Pictures for the README. Each one brings its own background, so it works on GitHub's light and dark pages alike */
+@font-face {
+  font-family: 'Anek Latin';
+  src: url('/fonts/anek-latin.woff2');
+  font-weight: 400 800;
+  font-stretch: 75% 125%;
+}
+@font-face {
+  font-family: 'Anek Latin';
+  src: url('/fonts/anek-rupee.woff2');
+  font-weight: 400 800;
+  font-stretch: 75% 125%;
+  unicode-range: U+20B9;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+}
+body {
+  font-family: 'Anek Latin';
+  font-size: 30px;
+  line-height: 1.3;
+  color: #fff;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+canvas {
+  display: block;
+}
+.board {
+  position: relative;
+  width: 1600px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #00695f;
+}
+.big {
+  font-weight: 800;
+  font-stretch: 75%;
+  letter-spacing: -0.025em;
+  line-height: 0.88;
+}
+
+/* The first picture */
+#hero {
+  height: 740px;
+}
+#hero .name {
+  position: absolute;
+  left: 84px;
+  top: 58px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 50px;
+  font-weight: 750;
+  font-stretch: 88%;
+  z-index: 2;
+}
+#hero .name svg {
+  width: 76px;
+}
+#hero .big {
+  position: absolute;
+  left: 80px;
+  top: 164px;
+  font-size: 152px;
+  z-index: 2;
+}
+.city {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
+/* Three answers */
+#answers {
+  height: 820px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+#answers div {
+  position: relative;
+  overflow: hidden;
+}
+#answers div:nth-child(1) {
+  background: #004740;
+}
+#answers div:nth-child(2) {
+  background: #8a3416;
+}
+#answers div:nth-child(3) {
+  background: #750b3d;
+}
+.phone {
+  display: block;
+  width: 430px;
+  border: 11px solid #0a1412;
+  border-radius: 58px;
+  box-shadow: 0 24px 50px #0007;
+}
+#answers .phone {
+  position: absolute;
+  left: calc(50% - 215px);
+  top: 54px;
+}
+
+/* The street, explained */
+#street {
+  height: 820px;
+}
+.note {
+  position: absolute;
+  z-index: 3;
+  top: 34px;
+  width: 296px;
+  height: 142px;
+  padding: 15px 22px 14px;
+  border-radius: 20px;
+  background: #fff;
+  color: #0d2320;
+  font-size: 27px;
+  line-height: 1.22;
+  font-stretch: 92%;
+  font-weight: 500;
+}
+.note b {
+  display: block;
+  font-weight: 800;
+  font-stretch: 80%;
+  font-size: 35px;
+  line-height: 1.08;
+}
+.line {
+  position: absolute;
+  z-index: 2;
+  width: 4px;
+  margin-left: -2px;
+  background: #fff;
+}
+.line::after {
+  content: '';
+  position: absolute;
+  left: -7px;
+  bottom: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* The shop front */
+#shops {
+  background: #edf4f2;
+  padding: 0 0 48px;
+}
+#shops .roof {
+  display: block;
+  width: 1600px;
+  height: 128px;
+}
+#shops ul {
+  display: flex;
+  justify-content: center;
+  gap: 17px;
+  margin: 17px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#shops ul:first-of-type {
+  margin-top: 40px;
+}
+#shops img {
+  display: block;
+  width: 74px;
+  height: 74px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px #0d232021;
+}
+
+/* The six cats */
+#cats {
+  width: 1600px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 20px;
+}
+#cats div {
+  position: relative;
+  height: 330px;
+  overflow: hidden;
+  border-radius: 34px;
+}
+#cats img {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  height: 262px;
+  translate: -50% 0;
+}
+#cats b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 15px;
+  text-align: center;
+  font-size: 32px;
+  font-weight: 750;
+  font-stretch: 84%;
+}
+
+/* Four more screens */
+#phones {
+  height: 900px;
+  background: #0f2a3d;
+  display: flex;
+  justify-content: center;
+  gap: 34px;
+}
+#phones .phone {
+  width: 350px;
+  height: max-content;
+  border-width: 9px;
+  border-radius: 48px;
+}
+#phones .phone:nth-child(odd) {
+  margin-top: 52px;
+}
+#phones .phone:nth-child(even) {
+  margin-top: 104px;
+}
+
+/* How it works */
+#how {
+  height: 776px;
+  background: #0b1715;
+}
+#how svg.wires {
+  position: absolute;
+  inset: 0;
+}
+#how .box {
+  position: absolute;
+  border-radius: 30px;
+  padding: 28px 32px;
+  background: #15302a;
+}
+#how .box h2 {
+  font-size: 45px;
+  line-height: 1.02;
+  font-weight: 800;
+  font-stretch: 78%;
+  letter-spacing: -0.01em;
+}
+#how .box p {
+  margin-top: 9px;
+  font-size: 28px;
+  line-height: 1.25;
+  color: #b9cfca;
+}
+#how .worker {
+  background: #00695f;
+}
+#how .worker p {
+  color: #e0f1ee;
+}
+#how .label {
+  position: absolute;
+  font-size: 26px;
+  font-weight: 600;
+  font-stretch: 88%;
+  width: 122px;
+  text-align: center;
+  color: #ffcf66;
+}
+#how .row {
+  display: flex;
+  gap: 11px;
+  margin-top: 18px;
+}
+#how .row img {
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  background: #fff;
+}
+#how .cat {
+  position: absolute;
+  z-index: 2;
+}
+
+/* The button */
+#try {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  margin: 4px 4px 14px;
+  padding: 24px 46px 25px;
+  border-radius: 60px;
+  background: #ffb71b;
+  color: #231800;
+  box-shadow: 0 9px 0 #b87a00;
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 750;
+  font-stretch: 90%;
+}
+#try svg {
+  width: 40px;
+  fill: currentColor;
+}
+
+/* The logo with its name, for whoever needs it */
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 26px;
+  padding: 6px;
+  font-size: 116px;
+  line-height: 1;
+  font-weight: 750;
+  font-stretch: 88%;
+}
+.wordmark svg {
+  width: 160px;
+}
+#wordmark-dark {
+  color: #0d2320;
+}
