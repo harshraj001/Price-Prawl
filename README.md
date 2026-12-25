@@ -34,7 +34,7 @@ Online shops in India love a crossed-out price. PricePrawl ignores it and looks 
 
 Every product gets its own. Walk the cat along the roofs to read any day of it.
 
-![A street drawn from a price history. Taller buildings are dearer, wider ones lasted longer. Lights mean a sale, a fish hangs at the lowest price, and a half-built house means nobody saw a price](docs/images/street.webp)
+![A street drawn from a price history. Taller buildings are dearer. Lights mean a sale, a fish hangs at the lowest price, and a half-built house means nobody saw a price](docs/images/street.webp)
 
 ## The shops it knows
 

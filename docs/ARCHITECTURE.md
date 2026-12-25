@@ -91,11 +91,16 @@ Both are drawn with three.js, and both are built in code.
 - **There is one cat.** Pages ask for it, and its canvas moves to wherever it's needed. A picture of the same cat in the same pose is shown until then, so nothing pops in, and a device without WebGL keeps the picture.
 - **Expressions are data.** [`moods.ts`](../src/web/scene/cat/moods.ts) says what each mood does to the head, eyes and ears. [`Cat.ts`](../src/web/scene/cat/Cat.ts) moves towards it on springs, so a change of mood is never a jump.
 - **The city is the chart.** [`roofs.ts`](../src/web/lib/roofs.ts) turns price stretches into roofs, and is tested like any other data code. The canvas is decoration for a screen reader. The real control is a slider that announces each day and price.
+- **Every house gets room to be one.** A price that lasted two days would be a sliver of wall. On a product's page time stretches a little there, near-equal neighbours share a building, and the lowest price and today's are never mixed with others. In the game every day stays equally wide, so the run is the same on every screen, and only the walls between houses move. The label over the cat always tells the real price of that day.
 - **Calm mode** follows the system's reduced motion setting and can be turned on by hand. Things still change, they just don't move.
 
 Buildings don't move, so their shadows are drawn once, and again only while a new street grows. The houses, everything on and in front of them, and the skyline behind are one mesh each. [`build.ts`](../src/web/scene/city/build.ts) puts them together, and a seed made from the product decides everything that isn't a price, so a product always has the same street.
 
 Without WebGL the street is drawn by [`FlatCity.ts`](../src/web/scene/city/FlatCity.ts) on a 2D canvas instead.
+
+Some things are drawn beforehand, with `npm run pictures`. The block of flats on a product's page is made of the street's own parts ([`flats.ts`](../tools/pictures/flats.ts)). The savings jar is traced ray by ray, and its coins fell into it one after the other ([`trace.ts`](../tools/pictures/trace.ts), [`coins.ts`](../tools/pictures/coins.ts)). Browsers keep pictures for a week, so the build gives them a new address whenever one has changed ([`pictures.ts`](../src/web/lib/pictures.ts)).
+
+**Sounds** are off until someone turns them on. [`sounds.ts`](../src/web/lib/sounds.ts) works them out from numbers in a separate thread, and [`speaker.ts`](../src/web/lib/speaker.ts) plays them. Each has a few kinds, so nothing repeats exactly. The purr follows the hand: it breathes in and out, gets fuller with long and gentle strokes, and fades when the hand is gone.
 
 ## Tests
 
