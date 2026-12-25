@@ -31,10 +31,10 @@ export async function createOptions(c: C) {
     .bind(user.id)
     .all<{ id: string; transports: string }>();
   const options = await generateRegistrationOptions({
-    rpName: 'Price-Prawl',
+    rpName: 'PricePrawl',
     rpID: site(c).id,
-    userName: 'My Price-Prawl list',
-    userDisplayName: 'My Price-Prawl list',
+    userName: 'My PricePrawl list',
+    userDisplayName: 'My PricePrawl list',
     userID: new TextEncoder().encode(user.id),
     attestationType: 'none',
     excludeCredentials: results.map((key) => ({

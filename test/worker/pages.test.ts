@@ -27,7 +27,7 @@ describe('a shared product link', () => {
     listing('63-2003', { name: 'Test Kettle 1.5 L, Steel, Fast Boil, Auto Shut Off, Two Year Warranty', price: 900 });
     await new Visitor((url, init) => SELF.fetch(url, init)).ask('/products/63-2003');
     const { html } = await open('/p/63-2003');
-    expect(html).toContain('<title>Test Kettle 1.5 L | Price-Prawl</title>');
+    expect(html).toContain('<title>Test Kettle 1.5 L | PricePrawl</title>');
     expect(html).toContain('content="Buy it. Test Kettle 1.5 L"');
     expect(html).toContain('₹900 at Amazon.');
   });
@@ -47,7 +47,7 @@ describe('the other pages', () => {
   it('have their own words and start empty', async () => {
     const { status, html } = await open('/deals');
     expect(status).toBe(200);
-    expect(html).toContain('<title>Cheaper than usual today | Price-Prawl</title>');
+    expect(html).toContain('<title>Cheaper than usual today | PricePrawl</title>');
     expect(html).toContain('<template id="drawn"></template>');
   });
   it('say so when there is nothing', async () => {

@@ -2,7 +2,7 @@
   <a href="https://priceprawl.project67.qzz.io">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-still.webp" />
-      <img src="docs/images/hero.webp" alt="Price-Prawl. Buy it now, or wait? A fluffy calico cat, as tall as the buildings behind it, waves hello" width="100%" />
+      <img src="docs/images/hero.webp" alt="PricePrawl. Buy it now, or wait? A fluffy calico cat, as tall as the buildings behind it, waves hello" width="100%" />
     </picture>
   </a>
 </h1>
@@ -19,7 +19,7 @@
   <a href="https://github.com/harshraj001/Price-Prawl/actions/workflows/ci.yml"><img src="https://github.com/harshraj001/Price-Prawl/actions/workflows/ci.yml/badge.svg?branch=main" alt="Whether the checks pass" /></a>
 </p>
 
-Online shops in India love a crossed-out price. Price-Prawl ignores it and looks at what the product really sold for, day by day, over the last six months. Then it gives one plain answer.
+Online shops in India love a crossed-out price. PricePrawl ignores it and looks at what the product really sold for, day by day, over the last six months. Then it gives one plain answer.
 
 ![Three phones, one for each answer. Buy it: AirPods at their lowest price in six months. Wait: a Nintendo Switch that has been cheaper. Not here: a JBL speaker that costs ₹1,000 less at JioMart](docs/images/answers.webp)
 
@@ -103,10 +103,10 @@ To put your own copy online, create a D1 database, change its id and the address
 
 ## Honest limits
 
-- Price histories are read from another site's public pages. If those change or go away, 16 shops lose their past, and Price-Prawl falls back on what it has recorded itself.
+- Price histories are read from another site's public pages. If those change or go away, 16 shops lose their past, and PricePrawl falls back on what it has recorded itself.
 - Shops without a public history start from the first day someone checks a product.
 - A rule about the past is not a prediction. Nobody knows what a shop will charge tomorrow.
-- Price-Prawl is not connected to any shop and earns nothing when you buy.
+- PricePrawl is not connected to any shop and earns nothing when you buy.
 
 ## Logo
 
@@ -115,7 +115,7 @@ To put your own copy online, create a D1 database, change its id and the address
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-light.png" />
-    <img src="docs/brand/wordmark-dark.png" alt="Price-Prawl, with its logo: a letter P that is a cat" width="300" />
+    <img src="docs/brand/wordmark-dark.png" alt="PricePrawl, with its logo: a letter P that is a cat" width="300" />
   </picture>
 </p>
 

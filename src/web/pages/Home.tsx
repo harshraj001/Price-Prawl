@@ -5,6 +5,7 @@ import { shortName } from '../../shared/names';
 import { SHOPS } from '../../shared/shops';
 import { WORDS } from '../../shared/verdict';
 import { dealsQuery, examplesQuery } from '../lib/api';
+import { useInstalled } from '../lib/app';
 import { sampleStreet } from '../lib/roofs';
 import { useDark, useSettings } from '../lib/settings';
 import { Ask } from '../ui/Ask';
@@ -23,6 +24,7 @@ const SHOWN = 9;
 export function Home({ start = '' }: { start?: string }) {
   const { name, coat } = useSettings(),
     dark = useDark(),
+    installed = useInstalled(),
     { data: examples } = useQuery(examplesQuery),
     { data: deals, isPending } = useQuery(dealsQuery),
     full = SHOPS.filter((shop) => shop.history),
@@ -33,7 +35,7 @@ export function Home({ start = '' }: { start?: string }) {
     .slice(0, 4);
   return (
     <Page
-      title="Price-Prawl: buy it now, or wait?"
+      title="PricePrawl: buy it now, or wait?"
       weather="buy"
       top={
         <>
@@ -135,65 +137,67 @@ export function Home({ start = '' }: { start?: string }) {
         </div>
       </section>
 
-      <section className="s gold-f">
-        <div className="wrap two middle">
-          <div>
-            <h2>Keep {name} on your phone</h2>
-            <ul className="reasons">
-              <li>
-                <span>
-                  <ShareIcon />
-                </span>
-                <div>
-                  <b>Share from any shop's app</b>On Android, tap Share on a product, pick Price-Prawl, and the answer
-                  opens.
+      {!installed && (
+        <section className="s gold-f get-app">
+          <div className="wrap two middle">
+            <div>
+              <h2>Keep {name} on your phone</h2>
+              <ul className="reasons">
+                <li>
+                  <span>
+                    <ShareIcon />
+                  </span>
+                  <div>
+                    <b>Share from any shop's app</b>On Android, tap Share on a product, pick PricePrawl, and the answer
+                    opens.
+                  </div>
+                </li>
+                <li>
+                  <span>
+                    <BellIcon />
+                  </span>
+                  <div>
+                    <b>One nudge, at your price</b>You only hear from {name} when something you want gets there.
+                  </div>
+                </li>
+                <li>
+                  <span>
+                    <Paw />
+                  </span>
+                  <div>
+                    <b>No app store, no sign-up</b>It installs from this page and opens like any other app.
+                  </div>
+                </li>
+              </ul>
+              <button type="button" className="btn solid" onClick={() => show('install')}>
+                Add to home screen
+              </button>
+            </div>
+            <div className="phone" aria-hidden="true">
+              <div className="scr">
+                <img className="wall" src={`/art/wall-${dark ? 'dark' : 'light'}.webp`} alt="" loading="lazy" />
+                <div className="nudge">
+                  <img src={catPicture(coat, 'face')} alt="" loading="lazy" />
+                  <div>
+                    <b>It's {rupees(12999)} now</b>Sony headphones reached your price.
+                  </div>
                 </div>
-              </li>
-              <li>
-                <span>
-                  <BellIcon />
-                </span>
-                <div>
-                  <b>One nudge, at your price</b>You only hear from {name} when something you want gets there.
+                <div className="apps">
+                  {Array.from({ length: 12 }, (_, i) =>
+                    i === 5 ? (
+                      <i className="me" key={i}>
+                        <img src="/icons/192.png" alt="" loading="lazy" />
+                      </i>
+                    ) : (
+                      <i key={i} />
+                    ),
+                  )}
                 </div>
-              </li>
-              <li>
-                <span>
-                  <Paw />
-                </span>
-                <div>
-                  <b>No app store, no sign-up</b>It installs from this page and opens like any other app.
-                </div>
-              </li>
-            </ul>
-            <button type="button" className="btn solid" onClick={() => show('install')}>
-              Add to home screen
-            </button>
-          </div>
-          <div className="phone" aria-hidden="true">
-            <div className="scr">
-              <img className="wall" src={`/art/wall-${dark ? 'dark' : 'light'}.webp`} alt="" loading="lazy" />
-              <div className="nudge">
-                <img src={catPicture(coat, 'face')} alt="" loading="lazy" />
-                <div>
-                  <b>It's {rupees(12999)} now</b>Sony headphones reached your price.
-                </div>
-              </div>
-              <div className="apps">
-                {Array.from({ length: 12 }, (_, i) =>
-                  i === 5 ? (
-                    <i className="me" key={i}>
-                      <img src="/icons/192.png" alt="" loading="lazy" />
-                    </i>
-                  ) : (
-                    <i key={i} />
-                  ),
-                )}
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <section className="s">
         <div className="wrap">

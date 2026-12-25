@@ -75,7 +75,7 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(
     self.registration.showNotification(note.title || 'A price dropped', {
-      body: note.body || 'Open Price-Prawl to see which one.',
+      body: note.body || 'Open PricePrawl to see which one.',
       icon: '/icons/192.png',
       badge: '/icons/badge.png',
       tag: note.tag,

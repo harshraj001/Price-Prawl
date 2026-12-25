@@ -392,7 +392,7 @@ function Result({
     return undefined;
   }, [score]);
   const share = async () => {
-    const text = `Price-Prawl Pounce #${number}: ${score}%\n${played.scores.map((one) => (one >= 97 ? '🐟' : one >= 60 ? '🐾' : '💤')).join('')}\n${location.origin}/play`;
+    const text = `PricePrawl Pounce #${number}: ${score}%\n${played.scores.map((one) => (one >= 97 ? '🐟' : one >= 60 ? '🐾' : '💤')).join('')}\n${location.origin}/play`;
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
       else {

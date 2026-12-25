@@ -1,12 +1,8 @@
 import type { Me } from '../../shared/types';
 import { call } from './api';
+import { inApp, isApple } from './app';
 
 export type PushState = 'on' | 'off' | 'blocked' | 'needs-install' | 'none';
-const apple =
-  /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const isApple = (): boolean => apple;
-export const isInstalled = (): boolean =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export const worker = async (): Promise<ServiceWorkerRegistration | null> => {
   if (!('serviceWorker' in navigator)) return null;
@@ -20,7 +16,7 @@ export const worker = async (): Promise<ServiceWorkerRegistration | null> => {
 export async function pushState(): Promise<PushState> {
   // On an iPhone, a site can only send notifications once it's on the home screen
   if (!('PushManager' in window) || !('Notification' in window))
-    return apple && !isInstalled() ? 'needs-install' : 'none';
+    return isApple() && !inApp() ? 'needs-install' : 'none';
   if (Notification.permission === 'denied') return 'blocked';
   const ready = await worker();
   return ready && Notification.permission === 'granted' && (await ready.pushManager.getSubscription()) ? 'on' : 'off';
@@ -59,21 +55,4 @@ export async function tryIt(): Promise<boolean> {
   return (
     !!subscription && (await call<{ sent: boolean }>('/push/test', { body: { endpoint: subscription.endpoint } })).sent
   );
-}
-
-/* Installing. The browser offers this once, so it has to be caught early. */
-interface InstallEvent extends Event {
-  prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-let offer: InstallEvent | null = null;
-addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  offer = event as InstallEvent;
-});
-export const canInstall = (): boolean => offer !== null;
-export async function install(): Promise<'yes' | 'no' | 'by-hand'> {
-  if (!offer) return 'by-hand';
-  const { outcome } = await offer.prompt();
-  offer = null;
-  return outcome === 'accepted' ? 'yes' : 'no';
 }

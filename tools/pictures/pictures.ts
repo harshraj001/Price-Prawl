@@ -121,7 +121,7 @@ async function scenes(): Promise<void> {
 async function share(): Promise<void> {
   const card = document.createElement('div');
   card.id = 'share';
-  card.innerHTML = `<h1>Buy it now,<br>or wait?</h1><p>${logo()}Price-Prawl</p><img src="/cats/calico-happy.webp" alt="">`;
+  card.innerHTML = `<h1>Buy it now,<br>or wait?</h1><p>${logo()}PricePrawl</p><img src="/cats/calico-happy.webp" alt="">`;
   document.body.append(card);
   const view = canvas(1200, 380);
   card.append(view);

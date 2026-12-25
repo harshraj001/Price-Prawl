@@ -43,7 +43,7 @@ const wires = (paths: string) =>
 
 // The hero stands on this street. The cat is filmed apart from it, see film()
 async function hero(): Promise<void> {
-  const board = add('hero', `<p class="name">${logo()}Price-Prawl</p><h1 class="big">Buy it now,<br>or wait?</h1>`),
+  const board = add('hero', `<p class="name">${logo()}PricePrawl</p><h1 class="big">Buy it now,<br>or wait?</h1>`),
     view = canvas(board, 1600, 384, 'city'),
     city = new City(view);
   city.paint(SKIES.light.buy);
@@ -192,8 +192,8 @@ function how(): void {
 }
 function small(): void {
   add('try', `${renderToStaticMarkup(Paw())}Ask Prawl about a price`, '');
-  add('wordmark-light', `${logo()}Price-Prawl`, 'wordmark');
-  add('wordmark-dark', `${logo()}Price-Prawl`, 'wordmark');
+  add('wordmark-light', `${logo()}PricePrawl`, 'wordmark');
+  add('wordmark-dark', `${logo()}PricePrawl`, 'wordmark');
 }
 
 Object.assign(window, {

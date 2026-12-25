@@ -1,6 +1,6 @@
 {
-  "name": "Price-Prawl",
-  "short_name": "Price-Prawl",
+  "name": "PricePrawl",
+  "short_name": "PricePrawl",
   "description": "Buy it now, or wait? Checks a product's old prices and tells you.",
   "id": "/",
   "start_url": "/",
@@ -14,6 +14,13 @@
     { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/icons/mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://priceprawl.project67.qzz.io/manifest.webmanifest",
+      "id": "https://priceprawl.project67.qzz.io/"
+    }
   ],
   "shortcuts": [
     { "name": "My list", "url": "/list" },

@@ -6,7 +6,7 @@ export const PAGES = {
   },
   '/shops': {
     title: 'Shops',
-    about: 'Every Indian shop Price-Prawl can read, and which ones it can only compare for now.',
+    about: 'Every Indian shop PricePrawl can read, and which ones it can only compare for now.',
   },
   '/play': {
     title: 'Pounce',
@@ -14,12 +14,12 @@ export const PAGES = {
   },
   '/about': {
     title: 'How it works and privacy',
-    about: 'How Price-Prawl decides, where its prices come from, and what it keeps about you.',
+    about: 'How PricePrawl decides, where its prices come from, and what it keeps about you.',
   },
-  '/list': { title: 'My list', about: 'The products you asked Price-Prawl to watch.' },
+  '/list': { title: 'My list', about: 'The products you asked PricePrawl to watch.' },
   '/join': { title: 'Open a list', about: 'Open your list on this device.' },
   '/find': { title: 'Search', about: 'Look up a product by name.' },
   '/share': null,
 } as const;
 /** The tab's text for a page. */
-export const tabTitle = (title: string): string => `${title} | Price-Prawl`;
+export const tabTitle = (title: string): string => `${title} | PricePrawl`;

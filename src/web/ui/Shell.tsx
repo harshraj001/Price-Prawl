@@ -53,7 +53,7 @@ export function Shell() {
         <div className="wrap">
           <Link to="/" className="logo">
             <Mark />
-            Price-Prawl
+            PricePrawl
           </Link>
           <nav aria-label="Main">
             <Link to="/" activeOptions={{ exact: true }} {...(checking && { 'aria-current': 'page' as const })}>
@@ -99,7 +99,7 @@ export function Shell() {
         <div className="wrap">
           <p>
             Price histories come from public price pages and from the shops themselves. Prices change, so check at the
-            shop before you pay. Price-Prawl earns nothing when you buy.
+            shop before you pay. PricePrawl earns nothing when you buy.
           </p>
           <p className="links">
             <Link to="/about">How it works and privacy</Link>
