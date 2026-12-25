@@ -20,6 +20,8 @@ import type { FoundItem } from '../../src/worker/sources/history';
 import { kindOf, TOPICS } from '../../src/worker/topics';
 import { asked, listing, publish, results, Visitor } from './world';
 
+vi.setConfig({ testTimeout: 15_000 });
+
 const bindings = env as unknown as Bindings;
 const visitor = () => new Visitor((url, init) => SELF.fetch(url, init));
 const HOUR = 3_600_000,
@@ -516,4 +518,3 @@ describe('sales at the brands', () => {
     expect(asSale({ ...product, mrp: 1000 }, 'Home', 510)).toMatchObject({ off: 50, was: null });
   });
 });
-vi.setConfig({ testTimeout: 15_000 });

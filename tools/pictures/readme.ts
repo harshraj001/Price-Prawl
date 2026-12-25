@@ -7,6 +7,7 @@ import { CatStage } from '../../src/web/scene/cat/CatStage';
 import { COATS } from '../../src/web/scene/cat/coats';
 import { City } from '../../src/web/scene/city/City';
 import { catLight, SKIES } from '../../src/web/scene/city/moods';
+import { VIEW } from '../../src/web/scene/city/view';
 import { Paw } from '../../src/web/ui/icons';
 import { logo } from './logo';
 
@@ -47,7 +48,13 @@ async function hero(): Promise<void> {
     view = canvas(board, 1600, 384, 'city'),
     city = new City(view);
   city.paint(SKIES.light.buy);
-  city.set(plan(SAMPLE, 330, NOW, [{ name: '', from: NOW - 84, to: NOW - 66 }], { seed: 7, kites: 3 }).city);
+  city.set(
+    plan(SAMPLE, 330, NOW, [{ name: '', from: NOW - 84, to: NOW - 66 }], {
+      seed: 7,
+      kites: 3,
+      across: (VIEW.high * 1600) / 384,
+    }).city,
+  );
   await city.warm();
   city.resize();
   for (let i = 0; i < 90; i++) city.draw(1 / 60);
@@ -108,7 +115,11 @@ async function street(): Promise<void> {
     city = new City(view),
     // Two stretches nobody saw, and a sale. The prices are made up to show everything a street can have
     history = SAMPLE.filter((_, i) => i !== 13 && i !== 14),
-    made = plan(history, 300, NOW, [{ name: '', from: NOW - 214, to: NOW - 194 }], { seed: 5, kites: 2 });
+    made = plan(history, 300, NOW, [{ name: '', from: NOW - 214, to: NOW - 194 }], {
+      seed: 5,
+      kites: 2,
+      across: (VIEW.high * 1600) / 610,
+    });
   city.paint(SKIES.light.buy);
   city.set(made.city);
   await city.warm();
