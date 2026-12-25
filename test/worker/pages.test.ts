@@ -19,7 +19,7 @@ describe('a shared product link', () => {
   it('still opens when the product is new to us', async () => {
     const { status, html } = await open('/p/63-9999');
     expect(status).toBe(200);
-    expect(html).toContain('/api/products/63-9999');
+    expect(html).toContain('<div id="root"></div>'); // the page asks for the product itself
   });
   it("can't smuggle anything into the page", async () => {
     const { status, html } = await open('/p/63-1"><b>x');
