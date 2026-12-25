@@ -233,6 +233,7 @@ export class City implements Ground {
 
     this.placeSun();
     this.grown = animate && !this.still ? 0 : 1;
+    this.stretchWorld();
     this.walker.land();
     if (this.ready) this.draw(0);
     else void this.warm();
@@ -373,14 +374,19 @@ export class City implements Ground {
     const { walker } = this;
     this.time += dt;
     this.shared.uTime.value = this.time;
-    this.grown = Math.min(1, this.grown + dt / GROWING);
-    this.stretchWorld();
+    if (this.grown < 1) this.grow(dt);
 
     for (const thing of this.moving) thing.update(dt, this.time, walker.here ? walker : null);
     const caught = walker.here && !!this.fish.over && Math.abs(walker.x - this.fish.over.x) < 0.5;
     this.fish.update(this.time, this.across, this.showFish && this.grown === 1 && !caught);
     walker.still = this.still;
     if (walker.update(dt)) this.onStep?.(this.catX);
+  }
+  private grow(dt: number): void {
+    this.grown = this.still ? 1 : Math.min(1, this.grown + dt / GROWING);
+    this.stretchWorld();
+    // shadows have to grow too, but every third frame is enough while it's all moving
+    if (this.grown === 1 || this.frames % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
   }
   private stretchWorld(): void {
     const up = 1 - (1 - this.grown) ** 3;
@@ -414,7 +420,7 @@ export class City implements Ground {
   /** Draws fewer pixels when most frames come late, so that slow phones stay smooth. */
   private easeOff(dt: number): void {
     this.frames++;
-    if (this.frames < 30 || dt > 0.2) return;
+    if (this.frames < 30 || dt > 0.2 || this.grown < 1) return;
     this.slow = this.slow * 0.94 + (dt > 0.024 ? 0.06 : 0);
     if (this.slow < 0.6 || this.sharpness <= 0.8) return;
     this.sharpness = Math.max(0.8, this.sharpness * 0.78);
