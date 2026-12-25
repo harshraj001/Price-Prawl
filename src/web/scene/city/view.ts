@@ -1,5 +1,11 @@
-/** The camera: how many units tall the picture is, and where its bottom edge sits. */
-export const VIEW = { high: 10, floor: -1.15, eye: 10, dist: 22 };
+/**
+ * The camera: how many units tall the picture is, and where its bottom edge sits. It looks from far away through
+ * a long lens, so houses near the edges show their fronts and not a long blank side.
+ */
+export const VIEW = { high: 10, floor: -1.15, eye: 18, dist: 52 };
+
+/** How far the middle of the fish hangs above the lowest roof. */
+export const FISH_UP = 1.2;
 
 /** Where the game's run starts and ends, from 0 to 1. The whole cat fits beside both, also on a narrow phone. */
 export const RUN = { from: 0.12, to: 0.89 };

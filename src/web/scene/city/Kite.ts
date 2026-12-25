@@ -2,6 +2,7 @@ import { Mesh } from 'three';
 import { type Dice, Kit, type Place, points } from './kit';
 import type { Moving } from './moving';
 import { plain } from './shaders';
+import { seenAt } from './view';
 
 const PAPER = '#fff3dc',
   STICK = '#6b4a34',
@@ -25,16 +26,18 @@ export class Kite implements Moving {
     private readonly x: number,
     height: number,
     random: Dice,
+    private readonly across: number,
   ) {
     this.body = new Mesh(sew(color, random), plain);
-    this.y = height + random() * 1.2;
-    this.body.position.set(x, this.y, -4.5);
+    this.y = height + random() * 0.7;
+    this.body.position.set(...seenAt(x, this.y, -4.5, across));
     this.phase = random() * 9;
   }
 
   update(_dt: number, time: number): void {
-    this.body.position.x = this.x + Math.sin(time * 0.42 + this.phase) * 0.7;
-    this.body.position.y = this.y + Math.sin(time * 0.63 + this.phase * 2) * 0.32;
+    const x = this.x + Math.sin(time * 0.42 + this.phase) * 0.7,
+      y = this.y + Math.sin(time * 0.63 + this.phase * 2) * 0.3;
+    this.body.position.set(...seenAt(x, y, -4.5, this.across));
     this.body.rotation.z = Math.sin(time * 0.8 + this.phase) * 0.22;
   }
 }

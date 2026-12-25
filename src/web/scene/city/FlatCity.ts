@@ -1,7 +1,7 @@
 import type { CityData } from './City';
 import type { Rooftops } from './live';
 import type { Sky } from './moods';
-import { mistFrom, RUN, VIEW } from './view';
+import { FISH_UP, mistFrom, RUN, VIEW } from './view';
 
 const WALLS = ['#d9724a', '#3f8f86', '#e2a63d', '#5f9a72', '#d77a7f', '#4f7d99', '#cfae86'];
 /** The same rooftops without 3D, for devices that can't draw them smoothly. */
@@ -194,9 +194,9 @@ export class FlatCity implements Rooftops {
     const low = data.roofs.find((roof) => roof.low);
     if (low && this.showFish) {
       const x = ((low.a + low.b) / 2) * w,
-        y = up(low.y * grow + 0.6 + Math.sin(this.time * 2) * 0.06),
-        s = unit * 0.34;
-      pen.fillStyle = '#ff8a3c';
+        y = up(low.y * grow + FISH_UP + Math.sin(this.time * 2) * 0.06),
+        s = unit * 0.42;
+      pen.fillStyle = '#e8432b';
       pen.beginPath();
       pen.ellipse(x, y, s, s * 0.52, 0, 0, 7);
       pen.moveTo(x + s * 0.8, y);

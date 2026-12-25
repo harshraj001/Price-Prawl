@@ -17,6 +17,7 @@ import {
   SkinnedMesh,
   WebGLRenderer,
 } from 'three';
+import { play } from '../../lib/speaker';
 import { Cat } from '../cat/Cat';
 import { loadModel } from '../cat/model';
 import { growStrands } from '../cat/strands';
@@ -31,9 +32,10 @@ import { Mist } from './Mist';
 import type { Moving } from './moving';
 import type { Bulb } from './props';
 import { farMaterial, glowMaterial, shared, solidMaterial } from './shaders';
+import { signMaterial } from './signs';
 import { skyMaterial } from './sky';
 import { traffic } from './traffic';
-import { RUN, VIEW } from './view';
+import { FISH_UP, RUN, VIEW } from './view';
 import { type Ground, Walker } from './Walker';
 import { wallMaterial } from './walls';
 
@@ -53,8 +55,10 @@ export interface CityData {
 const KITES = [
   { color: '#ff5d8f', at: 0.24 },
   { color: '#ffd23f', at: 0.58 },
-  { color: '#7be0c8', at: 0.9 },
+  { color: '#7be0c8', at: 0.8 },
   { color: '#ff8a3c', at: 0.42 },
+  { color: '#ff5d8f', at: 0.1 },
+  { color: '#7be0c8', at: 0.72 },
 ];
 /** How long houses take to grow out of the ground, in seconds. */
 const GROWING = 1.05;
@@ -66,6 +70,8 @@ export class City implements Ground {
   readonly renderer: WebGLRenderer;
   still = false;
   showFish = true;
+  /** Whether the cat was at the fish a moment ago. Null on a street where it hasn't walked yet. */
+  private had: boolean | null = null;
   onStep: ((x: number) => void) | null = null;
   /** How many units wide the view is. */
   across = 20;
@@ -77,6 +83,8 @@ export class City implements Ground {
   private readonly shared = shared();
   private readonly wall = wallMaterial(this.shared);
   private readonly solid = solidMaterial(this.shared);
+  private readonly signs = signMaterial(this.shared);
+  private readonly net = solidMaterial(this.shared);
   private readonly far = farMaterial(this.shared);
   private readonly sky = skyMaterial(this.shared);
   private readonly glow = glowMaterial();
@@ -97,6 +105,8 @@ export class City implements Ground {
   private data: CityData | null = null;
   private mood: Sky | null = null;
   private time = 0;
+  /** Where the lowest price begins and ends, in units. */
+  private lowest: [from: number, to: number] = [0, 0];
   /** How far houses have grown, from 0 to 1. */
   private grown = 1;
   private frame = 0;
@@ -129,6 +139,7 @@ export class City implements Ground {
     shadow.normalBias = 0.03;
     shadow.radius = 2.5;
 
+    Object.assign(this.net, { transparent: true, opacity: 0.7, depthWrite: false });
     const back = new Mesh(new PlaneGeometry(2, 2), this.sky);
     back.frustumCulled = false;
     back.renderOrder = -10;
@@ -139,6 +150,7 @@ export class City implements Ground {
       renderer.shadowMap.needsUpdate = true;
       if (!this.running) this.draw(0);
     });
+    this.fish.body.scale.setScalar(1.35);
     void this.fish.load(renderer, this.camera, this.scene).then(
       () => this.draw(0),
       () => {}, // the street is fine without it
@@ -237,11 +249,14 @@ export class City implements Ground {
       });
     this.add(built.walls.build(), this.wall);
     this.add(built.solid.build(), this.solid);
+    this.add(built.signs.build(), this.signs).castShadow = false;
+    const net = this.add(built.net.build(), this.net);
+    net.castShadow = false;
+    net.visible = net.geometry.index!.count > 0;
     this.add(built.far.build(), this.far, false).renderOrder = -5;
     this.shine(built.bulbs);
     this.bringLife(data, built.perches, street);
-    const low = data.roofs.find((roof) => roof.low);
-    this.fish.over = low ? { x: ((low.a + low.b) / 2) * across, y: low.y } : null;
+    this.hangFish(data.roofs);
 
     this.placeSun();
     this.grown = animate && !this.still ? 0 : 1;
@@ -249,6 +264,20 @@ export class City implements Ground {
     this.walker.land();
     if (this.ready) this.draw(0);
     else void this.warm();
+  }
+  /** Over the middle of the lowest house. The cat has it from anywhere on that price, which can be a row of houses. */
+  private hangFish(roofs: Roof[]): void {
+    const at = roofs.findIndex((roof) => roof.low),
+      low = roofs[at];
+    this.fish.over = null;
+    if (!low) return;
+    let first = at,
+      last = at;
+    while (roofs[first - 1]?.y === low.y) first--;
+    while (roofs[last + 1]?.y === low.y) last++;
+    this.fish.over = { x: ((low.a + low.b) / 2) * this.across, y: low.y + FISH_UP - 0.62 }; // it adds that much itself
+    this.lowest = [roofs[first]!.a * this.across, roofs[last]!.b * this.across];
+    this.had = null;
   }
   private clear(): void {
     this.world.traverse((thing) => {
@@ -278,19 +307,24 @@ export class City implements Ground {
     this.world.add(shines);
   }
   /** Kites, pigeons and traffic. */
-  private bringLife({ seed, kites = 2 }: CityData, perches: Place[], street: boolean): void {
+  private bringLife({ seed, kites = 2, roofs, festivals }: CityData, perches: Place[], street: boolean): void {
     const random: Dice = dice(seed + 5),
-      flying = Array.from({ length: kites }, (_, i) => {
-        const { color, at } = KITES[i % KITES.length]!;
-        return new Kite(color, this.across * at, 7, random);
-      }),
+      { across } = this,
+      low = roofs.find((roof) => roof.low),
+      // Not behind the fish, nor behind the name of a festival
+      busy = [...festivals, ...(low ? [low] : [])].map(({ a, b }) => (a + b) / 2),
+      clear = (at: number) => busy.every((place) => Math.abs(place - at) * across > 3.2),
+      free = KITES.filter(({ at }) => clear(at)),
+      flying = (across < 18 && free.length < kites ? free : [...free, ...KITES.filter(({ at }) => !clear(at))])
+        .slice(0, kites)
+        .map(({ color, at }) => new Kite(color, across * at, 6.8, random, across)),
       birds: Bird[] = [];
     for (const [x, y, z] of perches.slice(0, 7)) {
       const together = 1 + ((random() * 2.4) | 0);
       for (let i = 0; i < together && birds.length < 8; i++)
         birds.push(new Bird(x + i * 0.26, y, z - random() * 0.2, random()));
     }
-    this.moving = [...flying, ...birds, ...(street ? traffic(this.across, random) : [])];
+    this.moving = [...flying, ...birds, ...(street ? traffic(across, random) : [])];
     this.world.add(...this.moving.map((thing) => thing.body));
   }
   /** Gets the shaders ready. Nothing is shown before that. */
@@ -315,7 +349,7 @@ export class City implements Ground {
     this.across = (VIEW.high * this.wide) / this.high;
     this.sky.uniforms['uAspect']!.value = this.wide / this.high;
     const { camera } = this,
-      near = 4,
+      near = VIEW.dist - 14,
       scale = near / VIEW.dist;
     camera.position.set(this.across / 2, VIEW.eye, VIEW.dist);
     camera.updateMatrixWorld();
@@ -325,7 +359,7 @@ export class City implements Ground {
       (VIEW.floor + VIEW.high - VIEW.eye) * scale,
       (VIEW.floor - VIEW.eye) * scale,
       near,
-      70,
+      VIEW.dist + 40,
       camera.coordinateSystem,
     );
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -403,8 +437,14 @@ export class City implements Ground {
     }
 
     for (const thing of this.moving) thing.update(dt, this.time, walker.here ? walker : null);
-    const caught = walker.here && !!this.fish.over && Math.abs(walker.x - this.fish.over.x) < 0.5;
+    const [from, to] = this.lowest,
+      caught = walker.here && walker.x > from - 0.3 && walker.x < to + 0.3;
     this.fish.update(this.time, this.across, this.showFish && this.grown === 1 && !caught);
+    if (walker.cat) walker.cat.carries = caught && this.showFish;
+    if (walker.here) {
+      if (caught && this.had === false && this.showFish) play('fish');
+      this.had = caught;
+    }
     walker.still = this.still;
     if (walker.update(dt)) this.onStep?.(this.catX);
     this.mist.update(dt, walker.here ? this.catX : RUN.from, this.across / VIEW.high, this.still);
@@ -465,7 +505,8 @@ export class City implements Ground {
     this.scene.traverse((thing) => {
       if (thing instanceof Mesh && !(thing instanceof SkinnedMesh)) thing.geometry.dispose();
     });
-    for (const material of [this.wall, this.solid, this.far, this.sky, this.glow]) material.dispose();
+    for (const material of [this.wall, this.solid, this.signs, this.net, this.far, this.sky, this.glow])
+      material.dispose();
     this.sun.shadow.map?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

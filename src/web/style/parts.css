@@ -160,22 +160,49 @@
   pointer-events: none;
   transition: opacity 0.2s;
 }
+.fest.second {
+  top: 42px;
+}
 .fest.shy {
   opacity: 0;
 }
-/* On the wall under the fish, once the houses stand */
+/* Right over the fish, once the houses stand */
 .least {
   position: absolute;
-  transform: translate(-50%, 7px);
-  padding: 1px 10px 2px;
-  border-radius: 99px;
+  transform: translateX(calc(-50% + var(--push, 0px)));
+  display: grid;
+  justify-items: center;
+  padding: 3px 10px 4px;
+  border-radius: 12px;
   background: #c4155a;
   color: #fff;
-  font-size: 0.875rem;
-  font-weight: 650;
+  box-shadow: 0 3px 0 #0003;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.05;
   white-space: nowrap;
   pointer-events: none;
+  transition: opacity 0.2s;
   animation: least 0.35s 1s var(--spring) backwards;
+}
+.least::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 5px - var(--push, 0px));
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  z-index: -1;
+}
+.least b {
+  font-size: 1.125rem;
+  line-height: 1.1;
+}
+.least.shy {
+  opacity: 0;
 }
 @keyframes least {
   from {
@@ -1058,15 +1085,44 @@ dialog .cat {
   border: 2px solid var(--line);
   background: none;
   border-radius: 18px;
-  padding: 8px 4px;
+  padding: 8px 4px 6px;
   font-size: 0.9375rem;
   font-weight: 580;
   transition: transform 0.35s var(--spring);
 }
+.coats [aria-pressed='true'] {
+  box-shadow: 0 0 0 1.5px var(--link);
+}
+.coats .face {
+  display: block;
+  position: relative;
+  width: min(84px, 100%);
+  margin: 0 auto 4px;
+}
 .coats img {
-  width: 84px;
-  height: 84px;
-  margin: -12px auto 2px; /* the pictures have room above the ears */
+  width: 100%;
+  height: auto;
+}
+.coats svg {
+  position: absolute;
+  right: -3px;
+  bottom: -1px;
+  width: 26px;
+  padding: 3px;
+  border-radius: 50%;
+  border: 2px solid var(--soft);
+  background: var(--link);
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: tick 0.35s var(--spring);
+}
+@keyframes tick {
+  from {
+    transform: scale(0);
+  }
 }
 .choices {
   display: flex;
@@ -1089,10 +1145,11 @@ dialog .cat {
     padding: 6px 0;
     font-size: 0.875rem;
   }
-  .coats img {
-    width: 56px;
-    height: 56px;
-    margin-top: -6px;
+  .coats .face {
+    width: 60px;
+  }
+  .coats svg {
+    width: 23px;
   }
 }
 .steps {

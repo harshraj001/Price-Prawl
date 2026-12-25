@@ -1,10 +1,10 @@
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rupees, showDay, today } from '../../shared/days';
 import type { Answer, Festival, Stretch } from '../../shared/types';
-import { plan } from '../lib/roofs';
+import { acrossOf, inRows, plan, readable, stops } from '../lib/roofs';
 import { useSettings, useWidth } from '../lib/settings';
 import type { Rooftops } from '../scene/city/live';
-import { VIEW } from '../scene/city/view';
+import { FISH_UP, VIEW } from '../scene/city/view';
 import { CityView } from './CityView';
 import { Paw } from './icons';
 
@@ -22,41 +22,48 @@ interface Sizes {
   half: number;
   high: number;
   wide: number;
-  labels: { label: HTMLElement; at: number; half: number }[];
+  labels: { label: HTMLElement; at: number; half: number; bottom: number }[];
+  /** The label over the fish. */
+  least: { label: HTMLElement; at: number; half: number; top: number; bottom: number } | null;
 }
+/** Half the width of the cat, in units. */
+const CAT = 1.1;
 
-/* The cat is wider than a day, so it stops a little short of each end. These turn a day into its place, and back. */
-const END = 0.05,
-  STOP = 0.03;
-const place = (x: number) =>
-  x < END ? STOP + (x / END) * (END - STOP) : x > 1 - END ? 1 - STOP - ((1 - x) / END) * (END - STOP) : x;
-const dayAt = (at: number) =>
-  at < END
-    ? Math.max(0, ((at - STOP) / (END - STOP)) * END)
-    : at > 1 - END
-      ? Math.min(0.9999, 1 - ((1 - STOP - at) / (END - STOP)) * END)
-      : at;
+/** The bubble has no place before the cat has one. */
+const HIDDEN = { visibility: 'hidden' } as const;
+const measured = (label: HTMLElement | null): Sizes['least'] =>
+  label && {
+    label,
+    at: label.offsetLeft,
+    half: label.offsetWidth / 2,
+    top: label.offsetTop,
+    bottom: label.offsetTop + label.offsetHeight + 40, // with the fish
+  };
 
 /** The price history as a street you can walk. Drag the cat, or use the arrow keys. */
 export function PriceCity({ history, span, answer, festivals, seed, price }: Props) {
   const { name } = useSettings(),
+    width = useWidth(),
+    across = acrossOf(width),
     street = useMemo(
-      () => plan(history, span, today(), festivals, { seed, kites: 2, roomForToday: true }),
-      [history, span, festivals, seed],
+      () => plan(history, span, today(), festivals, { seed, kites: 2, across }),
+      [history, span, festivals, seed, across],
     );
-  const least = street.city.roofs.find((roof) => roof.low); // where the fish hangs
-  const width = useWidth(),
-    city = useRef<Rooftops | null>(null),
+  const least = street.city.roofs.find((roof) => roof.low), // where the fish hangs
+    ends = useMemo(() => stops(across), [across]);
+  const city = useRef<Rooftops | null>(null),
     say = useRef<HTMLDivElement>(null),
     slider = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
     [touched, setTouched] = useState(false),
     latest = useRef(street),
+    walk = useRef(ends),
     shown = useRef(street.to), // the day in the bubble
     end = useRef(street.to),
     sizes = useRef<Sizes | null>(null),
     steered = useRef(false); // by the slider, which then keeps the day that was asked for while the cat walks there
   latest.current = street;
+  walk.current = ends;
   useLayoutEffect(() => {
     sizes.current = null;
   }, [street]);
@@ -77,7 +84,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
     const bubble = say.current,
       now = city.current,
       { priceAt, low } = latest.current,
-      { day, price: then } = priceAt(dayAt(x));
+      { day, price: then } = priceAt(walk.current.dayAt(x));
     if (!bubble || !now) return;
     // Measured when the day or the width changes, and not on every step the cat takes
     const same = sizes.current?.wide === now.wide ? sizes.current : null,
@@ -98,17 +105,33 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
             label,
             at: label.offsetLeft,
             half: label.offsetWidth / 2,
+            bottom: label.offsetTop + label.offsetHeight,
           })),
+        least: same ? same.least : measured(box.current!.querySelector<HTMLElement>('.least')),
       };
     }
-    const { half, high, wide, labels } = sizes.current!,
+    const { half, high, wide, labels, least } = sizes.current!,
       left = Math.max(half + 8, Math.min(wide - half - 8, x * wide)),
       top = Math.max(-16, now.catTop - high - 6);
+    bubble.style.visibility = '';
     bubble.style.transform = `translate(${left - half}px, ${top}px)`;
     bubble.style.setProperty('--tip', `${Math.max(14, Math.min(half * 2 - 14, x * wide - left + half))}px`);
     // A festival's name steps aside while the bubble is over it
-    for (const { label, at, half: reach } of labels)
-      label.classList.toggle('shy', Math.abs(at - left) < half + reach + 8 && top < 48);
+    for (const { label, at, half: reach, bottom } of labels)
+      label.classList.toggle('shy', Math.abs(at - left) < half + reach + 12 && top < bottom + 12);
+    // So does the lowest price. While the cat stands on it, the bubble says so already
+    if (least) {
+      const { label, at, half: reach, top: from, bottom: to } = least,
+        cat = (CAT * wide) / acrossOf(wide),
+        caught = !!low && day >= low.first && day <= low.day,
+        under = Math.abs(at - left) < half + reach + 6 && top < to && top + high + 8 > from,
+        // Next to the cat it moves over a little, and its tip still points at the fish
+        apart = at - x * wide,
+        push = now.catTop < to ? Math.max(0, cat + reach - Math.abs(apart)) : 0,
+        edge = apart < 0 ? at - reach - push : wide - at - reach - push;
+      label.classList.toggle('shy', caught || under || push > 24 || edge < 3);
+      label.style.setProperty('--push', `${Math.min(24, push) * (apart < 0 ? -1 : 1)}px`);
+    }
     if (moved && !steered.current) mark(day);
   }, []);
   // It walks in from the right, so it ends up facing the past
@@ -118,7 +141,7 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
       if (!next) return;
       next.onStep = tell;
       next.enter(1.03);
-      next.goTo(place(latest.current.placeOf(latest.current.to)));
+      next.goTo(walk.current.place(latest.current.placeOf(latest.current.to)));
       requestAnimationFrame(() => tell(next.catX));
     },
     [tell],
@@ -132,9 +155,9 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
     end.current = street.to;
     steered.current = true;
     mark(day);
-    now.goTo(place(street.placeOf(day)));
-    if (!now.running) tell(now.catX);
-  }, [street, tell]);
+    now.goTo(ends.place(street.placeOf(day)));
+    tell(now.catX); // the names moved, even if the cat didn't
+  }, [street, ends, tell]);
   const goTo = (x: number) => {
     setTouched(true);
     city.current?.goTo(x);
@@ -144,17 +167,17 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
     if (event.type === 'pointermove' && event.pointerType !== 'mouse' && !event.buttons) return;
     steered.current = false;
     const area = box.current!.getBoundingClientRect();
-    goTo(Math.max(STOP, Math.min(1 - STOP, (event.clientX - area.left) / area.width)));
+    goTo(Math.max(ends.first, Math.min(ends.last, (event.clientX - area.left) / area.width)));
   };
 
   return (
     <div className="street" ref={box} onPointerDown={drag} onPointerMove={drag}>
       <CityView data={street.city} answer={answer} cat grow={`${span}-${seed}`} onReady={ready}>
-        {street.festivals.map((festival) => (
+        {inRows(street.festivals, width).map((festival) => (
           <span
-            className="fest"
+            className={festival.row ? 'fest second' : 'fest'}
             key={festival.name + festival.at}
-            style={{ left: `clamp(64px, ${festival.at * 100}%, calc(100% - 64px))` }}
+            style={{ left: `${festival.at * 100}%` }}
           >
             {festival.name}
           </span>
@@ -165,14 +188,14 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
             aria-hidden="true"
             key={`${span}-${least.a}`}
             style={{
-              left: `clamp(58px, ${((least.a + least.b) / 2) * 100}%, calc(100% - 58px))`,
-              top: `${(1 - (least.y - VIEW.floor) / VIEW.high) * 100}%`,
+              left: `clamp(48px, ${((least.a + least.b) / 2) * 100}%, calc(100% - 48px))`,
+              bottom: `${((least.y + FISH_UP + 0.62 - VIEW.floor) / VIEW.high) * 100}%`,
             }}
           >
-            {rupees(street.low.price)} lowest
+            <b className="num">{rupees(street.low.price)}</b> lowest
           </span>
         )}
-        <div className="say" ref={say} aria-hidden="true">
+        <div className="say" ref={say} aria-hidden="true" style={HIDDEN}>
           <b className="num">{rupees(price)}</b>
           <span>Today</span>
         </div>
@@ -194,18 +217,16 @@ export function PriceCity({ history, span, answer, festivals, seed, price }: Pro
             const day = Number(event.currentTarget.value);
             steered.current = true;
             mark(day);
-            goTo(place(street.placeOf(day)));
+            goTo(ends.place(street.placeOf(day)));
           }}
         />
       </CityView>
       <div className="months" aria-hidden="true">
-        {street.months
-          .filter((_, i) => i % Math.ceil((street.months.length * 62) / width) === 0)
-          .map((month) => (
-            <span key={month.at} style={{ left: `${month.at * 100}%` }}>
-              {month.label}
-            </span>
-          ))}
+        {readable(street.months, width).map((month) => (
+          <span key={month.at} style={{ left: `${month.at * 100}%` }}>
+            {month.label}
+          </span>
+        ))}
       </div>
     </div>
   );

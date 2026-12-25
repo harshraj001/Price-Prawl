@@ -73,10 +73,10 @@ export function aerial(kit: Kit, x: number, y: number, z: number): void {
 const LEAVES = ['#3f8f55', '#5aa564', '#2f7a50', '#79b356'],
   FLOWERS = ['#ff5d8f', '#ffc530', '#fff2e8'];
 /** A row of plants in clay pots. A third of them have long leaves, the others are bushes, and some of those flower. */
-export function pots(kit: Kit, x: number, y: number, z: number, count: number, random: Dice): void {
+export function pots(kit: Kit, x: number, y: number, z: number, count: number, random: Dice, scale = 1): void {
   for (let i = 0; i < count; i++) {
-    const at = x + i * 0.3,
-      size = 0.75 + random() * 0.45,
+    const at = x + i * 0.3 * scale,
+      size = (0.75 + random() * 0.45) * scale,
       clay = scaled(points('0,0 0.08,0 0.115,0.17 0.13,0.17 0.13,0.2 0,0.2'), size);
     kit.spin(at, y, z, clay, '#b5573a', { sides: 10 });
     const green = oneOf(LEAVES, random),
@@ -233,4 +233,18 @@ export function cooler(kit: Kit, x: number, y: number, wall: number): void {
   kit.box(x + 0.12, y - 0.47, wall + 0.11, 0.27, 0.17, 0.2, '#e4e6e1');
   kit.box(x + 0.09, y - 0.445, wall + 0.212, 0.13, 0.12, 0.006, '#59636a');
   kit.box(x + 0.21, y - 0.445, wall + 0.212, 0.05, 0.12, 0.006, '#aab3b3');
+}
+
+/** Where the lowest price is, somebody sells fish: a table with ice, a few fish and a lamp. */
+export function fishStall(kit: Kit, x: number, y: number, z: number): void {
+  for (const [dx, dz] of points('-0.42,-0.2 0.42,-0.2 -0.42,0.2 0.42,0.2'))
+    kit.box(x + dx, y, z + dz, 0.05, 0.3, 0.05, WOOD);
+  kit.box(x, y + 0.28, z, 1, 0.09, 0.54, '#2f7f8c');
+  kit.box(x, y + 0.36, z, 0.92, 0.04, 0.46, '#e9f4f6', { extra: 0.12 });
+  for (let i = 0; i < 4; i++) {
+    const at = x - 0.32 + i * 0.21;
+    kit.ball(at, y + 0.43, z + 0.02, 0.055, ['#8fa9b8', '#e58b62', '#9db4bf', '#d97f6a'][i]!, { sides: 8, tall: 0.6 });
+    kit.box(at, y + 0.41, z - 0.12, 0.08, 0.025, 0.09, '#7d97a6');
+    kit.box(at, y + 0.41, z + 0.09, 0.05, 0.025, 0.12, '#a9bfca');
+  }
 }
