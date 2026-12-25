@@ -537,6 +537,14 @@ dialog .cat {
   background: var(--bg);
   padding: 0 16px;
 }
+.which {
+  margin: 6px 0 0;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.which + .tgt {
+  margin-top: 6px;
+}
 .tgt {
   font-size: 72px;
   line-height: 1;

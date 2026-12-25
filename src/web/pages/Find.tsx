@@ -13,7 +13,7 @@ import { Page } from '../ui/Shell';
 const FIRST = 24;
 
 export function Find() {
-  const { q, shop = 'All', all } = useSearch({ strict: false }) as { q: string; shop?: string; all?: true },
+  const { q, shop: asked = 'All', all } = useSearch({ strict: false }) as { q: string; shop?: string; all?: true },
     navigate = useNavigate(),
     { name } = useSettings(),
     { data, isFetching, error } = useQuery(searchQuery(q)),
@@ -31,6 +31,7 @@ export function Find() {
       viewTransition: false,
     });
   const hits = data?.hits ?? [],
+    shop = !data || hits.some((hit) => hit.shopName === asked) ? asked : 'All',
     shops = useMemo(() => {
       const count = new Map<string, number>();
       for (const hit of data?.hits ?? []) count.set(hit.shopName, (count.get(hit.shopName) ?? 0) + 1);

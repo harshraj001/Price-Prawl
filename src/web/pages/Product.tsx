@@ -6,7 +6,7 @@ import { shortName } from '../../shared/names';
 import { tabTitle } from '../../shared/pages';
 import type { ProductView } from '../../shared/types';
 import { WORDS } from '../../shared/verdict';
-import { call, listQuery, problemOf, productQuery, useChange } from '../lib/api';
+import { call, listQuery, productQuery, useChange } from '../lib/api';
 import { burst, chime, middle, roll } from '../lib/joy';
 import { seedOf } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
@@ -121,7 +121,6 @@ function Found({ view: { product: item, verdict, stale } }: { view: ProductView 
         chime('coin');
         toast('Added to your savings jar');
       },
-      onError: (error) => toast(problemOf(error).error),
     });
 
   return (
