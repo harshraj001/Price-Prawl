@@ -42,6 +42,8 @@ import { wallMaterial } from './walls';
 export interface CityData {
   roofs: Roof[];
   festivals: Festival[];
+  /** Where the days of the lowest price begin and end, from 0 to 1. The cat has the fish from anywhere there. */
+  lowest?: [from: number, to: number];
   /** Decides everything that isn't a price: colours, windows, what's on the roofs. */
   seed: number;
   /** Shops, a road and traffic below. True unless it's switched off. */
@@ -256,7 +258,7 @@ export class City implements Ground {
     this.add(built.far.build(), this.far, false).renderOrder = -5;
     this.shine(built.bulbs);
     this.bringLife(data, built.perches, street);
-    this.hangFish(data.roofs);
+    this.hangFish(data);
 
     this.placeSun();
     this.grown = animate && !this.still ? 0 : 1;
@@ -265,18 +267,14 @@ export class City implements Ground {
     if (this.ready) this.draw(0);
     else void this.warm();
   }
-  /** Over the middle of the lowest house. The cat has it from anywhere on that price, which can be a row of houses. */
-  private hangFish(roofs: Roof[]): void {
-    const at = roofs.findIndex((roof) => roof.low),
-      low = roofs[at];
+  /** Over the middle of the lowest house. */
+  private hangFish({ roofs, lowest }: CityData): void {
+    const low = roofs.find((roof) => roof.low);
     this.fish.over = null;
     if (!low) return;
-    let first = at,
-      last = at;
-    while (roofs[first - 1]?.y === low.y) first--;
-    while (roofs[last + 1]?.y === low.y) last++;
     this.fish.over = { x: ((low.a + low.b) / 2) * this.across, y: low.y + FISH_UP - 0.62 }; // it adds that much itself
-    this.lowest = [roofs[first]!.a * this.across, roofs[last]!.b * this.across];
+    const [from, to] = lowest ?? [low.a, low.b];
+    this.lowest = [from * this.across, to * this.across];
     this.had = null;
   }
   private clear(): void {
@@ -438,8 +436,13 @@ export class City implements Ground {
 
     for (const thing of this.moving) thing.update(dt, this.time, walker.here ? walker : null);
     const [from, to] = this.lowest,
-      caught = walker.here && walker.x > from - 0.3 && walker.x < to + 0.3;
-    this.fish.update(this.time, this.across, this.showFish && this.grown === 1 && !caught);
+      caught = walker.here && walker.x > from && walker.x < to; // on that roof, and not beside it
+    this.fish.update(
+      this.time,
+      this.across,
+      this.showFish && this.grown === 1 && !caught,
+      this.data?.mist && walker.here ? walker.x : null,
+    );
     if (walker.cat) walker.cat.carries = caught && this.showFish;
     if (walker.here) {
       if (caught && this.had === false && this.showFish) play('fish');

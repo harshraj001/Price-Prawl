@@ -19,6 +19,7 @@ import {
   untilTomorrow,
   write,
 } from '../lib/pounce';
+import { acrossOf } from '../lib/roofs';
 import { useCalm, useSettings } from '../lib/settings';
 import { play } from '../lib/speaker';
 import type { Rooftops } from '../scene/city/live';
@@ -190,7 +191,7 @@ function Game({
   const now = rounds[round]!,
     called = shortName(now.name, 44),
     last = round === rounds.length - 1,
-    street = useMemo(() => streetOf(now), [now]);
+    street = useMemo(() => streetOf(now, acrossOf(innerWidth)), [now]);
 
   const tell = useCallback(
     (x: number) => {

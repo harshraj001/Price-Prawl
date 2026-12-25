@@ -97,7 +97,7 @@ export function build(
   return site;
 }
 
-/** Stretches too narrow for a house of their own become its wings, with a stepped roof. Those exist only in the game. */
+/** Stretches too narrow for a house of their own become its wings, with a stepped roof. A street isn't laid out again when a phone is turned in the middle of a game. */
 function share(roofs: Roof[], across: number, random: Dice): Roof[][] {
   const NARROW = 1,
     houses: Roof[][] = [];

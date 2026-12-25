@@ -127,16 +127,61 @@ export function shareOut(days: number[], needs: number[]): number[] {
 }
 
 /**
+ * For the game, where every day is equally wide on every screen: only the walls between houses move. The lowest price
+ * gets its room from both neighbours, and a house that's still too narrow goes into the one closest in price.
+ */
+function settle(blocks: Block[], least: number, room: number): Block[] {
+  const start = blocks[0]!.a,
+    end = blocks.at(-1)!.b + 1,
+    low = blocks.find((block) => block.lowest),
+    sides: Block[][] = [];
+  let from = end,
+    to = end;
+  if (low) {
+    const wide = Math.max(daysOf(low), Math.min(room, end - start));
+    from = Math.max(start, Math.min(end - wide, (low.a + low.b + 1 - wide) / 2));
+    to = from + wide;
+    if (from - start < least) from = start;
+    if (end - to < least) to = end;
+  }
+  for (const [left, right] of [
+    [start, from],
+    [to, end],
+  ] as const) {
+    let side = blocks
+      .filter((block) => block !== low && block.b + 1 > left && block.a < right)
+      .map((block) => ({ ...block, a: Math.max(left, block.a), b: Math.min(right, block.b + 1) - 1 }));
+    // The lowest price may have grown over a whole neighbour
+    if (side.length) [side[0]!.a, side.at(-1)!.b] = [left, right - 1];
+    while (side.length > 1) {
+      const wides = side.map(daysOf),
+        i = wides.indexOf(Math.min(...wides)),
+        apart = (other: Block | undefined) =>
+          !other
+            ? Infinity
+            : other.price === null || side[i]!.price === null
+              ? 1e9
+              : Math.abs(other.price - side[i]!.price!);
+      if (wides[i]! >= least) break;
+      const first = apart(side[i - 1]) <= apart(side[i + 1]) ? i - 1 : i;
+      side = [...side.slice(0, first), join(side[first]!, side[first + 1]!), ...side.slice(first + 2)];
+    }
+    sides.push(side);
+  }
+  return [...sides[0]!, ...(low ? [{ ...low, a: from, b: to - 1 }] : []), ...sides[1]!];
+}
+
+/**
  * Turns a price history into a row of buildings. Time runs left to right and height is price.
  * With `across`, the width of the street in units, time stretches where a price didn't last: a house needs room
- * for two windows, and the newest one for the cat. Without it, every day is equally wide.
+ * for two windows, and the newest one for the cat. With `even`, or without `across`, every day is equally wide.
  */
 export function plan(
   history: Stretch[],
   span: number,
   now: number,
   festivals: Festival[] = [],
-  options: { seed?: number; kites?: number; across?: number } = {},
+  options: { seed?: number; kites?: number; across?: number; even?: boolean } = {},
 ): Plan {
   const start = history[0]?.[0] ?? now,
     from = Math.min(now - 13, Math.max(start, now - span + 1)),
@@ -192,18 +237,21 @@ export function plan(
     else blocks.push(next);
   }
 
-  const { across } = options,
+  const { across, even } = options,
     size = across ? sizes(across) : null,
     need = (block: Block) =>
       size ? Math.max(block.newest ? size.newest : 0, block.lowest && range ? size.low : 0, size.least) / across! : 0;
-  if (size) blocks = squeeze(blocks, (left) => left.reduce((sum, block) => sum + need(block), 0));
+  if (size && even) blocks = settle(blocks, (size.least / across!) * days, (size.low / across!) * days);
+  else if (size) blocks = squeeze(blocks, (left) => left.reduce((sum, block) => sum + need(block), 0));
   /** Where each block begins, and then the end of the street. */
   const edges = [0];
-  for (const wide of shareOut(blocks.map(daysOf), blocks.map(need))) edges.push(edges.at(-1)! + wide);
+  for (const wide of shareOut(blocks.map(daysOf), even ? blocks.map(() => 0) : blocks.map(need)))
+    edges.push(edges.at(-1)! + wide);
   edges[blocks.length] = 1;
   /** The left edge of a day. */
   const x = (day: number): number => {
     if (day > now) return 1;
+    if (even) return (day - from) / days;
     const i = Math.max(
         0,
         blocks.findLastIndex((block) => block.a <= day),
@@ -232,7 +280,8 @@ export function plan(
     return Array.from({ length: houses }, (_, n) => {
       const roof: Roof = { a: a + (wide * wall(n)) / houses, b: a + (wide * wall(n + 1)) / houses, y };
       // Nobody knows how high these are, so they don't line up either
-      if (gap) return { ...roof, gap, y: houses > 1 ? Math.max(FOOT + 0.4, y - ((seed + n * 7) % 4) * 0.24) : y };
+      if (gap)
+        return { ...roof, gap, y: houses > 1 && !even ? Math.max(FOOT + 0.4, y - ((seed + n * 7) % 4) * 0.24) : y };
       if (!block.lowest || !range || n !== middle) return roof;
       low = (roof.a + roof.b) / 2;
       return { ...roof, low: true };
@@ -257,6 +306,7 @@ export function plan(
     city: {
       roofs,
       festivals: inside.map(({ a, b }) => ({ a, b })),
+      ...(lowPiece && { lowest: [x(lowPiece.a), x(lowPiece.b + 1)] as [number, number] }),
       seed: options.seed ?? 7,
       ...(options.kites !== undefined && { kites: options.kites }),
     },
@@ -268,6 +318,10 @@ export function plan(
     months,
     festivals: inside.map(({ name, a, b }) => ({ name, at: (a + b) / 2 })),
     priceAt: (at) => {
+      if (even) {
+        const on = Math.max(from, Math.min(now, from + Math.floor(at * days + 1e-9)));
+        return { day: on, price: priceOn(history, on) };
+      }
       const i = Math.max(
           0,
           edges.findLastIndex((edge, i) => i < blocks.length && edge <= at),

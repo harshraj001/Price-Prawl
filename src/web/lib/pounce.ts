@@ -14,9 +14,10 @@ export interface Street {
 }
 /**
  * The street of one round. The run goes from its first day to its last. The first and last prices carry on
- * to the edges of the picture, so that the cat has a roof to wait on and one to land on.
+ * to the edges of the picture, so that the cat has a roof to wait on and one to land on. `across` is the width of the
+ * street in units. It changes where the houses end, but not where the days are: the run is the same on every screen.
  */
-export function streetOf(round: DailyRound): Street {
+export function streetOf(round: DailyRound, across = 31): Street {
   const { history } = round,
     end = history.at(-1)![1],
     start = Math.max(history[0]![0], end - 179),
@@ -32,7 +33,12 @@ export function streetOf(round: DailyRound): Street {
         .map(([from, to, price]): Stretch => [Math.max(from, start), to, price]),
       [end + 1, end + after, priceAt(end)],
     ],
-    drawn = plan(longer, before + after + end - start + 1, end + after, [], { seed: seedOf(round.name), kites: 2 });
+    drawn = plan(longer, before + after + end - start + 1, end + after, [], {
+      seed: seedOf(round.name),
+      kites: 2,
+      across,
+      even: true,
+    });
   return {
     city: { ...drawn.city, mist: true },
     at: (x) => {
