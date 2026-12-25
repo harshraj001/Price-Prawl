@@ -155,8 +155,8 @@ export class Cat {
     this.touched = 0.35;
     this.purring = Math.min(1, this.purring + 0.05);
   }
-  hop(): void {
-    this.height.kick(3.4);
+  hop(speed = 3.4): void {
+    this.height.kick(speed);
   }
   /** Waves a paw. */
   hello(): void {
@@ -304,7 +304,7 @@ export class Cat {
 
     this.waving = Math.max(0, this.waving - dt);
     const up = this.arm.to(this.waving > 0 ? 1 : 0, dt);
-    turn('armR', -up * 1.95, 0, up * (0.35 + Math.sin(time * 13) * 0.22));
+    turn('armR', -up * 2.1, 0, up * (0.95 + Math.sin(time * 13) * 0.3));
 
     const wide = mood === 'away' ? 1.5 : mood === 'happy' ? 1.7 : 1,
       quick = mood === 'happy' ? 1.6 : 1;
@@ -349,7 +349,7 @@ export class Cat {
     turn(
       'hips',
       -low * 0.12 + Math.sin(step * 2 + 1) * 0.06 * run,
-      Math.sin(step) * 0.05 * effort,
+      Math.sin(step) * 0.05 * effort + Math.sin(time * 13) * 0.07 * low, // the wiggle before a jump
       Math.cos(step) * 0.04 * effort,
     );
     for (let i = 0; i < 6; i++)

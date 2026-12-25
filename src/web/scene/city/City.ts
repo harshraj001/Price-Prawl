@@ -85,6 +85,8 @@ export class City implements Ground {
   private readonly walker = new Walker(this);
   private readonly fish = new Fish(this.glow);
   private coming: Promise<Cat> | null = null;
+  /** Someone asked for the cat to get ready, but the houses are still growing. */
+  private expected = false;
 
   private data: CityData | null = null;
   private mood: Sky | null = null;
@@ -353,6 +355,7 @@ export class City implements Ground {
     this.walker.enter(x * this.across);
   }
   leave(): void {
+    this.expected = false;
     this.walker.leave();
     if (!this.running) this.draw(0);
   }
@@ -363,11 +366,16 @@ export class City implements Ground {
     this.draw(0);
     this.onStep?.(this.catX);
   }
-  dash(ms: number, end: () => void, from = 0.015, to = 0.985): void {
-    this.walker.dash(ms, end, from, to);
+  getReady(): void {
+    this.expected = true;
+    if (!this.running) this.draw(0);
   }
-  halt(): void {
-    this.walker.halt();
+  dash(ms: number, end: () => void): void {
+    this.expected = false;
+    this.walker.dash(ms, end);
+  }
+  pounce(): void {
+    this.walker.pounce();
   }
 
   private step(dt: number): void {
@@ -375,6 +383,10 @@ export class City implements Ground {
     this.time += dt;
     this.shared.uTime.value = this.time;
     if (this.grown < 1) this.grow(dt);
+    else if (this.expected) {
+      this.expected = false;
+      walker.getReady();
+    }
 
     for (const thing of this.moving) thing.update(dt, this.time, walker.here ? walker : null);
     const caught = walker.here && !!this.fish.over && Math.abs(walker.x - this.fish.over.x) < 0.5;

@@ -137,7 +137,7 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
     (late: boolean) => {
       const roofs = city.current;
       if (!roofs) return;
-      roofs.halt();
+      roofs.pounce();
       roofs.showFish = true;
       const { day, price } = street.priceAt(late ? 0.999 : roofs.catX),
         paid = price ?? now.high,
@@ -197,6 +197,9 @@ function Game({ rounds, number, onEnd }: { rounds: DailyRound[]; number: number;
       setTold({ title: 'Pounce!', text: '' });
     }
   }, [stage, cat, last, round, scores, land, tell, onEnd]);
+  useEffect(() => {
+    if (stage === 'ready' && cat === 'here') city.current?.getReady();
+  }, [stage, cat, round]);
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (

@@ -26,6 +26,7 @@ let stage: CatStage | null = null,
   calm = false,
   coat = 'calico',
   turn = 0,
+  greeted = false,
   posing: Promise<void> = Promise.resolve();
 
 const watcher =
@@ -97,6 +98,9 @@ async function sit(spot: Spot): Promise<void> {
   if (mine !== turn || spot !== current) return;
   spot.show('here');
   run();
+  if (greeted) return;
+  greeted = true; // once per visit is friendly, more would be a distraction
+  setTimeout(() => cat.cat.hello(), 900);
 }
 function settle(): void {
   const top = spots.at(-1) ?? null;

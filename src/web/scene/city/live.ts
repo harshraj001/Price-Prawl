@@ -21,8 +21,11 @@ export interface Rooftops {
   enter(x: number): void;
   leave(): void;
   goTo(x: number): void;
-  dash(ms: number, end: () => void, from?: number, to?: number): void;
-  halt(): void;
+  /** Puts the cat at the start of a run, ready to go, as soon as the houses stand. */
+  getReady(): void;
+  dash(ms: number, end: () => void): void;
+  /** Ends the run with a jump. */
+  pounce(): void;
   draw(dt: number): void;
   start(): void;
   stop(): void;
