@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { calendar, rupees, showDay, today } from '../../../shared/days';
 import type { Product, Verdict } from '../../../shared/types';
-import { ENOUGH_DAYS } from '../../../shared/verdict';
+import { compare, ENOUGH_DAYS } from '../../../shared/verdict';
 
 /** How many windows fit in a row. */
 const WIDE = 20;
@@ -11,8 +11,7 @@ export function Days({ item, verdict }: { item: Product; verdict: Verdict }) {
   const now = today(),
     days = useMemo(() => calendar(item.history, now), [item, now]),
     [at, setAt] = useState<number | null>(null),
-    kind = (price: number | null) =>
-      price === null ? 'none' : price < item.price * 0.98 ? 'less' : price <= item.price * 1.02 ? 'same' : 'more';
+    kind = (price: number | null) => (price === null ? 'none' : compare(price, item.price));
   const pick = (event: React.PointerEvent) => {
     const i = (document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null)?.dataset?.['i'];
     if (i !== undefined) setAt(Number(i));
