@@ -1,7 +1,7 @@
 import { Group, Mesh, PlaneGeometry } from 'three';
 import type { Cat } from '../cat/Cat';
 import { softShadow } from './shaders';
-import { seenAt } from './view';
+import { RUN, seenAt } from './view';
 
 export interface Ground {
   /** How many units wide the view is. */
@@ -29,7 +29,8 @@ export class Walker {
   private facing: 1 | -1 = 1;
   /** Follows `facing`, but takes a moment to turn round. */
   private turned = 1;
-  private race: { from: number; to: number; ms: number; past: number; end: () => void } | null = null;
+  private crouch = 0;
+  private race: { ms: number; past: number; end: () => void } | null = null;
   private readonly shadow = new Mesh(new PlaneGeometry(1, 1), softShadow());
 
   constructor(private readonly ground: Ground) {
@@ -47,6 +48,7 @@ export class Walker {
     this.y = this.ground.roofAt(x) + (this.still ? 0 : 1.6);
     this.rise = 0;
     this.facing = -1;
+    this.crouch = 0;
     this.body.visible = true;
   }
   leave(): void {
@@ -61,17 +63,23 @@ export class Walker {
   land(): void {
     this.y = this.ground.roofAt(this.x);
   }
-  /** Runs all the way in a set time, for the game. `from` and `to` go from 0 to 1. */
-  dash(ms: number, end: () => void, from: number, to: number): void {
-    this.enter(from * this.ground.across);
-    this.land();
-    this.facing = 1;
-    this.turned = 1;
-    this.race = { from, to, ms, past: 0, end };
+  /** Drops in at the start of a run and crouches there. */
+  getReady(): void {
+    this.enter(RUN.from * this.ground.across);
+    this.facing = this.turned = 1;
+    this.crouch = 1;
   }
-  halt(): void {
+  /** Runs all the way in a set time, for the game. */
+  dash(ms: number, end: () => void): void {
+    this.getReady();
+    this.land();
+    this.crouch = 0;
+    this.race = { ms, past: 0, end };
+  }
+  pounce(): void {
     this.race = null;
     this.goal = this.x;
+    this.cat?.hop(9);
   }
 
   /** Says whether it moved along. */
@@ -102,6 +110,7 @@ export class Walker {
     cat.group.rotation.set(0, ((this.turned * Math.PI) / 2) * 0.86, 0);
     cat.group.rotation.z = clamp(this.rise * 0.045, 0.35) * Math.sign(this.turned || 1);
     cat.walkSpeed = speed < 0.12 ? 0 : Math.min(2, 0.6 + speed * 0.16);
+    cat.crouch = this.crouch;
     cat.still = this.still;
     cat.update(dt);
 
@@ -116,7 +125,7 @@ export class Walker {
     const race = this.race!;
     race.past += dt * 1000;
     const part = Math.min(1, race.past / race.ms);
-    this.x = this.goal = (race.from + (race.to - race.from) * part) * this.ground.across;
+    this.x = this.goal = (RUN.from + (RUN.to - RUN.from) * part) * this.ground.across;
     this.facing = 1;
     if (part < 1) return;
     this.race = null;
