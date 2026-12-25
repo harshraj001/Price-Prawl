@@ -1,42 +1,343 @@
-import { describe, expect, it } from 'vitest';
-import { pickDeals } from '../../src/worker/deals';
-import type { RawDeal } from '../../src/worker/sources/history';
+import { env, SELF } from 'cloudflare:test';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { today } from '../../src/shared/days';
+import type { Deal, ListView, Product, Sale, Stretch } from '../../src/shared/types';
+import { asSale, BRANDS, publishSales, visitBrand } from '../../src/worker/brands';
+import { asDeal, bestKnown, hunt, lookAround, pickDeals, publishDeals, readLists } from '../../src/worker/deals';
+import type { Bindings } from '../../src/worker/env';
+import { goRound } from '../../src/worker/round';
+import type { FoundItem } from '../../src/worker/sources/history';
+import { TOPICS } from '../../src/worker/topics';
+import { asked, listing, publish, results, Visitor } from './world';
 
-const deal = (name: string, off: number, price = 1000): RawDeal => ({
-  key: `63-${name.length}`,
-  name,
-  image: '',
-  price,
-  shop: 'amazon',
-  shopName: 'Amazon',
-  usual: 2000,
-  off,
-  group: 'Others',
+const bindings = env as unknown as Bindings;
+const visitor = () => new Visitor((url, init) => SELF.fetch(url, init));
+const HOUR = 3_600_000,
+  now = today();
+const past = (usual: number, days = 100): Stretch[] => [[now - days, now, usual]];
+/** Forgets what was kept near the visitor, and makes everything in the queue due. */
+const later = async (ms = 0) => {
+  for (const name of ['deals', 'deals few', 'sales'])
+    await caches.default.delete(`https://prawl.test/nearby/${encodeURIComponent(name)}`);
+  if (ms) await env.DB.prepare('UPDATE finds SET due = due - ?').bind(ms).run();
+};
+const deals = async () => (await visitor().ask<{ deals: Deal[]; known: number }>('/deals')).data;
+beforeEach(() => later());
+
+describe('what counts as a deal', () => {
+  const product: Product = {
+    key: '63-1',
+    name: 'Prestige Electric Kettle 1.5 L',
+    shop: 'amazon',
+    shopName: 'Amazon',
+    url: 'https://www.amazon.in/dp/X',
+    image: 'https://images.example/p.jpg',
+    images: [],
+    price: 800,
+    mrp: 4000,
+    inStock: true,
+    rating: 4.2,
+    ratings: 900,
+    brand: null,
+    history: past(1000),
+    offers: [],
+    festivals: [],
+    coupons: [],
+    checkedAt: Date.now(),
+    source: 'history',
+  };
+  it('is measured against what it normally costs', () => {
+    expect(asDeal(product, 'Kitchen')).toMatchObject({ usual: 1000, off: 20, low: 800, group: 'Kitchen' });
+    expect(asDeal({ ...product, price: 950 }, 'Kitchen')).toBeNull();
+    // The shop still says 80% off, but this is what it always costs
+    expect(asDeal({ ...product, history: past(800) }, 'Kitchen')).toBeNull();
+  });
+  it('is never something we can not judge, buy, or recommend', () => {
+    expect(asDeal({ ...product, history: past(1000, 12) }, 'Kitchen')).toBeNull();
+    expect(asDeal({ ...product, inStock: false }, 'Kitchen')).toBeNull();
+    expect(asDeal({ ...product, price: 90 }, 'Kitchen')).toBeNull();
+    expect(asDeal({ ...product, name: 'Glass for Prestige Kettle' }, 'Kitchen')).toBeNull();
+    expect(asDeal({ ...product, name: 'Prestige Kettle 1.5 L (Refurbished)' }, 'Kitchen')).toBeNull();
+    const offer = { shop: 'Flipkart', name: product.name, price: 600, url: 'https://x.in', known: true, used: false };
+    expect(asDeal({ ...product, offers: [{ ...offer, same: true }] }, 'Kitchen')).toBeNull();
+  });
+  it('comes with half a year of prices small enough for a card', () => {
+    const { trend } = asDeal({ ...product, history: [[now - 60, now - 31, 1000], [now - 30, now - 1, 1200]] }, 'Kitchen')!; // prettier-ignore
+    expect(trend).toHaveLength(36);
+    expect(trend).toMatch(/^\.+[^.]+0$/); // nobody looked at first, and it ends at its lowest
+  });
 });
-const names = (...deals: RawDeal[]) => pickDeals(deals).map(({ name }) => name);
 
-describe('the deals', () => {
-  it('puts the biggest drop first, and leaves out ones too small or too good to be true', () => {
+describe('the order of deals', () => {
+  const deal = (name: string, more: Partial<Deal> = {}): Deal => ({
+    key: `63-${name.length}`,
+    name,
+    image: 'x',
+    price: 1000,
+    shop: 'amazon',
+    shopName: 'Amazon',
+    usual: 2000,
+    off: 30,
+    group: name,
+    low: 900,
+    days: 100,
+    mrp: null,
+    rating: null,
+    ratings: null,
+    trend: '',
+    checkedAt: 0,
+    ...more,
+  });
+  const names = (...all: Deal[]) => pickDeals(all).map(({ name }) => name);
+  it('puts the best first: a big drop, at its lowest, that people like', () => {
     expect(
       names(
-        deal('Air fryer, 2 L', 12),
-        deal('Washing machine', 30),
-        deal('Small drop here', 7),
-        deal('Unbelievable drop', 92),
+        deal('Small', { off: 12 }),
+        deal('Big', { off: 50 }),
+        deal('Lowest', { low: 1000 }),
+        deal('Liked', { rating: 4.4, ratings: 100_000 }),
       ),
-    ).toEqual(['Washing machine', 'Air fryer, 2 L']);
+    ).toEqual(['Big', 'Liked', 'Lowest', 'Small']);
   });
   it('lists the same thing once, whatever its colour', () => {
-    expect(
-      names(deal('Revoltt Smartwatch (Beige Strap)', 30), deal('Revoltt Smartwatch (Blue Strap)', 29)),
-    ).toHaveLength(1);
-    expect(
-      names(deal('Galaxy S25 5G (Mint, 256 GB)', 30, 900), deal('Galaxy S25 5G (Mint, 128 GB)', 29, 800)),
-    ).toHaveLength(2);
+    expect(names(deal('Revoltt Smartwatch (Beige Strap)'), deal('Revoltt Smartwatch (Blue Strap)'))).toHaveLength(1);
+    expect(names(deal('Galaxy S25 5G (Mint)', { price: 900 }), deal('Galaxy S25 5G (Mint)'))).toHaveLength(2);
   });
-  it('leaves out what nobody could recognise, second-hand things and accessories', () => {
-    expect(
-      names(deal('Tech IT', 30), deal('Latitude 5420 (Refab)', 30), deal('Nano Glass for JBL Earbuds', 30)),
-    ).toEqual([]);
+  it('does not start with ten of a kind', () => {
+    const phones = Array.from({ length: 10 }, (_, i) => deal(`Phone ${i}`, { group: 'Phones', off: 40 }));
+    expect(names(...phones, deal('Kettle', { group: 'Kitchen', off: 32 })).indexOf('Kettle')).toBeLessThan(5);
   });
 });
+
+it('keeps the best-known things a search was about', () => {
+  const item = (name: string, fame: number, sort = 1): FoundItem => ({
+    pos: 63,
+    ip: fame,
+    pid: '',
+    link: '',
+    name,
+    image: '',
+    price: 500,
+    fame,
+    sort, // prettier-ignore
+  });
+  const fryers = Array.from({ length: 9 }, (_, i) => item(`Fryer number ${i} by a brand`, i));
+  const found = bestKnown(
+    [...fryers, item('A hundred paper liners', 999, 2), item('Fryer number 3 by a brand, Red', 50)],
+    3,
+  );
+  expect(found.map(({ fame }) => fame)).toEqual([50, 8, 7]);
+});
+it('looks for things of every kind, only in shops it can read', () => {
+  expect(new Set(TOPICS.slice(0, 17).map(({ kind }) => kind)).size).toBe(17);
+  expect(TOPICS.every(({ pos }) => pos > 0)).toBe(true);
+  expect(new Set(BRANDS.map(({ id }) => id)).size).toBe(55);
+});
+
+describe('the hunt', () => {
+  const { words, pos, kind } = TOPICS[0]!;
+  const found = (ip: number, price: number) => ({
+    pos,
+    internalPid: ip,
+    price,
+    prod: `Samsung Galaxy number ${ip}, Blue`,
+    popularity: 100 - ip,
+    ln: 1,
+    pid: `P${ip}`,
+    link: '',
+    image: '', // prettier-ignore
+  });
+  it('searches, reads each find, and shows only what is really cheaper', async () => {
+    results(words, pos, [found(1, 800), found(2, 1000)]);
+    listing(`${pos}-1`, { name: 'Samsung Galaxy number 1, Blue', price: 800, history: past(1000) });
+    listing(`${pos}-2`, { name: 'Samsung Galaxy number 2, Blue', price: 1000, history: past(1000) });
+    await hunt(bindings, TOPICS.length * 10); // a search
+    for (const minute of [1, 2, 3]) await hunt(bindings, minute);
+    expect(asked.filter((url) => url.includes('x-price'))).toHaveLength(2);
+    await hunt(bindings, 5);
+    const { deals: shown, known } = await deals();
+    expect(shown).toMatchObject([{ key: `${pos}-1`, price: 800, usual: 1000, off: 20, group: kind }]);
+    expect(known).toBe(2);
+    expect((await visitor().ask<{ deals: Deal[] }>('/deals?few')).data.deals).toHaveLength(1);
+  });
+  it('looks again sooner when a search shows a new price, and drops a deal that is over', async () => {
+    results(words, pos, [found(1, 1000)]);
+    listing(`${pos}-1`, { name: 'Samsung Galaxy number 1, Blue', price: 1000, history: past(1000) });
+    await hunt(bindings, TOPICS.length * 10);
+    await hunt(bindings, 1);
+    results(words, pos, [found(1, 700)]);
+    listing(`${pos}-1`, { name: 'Samsung Galaxy number 1, Blue', price: 700, history: past(1000) });
+    await hunt(bindings, 2); // not due
+    expect(await publishDeals(bindings)).toBe(0);
+    await caches.default.delete(`https://history.test/search?product=${encodeURIComponent(words)}&pos=${pos}`);
+    await hunt(bindings, TOPICS.length * 10);
+    await hunt(bindings, 3);
+    expect(await publishDeals(bindings)).toBe(1);
+    listing(`${pos}-1`, { name: 'Samsung Galaxy number 1, Blue', price: 990, history: past(1000) });
+    await later(11 * HOUR);
+    await hunt(bindings, 4);
+    expect(await publishDeals(bindings)).toBe(0);
+  });
+  it('forgets pages that are gone, and does not keep trying broken ones', async () => {
+    results(words, pos, [found(1, 800), found(2, 800)]);
+    publish(`https://history.test/x-price-in-india-${pos}-2`, () => new Response('', { status: 500 }));
+    await hunt(bindings, TOPICS.length * 10);
+    expect(await lookAround(bindings, 5)).toMatchObject({ read: 0, failed: 2 });
+    expect(await lookAround(bindings, 5)).toMatchObject({ failed: 0 });
+    const { results: left } = await env.DB.prepare('SELECT key, failures FROM finds').all();
+    expect(left).toEqual([{ key: `${pos}-2`, failures: 1 }]);
+  });
+});
+
+describe('when the price source refuses', () => {
+  const refuse = (key: string) =>
+    publish(`https://history.test/x-price-in-india-${key}`, () => new Response('', { status: 403 }));
+  const reads = () => asked.filter((url) => url.startsWith('https://history.test/')).length;
+  it('stops asking on its own, for longer each time', async () => {
+    const { words, pos } = TOPICS[0]!;
+    results(words, pos, [1, 2, 3].map((ip) => ({ pos, internalPid: ip, price: 800, prod: `Samsung Galaxy number ${ip}`, popularity: 1, ln: 1 }))); // prettier-ignore
+    for (const ip of [1, 2, 3]) refuse(`${pos}-${ip}`);
+    await hunt(bindings, TOPICS.length * 10);
+    const before = reads();
+    for (const minute of [1, 2, 3, 4, 6, 10]) await hunt(bindings, minute);
+    expect(reads()).toBe(before + 1);
+    const until = async () => (await visitor().ask<{ ok: boolean; resting: number }>('/health')).data.resting;
+    expect((await until()) - Date.now()).toBeLessThanOrEqual(15 * 60_000);
+    await env.DB.prepare("UPDATE notes SET value = json_set(value, '$.until', ?) WHERE name = 'rest'")
+      .bind(Date.now() - 1000)
+      .run();
+    await hunt(bindings, 7);
+    expect(reads()).toBe(before + 2);
+    expect((await until()) - Date.now()).toBeGreaterThan(20 * 60_000);
+    // It wasn't the products' fault
+    expect(await env.DB.prepare('SELECT MAX(failures) AS most FROM finds').first()).toEqual({ most: 0 });
+  });
+  it('leaves tracked products alone too, except at shops we read ourselves', async () => {
+    const who = visitor(),
+      own = 'https://boat-lifestyle.com/products/rockerz';
+    for (const key of ['63-1', '63-2']) {
+      listing(key, { name: `Kettle number ${key} 1.5 L`, price: 1000 });
+      await who.ask(`/products/${key}`);
+      await who.ask(`/list/${key}`, { method: 'PUT', body: { target: 800 } });
+      refuse(key);
+    }
+    publish(`${own}.js`, () => Response.json({ title: 'boAt Rockerz 450', available: true, variants: [{ id: 1, price: 99900, available: true }] })); // prettier-ignore
+    const { key } = (await who.ask<{ key: string }>(`/find?q=${encodeURIComponent(own)}`)).data;
+    await who.ask(`/products/${key}`);
+    await who.ask(`/list/${key}`, { method: 'PUT', body: { target: 500 } });
+    await env.DB.prepare('UPDATE products SET checked_at = checked_at - ?').bind(HOUR).run();
+    asked.length = 0;
+    await goRound(bindings, 5);
+    await goRound(bindings, 10);
+    await goRound(bindings, 15);
+    expect(asked.filter((url) => url.includes('x-price'))).toHaveLength(1);
+    expect(asked).toContain(`${own}.js`);
+    // What a visitor asks for still goes through
+    listing('63-9', { name: 'Kettle number nine 1.5 L', price: 500 });
+    expect((await who.ask('/products/63-9')).status).toBe(200);
+  });
+});
+
+describe("the source's own lists", () => {
+  const list = (price: number) =>
+    publish('https://history.test/genericDeals/', () =>
+      Response.json({
+        data: [{ id: 'smartphones', products: [{ pos: 2, internalPID: 7, prod: 'Ai+ Nova 2 Pro 5G (Red, 128 GB)', image: 'https://images.example/p.jpg', price, avg: 17795.5, rating: 4.1, rating_count: 4886 }] }, { id: 'something new', products: [{ pos: 2, internalPID: 8, prod: 'Who knows what this is', image: 'x', price: 1, avg: 2 }] }], // prettier-ignore
+      }),
+    );
+  it('fill the page of a new site right away', async () => {
+    list(14_999);
+    expect((await deals()).deals).toMatchObject([
+      { key: '2-7', price: 14_999, usual: 17_796, off: 16, group: 'Phones', low: null, trend: '', ratings: 4886 },
+    ]);
+  });
+  it('count until we have read the product ourselves', async () => {
+    list(14_999);
+    await readLists(bindings);
+    expect(await publishDeals(bindings)).toBe(1);
+    listing('2-7', { name: 'Ai+ Nova 2 Pro 5G (Red, 128 GB)', price: 14_999, history: past(15_200) });
+    expect(await lookAround(bindings, 2)).toEqual({ read: 1, deals: 0, failed: 0 });
+    await readLists(bindings);
+    expect(await publishDeals(bindings)).toBe(0);
+    // Half a day after it should have been read again, the list is the best we have
+    await later(90 * HOUR);
+    await readLists(bindings);
+    expect(await publishDeals(bindings)).toBe(1);
+  });
+});
+
+describe('sales at the brands', () => {
+  const turn = BRANDS.findIndex(({ id }) => id === 'boat'),
+    page = 'https://boat-lifestyle.com/collections/best-sellers/products.json?limit=30';
+  const thing = (handle: string, price: string, before: string | null, available = true) => ({
+    handle,
+    title: `Rockerz ${handle}`,
+    vendor: 'boAt',
+    images: [{ src: 'https://cdn.shopify.com/p.jpg' }], // prettier-ignore
+    variants: [{ price: '1.00', compare_at_price: null, available: false }, { price, compare_at_price: before, available }], // prettier-ignore
+  });
+  const shelf = (...products: object[]) => publish(page, () => Response.json({ products }));
+  const sales = async () => {
+    await later();
+    await publishSales(bindings);
+    return (await visitor().ask<{ sales: Sale[] }>('/sales')).data.sales;
+  };
+  it('shows what is reduced and in stock, under the name of the brand', async () => {
+    shelf(thing('450', '999.00', '3990.00'), thing('550', '1999.00', null), thing('650', '500.00', '900.00', false));
+    expect(await visitBrand(bindings, turn)).toBe('boat: 1 of 2');
+    const [sale, ...others] = await sales();
+    expect(others).toEqual([]);
+    expect(sale).toMatchObject({ name: 'boAt Rockerz 450', price: 999, printed: 3990, off: 75, group: 'Electronics', was: null }); // prettier-ignore
+    // The card opens a page, and it's the same product someone would get by pasting the link
+    shelf();
+    const link = encodeURIComponent('https://boat-lifestyle.com/products/450?utm_source=x'),
+      pasted = await visitor().ask<{ key: string }>(`/find?q=${link}`);
+    expect(pasted.data.key).toBe(sale!.key);
+    expect((await visitor().ask(`/products/${sale!.key}`)).status).toBe(200);
+  });
+  it('remembers a higher price it saw itself, and forgets a sale that ended', async () => {
+    shelf(thing('450', '1499.00', '3990.00'));
+    await visitBrand(bindings, turn);
+    await env.DB.prepare('UPDATE prices SET day = day - 2').run();
+    shelf(thing('450', '999.00', '3990.00'));
+    await caches.default.delete(page);
+    await visitBrand(bindings, turn);
+    expect(await sales()).toMatchObject([{ price: 999, was: 1499 }]);
+    shelf(thing('450', '3990.00', null));
+    await visitBrand(bindings, turn);
+    expect(await sales()).toEqual([]);
+  });
+  it('does not touch a tracked product, so nobody misses a drop', async () => {
+    const who = visitor();
+    shelf(thing('450', '999.00', '3990.00'));
+    await visitBrand(bindings, turn);
+    const [{ key }] = (await sales()) as [Sale];
+    await who.ask(`/products/${key}`);
+    await who.ask(`/list/${key}`, { method: 'PUT', body: { target: 900 } });
+    shelf(thing('450', '850.00', '3990.00'));
+    await visitBrand(bindings, turn);
+    expect((await who.ask<ListView>('/list')).data.watches[0]).toMatchObject({ price: 999, caught: false });
+  });
+  it('become real deals once we know what they normally cost', async () => {
+    shelf(thing('450', '999.00', '3990.00'));
+    await visitBrand(bindings, turn);
+    const [{ key }] = (await sales()) as [Sale];
+    await env.DB.batch(
+      Array.from({ length: 40 }, (_, i) =>
+        env.DB.prepare('INSERT INTO prices (key, day, price) VALUES (?, ?, 1500)').bind(key, now - i - 1),
+      ),
+    );
+    await visitBrand(bindings, turn);
+    publish('https://boat-lifestyle.com/products/450.js', () => Response.json({ title: 'boAt Rockerz 450', available: true, featured_image: 'https://cdn.shopify.com/p.jpg', variants: [{ id: 1, price: 99900, available: true }] })); // prettier-ignore
+    expect(await lookAround(bindings, 1)).toEqual({ read: 1, deals: 1, failed: 0 });
+    await publishDeals(bindings);
+    expect((await deals()).deals).toMatchObject([{ key, price: 999, usual: 1500, off: 33, group: 'Brand shops' }]);
+  });
+  it('leaves out what the brand did not reduce', () => {
+    const product = { price: 500, mrp: null, inStock: true, image: 'x', name: 'x' } as unknown as Product;
+    expect(asSale(product, 'Home', null)).toBeNull();
+    expect(asSale({ ...product, mrp: 520 }, 'Home', null)).toBeNull();
+    expect(asSale({ ...product, mrp: 1000 }, 'Home', 510)).toMatchObject({ off: 50, was: null });
+  });
+});
+vi.setConfig({ testTimeout: 15_000 });

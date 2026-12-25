@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { api } from './api';
 import { type App, type Bindings, Oops } from './env';
+import { hunt } from './deals';
 import { anyPage, homePage, productPage, sitemap } from './pages';
 import { goRound } from './round';
 
@@ -31,6 +32,7 @@ app.onError((error, c) => {
 export default {
   fetch: app.fetch,
   scheduled: (event, env, ctx) => {
-    ctx.waitUntil(goRound(env, Math.floor(event.scheduledTime / 60_000)));
+    const minute = Math.floor(event.scheduledTime / 60_000);
+    ctx.waitUntil(event.cron === '* * * * *' ? hunt(env, minute) : goRound(env, minute));
   },
 } satisfies ExportedHandler<Bindings>;

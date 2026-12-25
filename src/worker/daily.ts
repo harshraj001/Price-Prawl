@@ -53,7 +53,7 @@ export async function prepareGame(env: Bindings, day: number): Promise<number> {
   let added = 0;
   for (const { data } of results) if (added < 1 && add(JSON.parse(data) as Product)) added++;
   if (!added) {
-    const deals = (await readNote<Deal[]>(env, 'deals'))?.value ?? [],
+    const deals = (await readNote<{ deals: Deal[] }>(env, 'deals'))?.value.deals ?? [],
       pick = deals[Math.floor(Math.random() * deals.length)],
       key = pick && /^(\d+)-(\d+)$/.exec(pick.key);
     if (key)

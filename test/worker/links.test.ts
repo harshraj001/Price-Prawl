@@ -2,7 +2,8 @@ import { SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { shopForHost } from '../../src/shared/shops';
 import type { Problem } from '../../src/shared/types';
-import { linkIn, ownId, plainLink, wordsIn } from '../../src/worker/find';
+import { linkIn, ownId, wordsIn } from '../../src/worker/find';
+import { plainLink } from '../../src/worker/link';
 import { publish, Visitor } from './world';
 
 const ask = (q: string) =>

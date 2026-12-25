@@ -1,9 +1,10 @@
 import { today } from '../shared/days';
 import { prepareGame } from './daily';
-import { refreshDeals } from './deals';
+import { readLists } from './deals';
 import type { Bindings } from './env';
 import { writeNote } from './notes';
 import { sendWaiting } from './push';
+import { restingUntil } from './rest';
 import { refreshExamples } from './showcase';
 import { checkTracked } from './watching';
 
@@ -12,14 +13,15 @@ import { checkTracked } from './watching';
  * Work is split into small pieces because the free plan gives each run very little processor time.
  */
 export async function goRound(env: Bindings, minute: number): Promise<void> {
+  const resting = await restingUntil(env);
   const jobs: [string, () => Promise<unknown>][] = [
-    ['tracked', () => checkTracked(env, 3)],
+    ['tracked', () => checkTracked(env, 3, !!resting)],
     ['push', () => sendWaiting(env)],
   ];
   const turn = Math.floor(minute / 5) % 6;
-  if (turn === 0 || turn === 3) jobs.push(['examples', () => refreshExamples(env)]);
-  if (turn === 1) jobs.push(['deals', () => refreshDeals(env)]);
-  if (turn === 2 || turn === 4)
+  if (!resting && (turn === 0 || turn === 3)) jobs.push(['examples', () => refreshExamples(env)]);
+  if (turn === 1) jobs.push(['deals', () => readLists(env)]);
+  if (!resting && (turn === 2 || turn === 4))
     jobs.push([
       'game',
       async () => {
@@ -56,6 +58,9 @@ async function tidyUp(env: Bindings): Promise<void> {
        AND NOT EXISTS (SELECT 1 FROM catches WHERE user_id = users.id)
        AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = users.id AND seen_at > ?1)`,
     ).bind(now - 30 * day),
+    // Things people stopped looking at, and pages that never open
+    env.DB.prepare('DELETE FROM finds WHERE (off = 0 AND listed < ?) OR failures > 6').bind(now - 7 * day),
+    env.DB.prepare('DELETE FROM sales WHERE seen_at < ?').bind(now - 3 * day),
     env.DB.prepare('DELETE FROM games WHERE day < ?').bind(today() - 60),
     env.DB.prepare('DELETE FROM scores WHERE day < ?').bind(today() - 60),
   ]);
@@ -67,6 +72,7 @@ const SHELF = 8000,
 export async function clearShelves(env: Bindings, shelf = SHELF): Promise<number> {
   const { results } = await env.DB.prepare(
     `SELECT key FROM products WHERE key NOT IN (SELECT key FROM watches) AND key NOT IN (SELECT key FROM catches)
+     AND key NOT IN (SELECT key FROM sales)
      ORDER BY checked_at DESC LIMIT ? OFFSET ?`,
   )
     .bind(AT_ONCE, shelf)

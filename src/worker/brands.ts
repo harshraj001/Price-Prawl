@@ -1,0 +1,122 @@
+import { today } from '../shared/days';
+import { shopById } from '../shared/shops';
+import type { Product, Sale } from '../shared/types';
+import type { Bindings } from './env';
+import { readNote, writeNote } from './notes';
+import { readBestSellers } from './sources/shop';
+
+/** Where each brand's shop lists its best sellers. Shops without such a list show whatever they put first. */
+const LISTS: [list: string, shops: string][] = [
+  [
+    'best-sellers',
+    'bananaclub boat bonkers-corner chkokko fitspire heads-up-for-tails jivisa lifelong mokobara nobero plum veirdo vero-moda winston',
+  ],
+  [
+    'bestsellers',
+    'babygo blissclub boult-audio clarks foxtale jack-and-jones levis mcaffeine only the-derma-co united-colors-of-benetton w-for-woman wishful wrogn',
+  ],
+  ['best-seller', 'aurelia birkenstock bombay-shaving-company chumbak crossword libas supertails'],
+  ['best-selling', 'campus-shoes monte-carlo'],
+  ['best-selling-products', 'deodap inkarto'],
+  ['bestseller', 'longway urban-monkey'],
+  ['trending', 'zebronics'],
+  [
+    '',
+    'ambrane blackberrys elleven hammer headphone-zone jockey portronics posterized rare-rabbit redtape swiss-military-audio tecsox the-sleep-company',
+  ],
+];
+/** These describe each product in a hundred thousand letters, so fewer fit in one run. */
+const FEWER: Record<string, number> = { blissclub: 8, nobero: 12, birkenstock: 20 };
+export const BRANDS = LISTS.flatMap(([list, shops]) => shops.split(' ').map((id) => ({ id, list }))).sort((a, b) =>
+  a.id < b.id ? -1 : 1,
+);
+
+const LEAST_OFF = 8,
+  MOST = 480,
+  TOO_OLD = 36 * 3_600_000,
+  /** With this many days of our own we can tell what something normally costs. */
+  ENOUGH = 30;
+
+/** A best seller that costs less than the brand's own printed price. That says little, so it is never called a drop. */
+export function asSale(product: Product, group: string, highest: number | null): Sale | null {
+  const { key, name, image, price, shop, shopName, mrp, checkedAt } = product;
+  if (!product.inStock || !image || !mrp || price < 49) return null;
+  const off = Math.round((1 - price / mrp) * 100);
+  if (off < LEAST_OFF || off > 95) return null;
+  return {
+    key,
+    name: name.slice(0, 140),
+    image,
+    price,
+    shop,
+    shopName,
+    printed: mrp,
+    off,
+    group,
+    was: highest && highest > price * 1.03 ? highest : null,
+    checkedAt,
+  };
+}
+
+/** Reads one brand's best sellers: writes down today's prices, and which of them are reduced. */
+export async function visitBrand(env: Bindings, turn: number): Promise<string> {
+  const { id, list } = BRANDS[turn % BRANDS.length]!,
+    shop = shopById(id)!,
+    products = await readBestSellers(shop, list, FEWER[id] ?? 30),
+    now = Date.now(),
+    day = today(now);
+  const { results } = await env.DB.prepare(
+      `SELECT key, COUNT(*) AS days, MAX(price) AS highest, AVG(price) AS usual FROM prices
+       WHERE key IN (SELECT value FROM json_each(?1)) AND day > ?2 GROUP BY key`,
+    )
+      .bind(JSON.stringify(products.map(({ key }) => key)), day - 180)
+      .all<{ key: string; days: number; highest: number; usual: number }>(),
+    known = new Map(results.map((row) => [row.key, row])),
+    group = shop.kind[0]!.toUpperCase() + shop.kind.slice(1),
+    sales = products.flatMap((product, place) => {
+      const sale = asSale(product, group, known.get(product.key)?.highest ?? null);
+      return sale ? [{ key: sale.key, place, sale }] : [];
+    }),
+    // Our own record is long enough to judge these like anything else
+    drops = products.filter(({ key, price }) => {
+      const own = known.get(key);
+      return own && own.days >= ENOUGH && price < own.usual * 0.95;
+    });
+  await env.DB.batch([
+    // One that's already there may be tracked by someone. Then its price goes through record.ts, which tells them
+    env.DB.prepare(
+      `INSERT INTO products (key, url, data, price, checked_at)
+       SELECT value ->> 'key', value ->> 'url', value, value ->> 'price', ?2 FROM json_each(?1) WHERE true ON CONFLICT DO NOTHING`,
+    ).bind(JSON.stringify(products.map((product) => ({ ...product, history: [] }))), now),
+    env.DB.prepare(
+      `INSERT INTO prices (key, day, price) SELECT value ->> 'key', ?2, value ->> 'price' FROM json_each(?1) WHERE true
+       ON CONFLICT DO UPDATE SET price = excluded.price`,
+    ).bind(JSON.stringify(products.map(({ key, price }) => ({ key, price }))), day),
+    env.DB.prepare('DELETE FROM sales WHERE shop = ?').bind(id),
+    env.DB.prepare(
+      `INSERT INTO sales (key, shop, place, sale, seen_at) SELECT value ->> 'key', ?2, value ->> 'place', value -> 'sale', ?3 FROM json_each(?1)`,
+    ).bind(JSON.stringify(sales), id, now),
+    env.DB.prepare(
+      `INSERT INTO finds (key, kind, listed, due) SELECT value, 'Brand shops', ?2, 0 FROM json_each(?1) WHERE true
+       ON CONFLICT (key) DO UPDATE SET listed = excluded.listed`,
+    ).bind(JSON.stringify(drops.map(({ key }) => key)), now),
+  ]);
+  return `${id}: ${sales.length} of ${products.length}`;
+}
+
+/** Each brand's best seller first, then everyone's second, so no shop fills the page. */
+export async function publishSales(env: Bindings): Promise<number> {
+  const { results } = await env.DB.prepare('SELECT sale FROM sales WHERE seen_at > ? ORDER BY place, key LIMIT ?')
+    .bind(Date.now() - TOO_OLD, MOST)
+    .all<{ sale: string }>();
+  await writeNote(
+    env,
+    'sales',
+    results.map(({ sale }) => JSON.parse(sale) as Sale),
+  );
+  return results.length;
+}
+export async function getSales(env: Bindings): Promise<{ sales: Sale[]; at: number }> {
+  const note = await readNote<Sale[]>(env, 'sales');
+  return { sales: note?.value ?? [], at: note?.at ?? 0 };
+}

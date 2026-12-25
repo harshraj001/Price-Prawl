@@ -3,7 +3,7 @@ import { parseDay, tidy } from '../../shared/days';
 import { cleanName } from '../../shared/names';
 import { isUsed, sameProduct } from '../../shared/same';
 import { shopForPos } from '../../shared/shops';
-import type { Coupon, Deal, Festival, Hit, Offer, Product, Stretch } from '../../shared/types';
+import type { Coupon, Festival, Hit, Offer, Product, Stretch } from '../../shared/types';
 import { type Bindings, Oops } from '../env';
 import { keepFor } from './body';
 import { pageFields } from './literal';
@@ -38,6 +38,9 @@ export function shopUrl(v: unknown): string {
   return u.href;
 }
 
+/** The source said no, which isn't the same as being down. See rest.ts. */
+export class Refused extends Oops {}
+
 async function page(path: string, ttl = 300): Promise<Response> {
   let r: Response;
   try {
@@ -50,6 +53,10 @@ async function page(path: string, ttl = 300): Promise<Response> {
     throw new Oops(503, { code: 'busy', error: 'The price source took too long to answer. Try again in a minute.' });
   }
   if (r.status === 404) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
+  if (r.status === 403 || r.status === 429) {
+    console.warn('price history refused', r.status, r.headers.get('cf-mitigated') ?? '', path.slice(0, 80));
+    throw new Refused(503, { code: 'busy', error: 'The price source is busy right now. Try again in a minute.' });
+  }
   if (!r.ok) {
     console.warn('price history', r.status, path.slice(0, 80));
     throw new Oops(503, { code: 'busy', error: 'The price source is busy right now. Try again in a minute.' });
@@ -77,6 +84,8 @@ export interface FoundItem {
   name: string;
   image: string;
   price: number;
+  /** How many people look at it. */ fame: number;
+  /** The source's number for what kind of thing it is. */ sort: number;
 }
 export async function searchItems(q: string, pos?: number): Promise<FoundItem[]> {
   const d = await fields(
@@ -93,6 +102,8 @@ export async function searchItems(q: string, pos?: number): Promise<FoundItem[]>
       name: cleanName(text(x?.prod)),
       image: safeUrl(x?.image),
       price: Math.round(num(x?.price)),
+      fame: num(x?.popularity),
+      sort: num(x?.ln),
     }))
     .filter((x) => x.pos && x.ip && x.name);
 }
@@ -214,30 +225,36 @@ function shopLink(pos: number, pid: string, link: string): string {
   return link;
 }
 
-export type RawDeal = Omit<Deal, 'checkedAt'>;
-export async function dealList(): Promise<RawDeal[]> {
-  const d = (await (await page('/genericDeals/', 300)).json()) as Any,
-    out = new Map<string, RawDeal>();
-  for (const g of (d?.data ?? []) as Any[])
-    for (const p of (g?.products ?? []) as Any[]) {
+/** Something the source itself says has dropped, against the average price it knows. */
+export interface Listed extends Hit {
+  list: string;
+  usual: number;
+  rating: number | null;
+  ratings: number | null;
+}
+export async function dealLists(): Promise<Listed[]> {
+  const d = (await (await page('/genericDeals/', 300)).json()) as Any;
+  return ((d?.data ?? []) as Any[]).flatMap((g) =>
+    ((g?.products ?? []) as Any[]).flatMap((p): Listed[] => {
       const s = shopForPos(num(p?.pos)),
-        price = Math.round(num(p?.price)),
-        usual = Math.round(num(p?.avg)),
-        key = `${num(p?.pos)}-${num(p?.internalPID)}`;
-      if (!s || !price || usual <= price || !num(p?.internalPID)) continue;
-      out.set(key, {
-        key,
-        name: cleanName(text(p.prod)),
-        image: safeUrl(p.image),
-        price,
-        shop: s.id,
-        shopName: s.name,
-        usual,
-        off: Math.round((1 - price / usual) * 100),
-        group: text(g.title).replace(/^Latest /, '') || 'Others',
-      });
-    }
-  return [...out.values()];
+        price = Math.round(num(p?.price));
+      if (!s || !price || !num(p?.internalPID)) return [];
+      return [
+        {
+          key: `${num(p.pos)}-${num(p.internalPID)}`,
+          name: cleanName(text(p.prod)),
+          image: safeUrl(p.image),
+          price,
+          shop: s.id,
+          shopName: s.name,
+          list: text(g?.id),
+          usual: Math.round(num(p.avg)),
+          rating: num(p.rating) || null,
+          ratings: num(p.rating_count) || null,
+        },
+      ];
+    }),
+  );
 }
 
 /** Some products come with hundreds of loose matches. The cheapest real ones and a few lookalikes are all anyone needs. */

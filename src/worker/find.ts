@@ -1,6 +1,7 @@
 import { shopForHost } from '../shared/shops';
 import type { Shop } from '../shared/types';
 import { type Bindings, Oops } from './env';
+import { plainLink } from './link';
 import { digest } from './secrets';
 import { byShopId, type FoundItem, searchItems } from './sources/history';
 import { feedHandle, sellsInRupees } from './sources/shop';
@@ -8,9 +9,6 @@ import { feedHandle, sellsInRupees } from './sources/shop';
 /** Addresses that only forward to the real one. */
 const SHORT =
   /^(amzn\.(in|to|eu)|a\.co|fkrt\.(it|co|cc|site)|dl\.flipkart\.com|myntr\.(it|in)|ajiio\.(in|co)|nyk\.ae|bit\.ly|bitli\.in|tinyurl\.com|t\.co|cutt\.ly|app\.meesho\.com|app\.myntra\.com|ajio\.app\.link|mee\.so|goo\.gl|linkredirect\.in|bittli\.in|hypd\.store|wishlink\.com)$/;
-/** Query parameters that pick a colour, size or pack, and so matter. Everything else is tracking. */
-const KEEP = ['pid', 'variant', 'skuId', 'v1', 'sku', 'id', 'navKey', 'modelCode', 'swatch'];
-
 /** Finds the first web address in whatever was pasted, including a whole shared message. */
 export function linkIn(text: string): URL | null {
   const match =
@@ -24,12 +22,6 @@ export function linkIn(text: string): URL | null {
   } catch {
     return null;
   }
-}
-
-/** One spelling per product page, so tracking codes don't make a new product. */
-export function plainLink(url: URL): string {
-  const kept = KEEP.flatMap((name) => (url.searchParams.get(name) ? [`${name}=${url.searchParams.get(name)}`] : []));
-  return `${url.hostname.toLowerCase().replace(/^(www|m)\./, '')}${url.pathname.replace(/\/+$/, '')}${kept.length ? `?${kept.join('&')}` : ''}`;
 }
 
 /** Each shop's own product number, read from the address. */

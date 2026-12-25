@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { plainLink } from '../../src/worker/find';
+import { plainLink } from '../../src/worker/link';
 import { fromBlocks, fromMeta, readFeed, readPage } from '../../src/worker/sources/shop';
 import { asked, publish } from './world';
 

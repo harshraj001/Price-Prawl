@@ -22,8 +22,8 @@
       "migrations_dir": "migrations",
     },
   ],
-  // Every five minutes the cat looks at a few tracked products
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Every five minutes the cat looks at a few tracked products. Every minute it looks for deals
+  "triggers": { "crons": ["*/5 * * * *", "* * * * *"] },
   "ratelimits": [
     { "name": "LOOKUPS", "namespace_id": "7311", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITES", "namespace_id": "7312", "simple": { "limit": 30, "period": 60 } },
