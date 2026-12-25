@@ -823,6 +823,7 @@
 .it small {
   color: var(--mute);
   font-size: 15px;
+  text-wrap: pretty;
 }
 .it .g b {
   font-weight: 640;
