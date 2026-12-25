@@ -4,7 +4,7 @@
   </a>
 </p>
 
-<h1 align="center">Price-Prawl</h1>
+<h1 align="center"><img src="public/icons/192.png" alt="" width="64" /><br />Price-Prawl</h1>
 
 <p align="center">
   Paste a product link. A cat tells you to buy it now, wait, or get it somewhere else.<br />
