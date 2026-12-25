@@ -30,30 +30,48 @@ const ago = (at: number): string => {
       ? words.format(-Math.round(minutes / 60), 'hour')
       : words.format(-Math.round(minutes / 1440), 'day');
 };
+/** How many days ago we last read its price. */
+const age = (watch: Watch): number => (Date.now() - watch.checkedAt) / 86_400_000;
 const nearness = (watch: Watch): number => (watch.price - watch.target) / watch.target;
 /** We stop looking two weeks after a price was reached. What it cost back then is no reason to hurry now. */
 const isReady = (watch: Watch): boolean =>
-  !watch.paused && watch.inStock && watch.price <= watch.target && Date.now() - watch.checkedAt < 3 * 86_400_000;
+  !watch.paused && watch.inStock && watch.price <= watch.target && age(watch) < 3;
+/** The shop or the price source hasn't answered for a week. We keep trying, but nobody should count on hearing from us. */
+const isLost = (watch: Watch): boolean => !watch.paused && !watch.caught && age(watch) > 7;
+
+/** When something leaves the list, the Tab key goes on from the next product instead of the top of the page. */
+const focusOn = (key: string | undefined): void =>
+  void setTimeout(() => {
+    if (document.activeElement === document.body)
+      (document.getElementById(`item-${key}`) ?? document.querySelector<HTMLElement>('main h1'))?.focus({
+        preventScroll: true,
+      });
+  }, 60); // once the page shows it
+
+/** What the server took off the list. It only accepts it back unchanged. */
+type Gone = { was: object | null; id?: number | null };
 
 export function List() {
   const { name } = useSettings(),
     calm = useCalm(),
-    { data, isPending, error, refetch } = useQuery(listQuery),
+    // Always asked again, because opening a product may just have read its price
+    { data, isPending, error, refetch } = useQuery({ ...listQuery, refetchOnMount: 'always' }),
     { data: me } = useQuery(meQuery),
     [asking, setAsking] = useState<Product | null>(null),
     [opening, setOpening] = useState(''),
     fresh = useRef(new Set<number>()),
     jar = useRef<HTMLElement>(null),
     total = useRef<HTMLDivElement>(null);
-  const remove = useChange((key: string) => call(`/list/${key}`, { method: 'DELETE' })),
-    put = useChange(({ key, ...body }: { key: string; target: number; start?: number; paused?: boolean }) =>
-      call(`/list/${key}`, { method: 'PUT', body }),
+  const remove = useChange((key: string) => call<Gone>(`/list/${key}`, { method: 'DELETE' })),
+    putBack = useChange((body: { was: object; purchase?: number }) => call('/list/undo', { body })),
+    put = useChange(({ key, target }: { key: string; target: number }) =>
+      call(`/list/${key}`, { method: 'PUT', body: { target } }),
     ),
     pause = useChange(({ key, paused }: { key: string; paused: boolean }) =>
       call(`/list/${key}`, { method: 'PATCH', body: { paused } }),
     ),
     buy = useChange((watch: Watch) =>
-      call('/purchases', {
+      call<Gone>('/purchases', {
         body: {
           key: watch.key,
           name: watch.name,
@@ -67,7 +85,8 @@ export function List() {
     wanted = useRef('');
   const watches = [...(data?.watches ?? [])].sort((a, b) => nearness(a) - nearness(b)),
     ready = watches.filter(isReady).length,
-    awake = watches.filter((watch) => !watch.paused && !watch.caught && !isReady(watch)).length,
+    awake = watches.filter((watch) => !watch.paused && !watch.caught && !isReady(watch) && !isLost(watch)).length,
+    lost = watches.filter((watch) => isLost(watch)).length,
     paused = watches.filter((watch) => watch.paused).length,
     unread = me?.unread ?? 0,
     oops = (problem: unknown) => toast(problemOf(problem).error);
@@ -82,6 +101,7 @@ export function List() {
   }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = async (key: string) => {
+    if (opening === key) return;
     setOpening(key);
     wanted.current = key; // only the last one tapped gets the dialog
     try {
@@ -92,31 +112,45 @@ export function List() {
     }
     if (wanted.current === key) setOpening('');
   };
+  const after = ({ key }: Watch): string | undefined => {
+    const at = watches.findIndex((watch) => watch.key === key);
+    return (watches[at + 1] ?? watches[at - 1])?.key;
+  };
   const got = (watch: Watch, at: Element) => {
     if (buy.isPending) return; // two quick taps are still one purchase
     const from = middle(at),
       before = data?.saved ?? 0,
       add = Math.max(0, Math.max(watch.price, watch.usual ?? watch.start) - watch.price);
     buy.mutate(watch, {
-      onSuccess: () => {
+      onSuccess: ({ was, id }) => {
         burst(from, ['coin'], 14);
         buzz([10, 30, 10]);
         chime('coin');
         jar.current?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
         setTimeout(() => roll(total.current, before, before + add, 1300), 500);
-        toast(add ? `${rupees(add)} in the jar` : 'Noted');
+        focusOn(after(watch));
+        toast(
+          add ? `${rupees(add)} in the jar` : 'Noted',
+          was && id
+            ? {
+                label: 'Undo',
+                run: () => putBack.mutate({ was, purchase: id }, { onSuccess: () => focusOn(watch.key) }),
+              }
+            : undefined,
+        );
       },
     });
   };
   const drop = (watch: Watch) =>
     remove.mutate(watch.key, {
-      onSuccess: () => {
-        if (watch.target < watch.price)
-          toast('Removed', {
-            label: 'Undo',
-            run: () => put.mutate({ key: watch.key, target: watch.target, start: watch.start, paused: watch.paused }),
-          });
-        else toast('Removed');
+      onSuccess: ({ was }) => {
+        focusOn(after(watch));
+        toast(
+          'Removed',
+          was
+            ? { label: 'Undo', run: () => putBack.mutate({ was }, { onSuccess: () => focusOn(watch.key) }) }
+            : undefined,
+        );
       },
     });
 
@@ -130,9 +164,11 @@ export function List() {
           : `${ready} are ready to buy`
         : awake
           ? 'Still watching'
-          : paused === watches.length
-            ? 'All paused'
-            : 'Nothing left to watch';
+          : lost
+            ? 'No price to see right now'
+            : paused === watches.length
+              ? 'All paused'
+              : 'Nothing left to watch';
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   return (
     <Page
@@ -140,15 +176,19 @@ export function List() {
       weather={isPending || ready ? 'buy' : watches.length ? 'wait' : 'unsure'}
       top={
         <div className="wrap ph">
-          <h1 className="big">{title}</h1>
+          <h1 className="big" tabIndex={-1}>
+            {title}
+          </h1>
           <p className="t">
             {watches.length
               ? ready
                 ? `At or under the price you asked for${awake ? `. ${name} is still watching the rest.` : '. Get it before it climbs back up.'}`
                 : !awake
-                  ? paused === watches.length
-                    ? `${name} is having a nap. Press Resume to start watching again.`
-                    : 'You heard about these already. Choose a price again to hear about the next drop.'
+                  ? lost
+                    ? `${name} keeps trying. Until then, open a product to check its price yourself.`
+                    : paused === watches.length
+                      ? `${name} is having a nap. Press Resume to start watching again.`
+                      : 'You heard about these already. Choose a price again to hear about the next drop.'
                   : `${name} is watching ${awake} ${awake === 1 ? 'product' : 'products'}. The fish is your price, and the paws show how close it is.`
               : isPending
                 ? 'Fetching your list'
@@ -169,7 +209,7 @@ export function List() {
           {/* The words above change height once the list is here, so the cat waits for that before it shows up */}
           <div className="edge" style={{ visibility: isPending ? 'hidden' : 'visible' }}>
             <CatSpot
-              mood={ready ? 'happy' : awake ? 'listen' : 'asleep'}
+              mood={ready ? 'happy' : awake ? 'listen' : lost ? 'puzzled' : 'asleep'}
               answer={ready || isPending ? 'buy' : watches.length ? 'wait' : 'unsure'}
             />
           </div>
@@ -178,6 +218,7 @@ export function List() {
     >
       {watches.length > 0 && (
         <section className="s tight">
+          <h2 className="sr">Products</h2>
           <div className="wrap">
             {watches.map((watch) => (
               <Item
@@ -252,7 +293,8 @@ export function List() {
             <div>
               <h2>{data?.saved ? "You've saved" : 'Your savings jar'}</h2>
               {!!data?.saved && (
-                <div className="sum num" ref={total}>
+                // A new amount is a new element, so a count that is still running can't write over it
+                <div className="sum num" ref={total} key={data.saved}>
                   {rupees(data.saved)}
                 </div>
               )}
@@ -294,7 +336,7 @@ export function List() {
           </div>
         </section>
       )}
-      {me?.signedIn && <Leave />}
+      {me?.signedIn && <Leave last={!me.passkeys && me.devices < 2 && !!(watches.length || data?.purchases.length)} />}
       {asking && <AskDialog key={asking.key} product={asking} named onClose={() => setAsking(null)} />}
     </Page>
   );
@@ -320,8 +362,10 @@ function Item({
   onAgain: () => void;
   onGot: (at: Element) => void;
 }) {
-  const gap = watch.price - watch.target,
+  const { name } = useSettings(),
+    gap = watch.price - watch.target,
     ready = isReady(watch),
+    lost = isLost(watch),
     near = gap <= 0 ? STEPS : Math.max(1, Math.min(STEPS - 1, Math.round(STEPS - (gap / watch.target) * 26)));
   return (
     <article className={`it${ready ? ' hit' : ''}${watch.paused ? ' off2' : ''}`}>
@@ -330,7 +374,7 @@ function Item({
       </Link>
       <div>
         <h3>
-          <Link to="/p/$key" params={{ key: watch.key }} preload="intent">
+          <Link to="/p/$key" params={{ key: watch.key }} id={`item-${watch.key}`}>
             {shortName(watch.name)}
           </Link>
         </h3>
@@ -343,29 +387,41 @@ function Item({
               ? `, ${rupees(watch.price - watch.start)} more than when you added it`
               : ''}
         </small>
+        {age(watch) > 2 && <small>Price from {ago(watch.checkedAt)}</small>}
       </div>
       <div className="g">
-        <b>
-          {watch.paused
-            ? 'Paused'
-            : ready
-              ? 'Caught it!'
-              : gap <= 0
-                ? watch.inStock
-                  ? 'It got there a while ago'
-                  : 'At your price, but sold out'
-                : watch.caught
-                  ? 'It got there, then went back up'
-                  : `${rupees(gap)} to go`}
-        </b>
-        <div className="trail" aria-hidden="true">
-          {Array.from({ length: STEPS }, (_, i) => (
-            <span key={i} className={i < near ? 'on' : ''} style={{ ['--i' as string]: i }}>
-              <Paw />
-            </span>
-          ))}
-          <Fish className="fi" />
-        </div>
+        {lost ? (
+          <p>
+            {name} can't read this price right now.{' '}
+            <Link to="/p/$key" params={{ key: watch.key }}>
+              Open it to check.
+            </Link>
+          </p>
+        ) : (
+          <>
+            <b>
+              {watch.paused
+                ? 'Paused'
+                : ready
+                  ? 'Caught it!'
+                  : gap <= 0
+                    ? watch.inStock
+                      ? 'It got there a while ago'
+                      : 'At your price, but sold out'
+                    : watch.caught
+                      ? 'It got there, then went back up'
+                      : `${rupees(gap)} to go`}
+            </b>
+            <div className="trail" aria-hidden="true">
+              {Array.from({ length: STEPS }, (_, i) => (
+                <span key={i} className={i < near ? 'on' : ''} style={{ ['--i' as string]: i }}>
+                  <Paw />
+                </span>
+              ))}
+              <Fish className="fi" />
+            </div>
+          </>
+        )}
         <span className="mute">Your price {rupees(watch.target)}</span>
       </div>
       <div className="r">
@@ -385,7 +441,7 @@ function Item({
             </button>
           </>
         )}
-        {gap <= 0 && !ready && !watch.paused && (
+        {gap <= 0 && !ready && !lost && !watch.paused && (
           <Link className="btn ghost small" to="/p/$key" params={{ key: watch.key }}>
             Look again
           </Link>
@@ -395,7 +451,8 @@ function Item({
             Watch again
           </button>
         )}
-        <button type="button" className="txt" disabled={opening} onClick={onAsk}>
+        {/* Not disabled while it loads, or it would lose the focus that should come back here after the dialog */}
+        <button type="button" className="txt" aria-disabled={opening} onClick={onAsk}>
           {opening ? 'One moment' : 'Change price'}
         </button>
         {!ready && !watch.caught && (
@@ -410,10 +467,16 @@ function Item({
     </article>
   );
 }
-function Leave() {
-  // "back" is "no", after having been asked. Then the button that asked gets the focus again
-  const [step, setStep] = useState<'no' | 'sure' | 'back'>('no'),
+/** `last` says that no other device and no passkey can open this list, so signing out would lose it. */
+function Leave({ last }: { last: boolean }) {
+  const [asked, setAsked] = useState<'out' | 'delete' | null>(null),
+    // After "no", the button that asked gets the focus again
+    [back, setBack] = useState<'out' | 'delete' | null>(null),
     [busy, setBusy] = useState(false);
+  const stay = () => {
+    setBack(asked);
+    setAsked(null);
+  };
   const leave = async (path: string, body: object, done: string) => {
     setBusy(true);
     try {
@@ -421,7 +484,8 @@ function Leave() {
       const push = await subscribed().catch(() => null);
       await call(path, { body: { ...body, ...(push && { endpoint: push.endpoint }) } });
       await push?.unsubscribe().catch(() => {});
-      setStep('no');
+      setAsked(null);
+      setBack(null);
       client.removeQueries({ queryKey: ['list'] });
       void client.invalidateQueries({ queryKey: ['me'] });
       void client.invalidateQueries({ queryKey: ['list'] });
@@ -431,10 +495,24 @@ function Leave() {
     }
     setBusy(false);
   };
+  const signOut = () => void leave('/sign-out', {}, 'Signed out on this device');
   return (
     <section className="s slim">
       <div className="wrap row quiet">
-        {step === 'sure' ? (
+        {asked === 'out' && last ? (
+          <Fragment key="out">
+            <p>Nobody can open this list again after that.</p>
+            <button type="button" className="btn ghost small" onClick={() => show('keep')}>
+              Keep my list
+            </button>
+            <button type="button" className="txt" disabled={busy} onClick={signOut}>
+              Sign out anyway
+            </button>
+            <button type="button" className="txt" autoFocus onClick={stay}>
+              Stay
+            </button>
+          </Fragment>
+        ) : asked === 'delete' ? (
           // The keys keep React from turning "Delete everything" into "Yes" under a finger that is still on Enter
           <Fragment key="sure">
             <p>This deletes your list, alerts and savings from our side, for good.</p>
@@ -446,7 +524,7 @@ function Leave() {
             >
               Yes, delete it all
             </button>
-            <button type="button" className="txt" autoFocus onClick={() => setStep('back')}>
+            <button type="button" className="txt" autoFocus onClick={stay}>
               Keep it
             </button>
           </Fragment>
@@ -456,11 +534,12 @@ function Leave() {
               type="button"
               className="txt"
               disabled={busy}
-              onClick={() => void leave('/sign-out', {}, 'Signed out on this device')}
+              autoFocus={back === 'out'}
+              onClick={() => (last ? setAsked('out') : signOut())}
             >
               Sign out here
             </button>
-            <button type="button" className="txt" autoFocus={step === 'back'} onClick={() => setStep('sure')}>
+            <button type="button" className="txt" autoFocus={back === 'delete'} onClick={() => setAsked('delete')}>
               Delete everything
             </button>
           </Fragment>

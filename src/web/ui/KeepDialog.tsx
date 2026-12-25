@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { call, meQuery, problemOf } from '../lib/api';
 import { signInWithPasskey, usesPasskeys } from '../lib/passkey';
 import { followList } from '../lib/push';
+import { CodeForm } from './CodeForm';
 import { Dialog } from './Dialog';
 import { KeyIcon, PhoneIcon } from './icons';
 import { toast } from './toast';
@@ -17,16 +18,16 @@ const picture = (text: string): string => {
   let path = '';
   for (let row = 0; row < size; row++)
     for (let column = 0; column < size; column++) if (code.isDark(row, column)) path += `M${column} ${row}h1v1h-1z`;
-  return `<svg viewBox="-3 -3 ${size + 6} ${size + 6}" shape-rendering="crispEdges" role="img" aria-label="Code to scan with your other device"><path fill="#fff" d="M-3-3h${size + 6}v${size + 6}h-${size + 6}z"/><path fill="#0d2320" d="${path}"/></svg>`;
+  return `<svg viewBox="-4 -4 ${size + 8} ${size + 8}" shape-rendering="crispEdges" role="img" aria-label="Code to scan with your other device"><path fill="#fff" d="M-4-4h${size + 8}v${size + 8}h-${size + 8}z"/><path fill="#0d2320" d="${path}"/></svg>`;
 };
+
+const focus = (el: HTMLElement | null): void => el?.focus({ preventScroll: true });
 
 /** Ways to keep a list: a passkey for good, or a code to open it on another device. */
 export function KeepDialog({ onClose }: { onClose: () => void }) {
   const cache = useQueryClient(),
     { data: me } = useQuery(meQuery),
     [code, setCode] = useState<string | null>(null),
-    [typed, setTyped] = useState(''),
-    [wrong, setWrong] = useState(''),
     [busy, setBusy] = useState('');
   const run = async (what: string, job: () => Promise<string | null>) => {
     setBusy(what);
@@ -37,7 +38,6 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
     } catch (error) {
       const kind = (error as Error).name;
       if (kind === 'InvalidStateError') toast('This device already has a passkey for your list.');
-      else if (what === 'join') setWrong(problemOf(error).error);
       else if (kind !== 'NotAllowedError' && kind !== 'AbortError') toast(problemOf(error).error);
     }
     setBusy('');
@@ -50,13 +50,6 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
       await call('/passkeys', { body: await startRegistration({ optionsJSON }) });
       return 'Saved. Use this passkey to open your list anywhere.';
     });
-  const join = () =>
-    run('join', async () => {
-      await call('/move/use', { body: { code: typed } });
-      await followList();
-      onClose();
-      return 'This device now has your list';
-    });
 
   return (
     <Dialog title="Keep your list" onClose={onClose}>
@@ -65,7 +58,7 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
         device.
       </p>
       {usesPasskeys() && (
-        <section className="way">
+        <section className={`way${code ? ' later' : ''}`}>
           <KeyIcon />
           <div>
             <h3>Save with a passkey</h3>
@@ -104,12 +97,13 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
           {code ? (
             <div className="qr">
               <div dangerouslySetInnerHTML={{ __html: picture(`${location.origin}/join#${code}`) }} />
-              <p>
-                Scan this, or type{' '}
+              {/* The button that brought it is gone, so the focus lands here and it's read out */}
+              <p tabIndex={-1} ref={focus}>
+                Scan this with your other device. Or open <b className="at">{location.host}/join</b> there and type{' '}
                 <b className="num">
                   {code.slice(0, 4)} {code.slice(4)}
-                </b>{' '}
-                on the other device. It works once, for 10 minutes.
+                </b>
+                . It works once, for 10 minutes.
               </p>
             </div>
           ) : (
@@ -129,41 +123,7 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </section>
-      <form
-        className="join"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void join();
-        }}
-      >
-        <label className="field-label" htmlFor="join-code">
-          Got a code from another device?
-        </label>
-        <div className="row">
-          <input
-            id="join-code"
-            className="in2 num"
-            value={typed}
-            maxLength={9}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="ABCD 2345"
-            aria-describedby="join-wrong"
-            aria-invalid={!!wrong}
-            onChange={(event) => {
-              setTyped(event.target.value.toUpperCase());
-              setWrong('');
-            }}
-          />
-          <button type="submit" className="btn ghost small" disabled={!!busy || typed.replace(/\s/g, '').length < 8}>
-            Open
-          </button>
-        </div>
-        <p className="wrong" id="join-wrong" role="alert">
-          {wrong}
-        </p>
-      </form>
+      <CodeForm label="Got a code from another device?" onDone={onClose} />
     </Dialog>
   );
 }
