@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
-import { ApiError, call, client, problemOf } from '../lib/api';
+import { ApiError, call, client, meQuery, problemOf } from '../lib/api';
+import { followList } from '../lib/push';
 import { sampleStreet } from '../lib/roofs';
 import { useSettings } from '../lib/settings';
 import { CatSpot } from '../ui/CatSpot';
@@ -21,6 +23,7 @@ export function Join() {
 function Open({ code }: { code: string }) {
   const { name } = useSettings(),
     navigate = useNavigate(),
+    { data: me } = useQuery(meQuery),
     [busy, setBusy] = useState(false),
     [bad, setBad] = useState(code.length < 8),
     [problem, setProblem] = useState('');
@@ -28,6 +31,7 @@ function Open({ code }: { code: string }) {
     setBusy(true);
     try {
       await call('/move/use', { body: { code } });
+      await followList();
       await client.invalidateQueries({ queryKey: ['me'] });
       await client.invalidateQueries({ queryKey: ['list'] });
       toast('This device now has your list');
@@ -52,7 +56,7 @@ function Open({ code }: { code: string }) {
                 ? problem
                 : bad
                   ? 'It looks incomplete. Scan it again from your other device.'
-                  : `${name} will watch the same products on both devices. Anything already saved here comes along.`}
+                  : `${name} will watch the same products on both devices. ${me?.passkeys ? 'The list that is here now stays safe with its passkey.' : 'Anything already saved here comes along.'}`}
             </p>
             {bad ? (
               <Link className="btn solid" to="/list">

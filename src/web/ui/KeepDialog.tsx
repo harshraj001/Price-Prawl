@@ -4,6 +4,7 @@ import qrcode from 'qrcode-generator';
 import { useState } from 'react';
 import { call, meQuery, problemOf } from '../lib/api';
 import { signInWithPasskey, usesPasskeys } from '../lib/passkey';
+import { followList } from '../lib/push';
 import { Dialog } from './Dialog';
 import { KeyIcon, PhoneIcon } from './icons';
 import { toast } from './toast';
@@ -52,6 +53,7 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
   const join = () =>
     run('join', async () => {
       await call('/move/use', { body: { code: typed } });
+      await followList();
       onClose();
       return 'This device now has your list';
     });
@@ -83,6 +85,7 @@ export function KeepDialog({ onClose }: { onClose: () => void }) {
                 onClick={() =>
                   void run('in', async () => {
                     await signInWithPasskey();
+                    await followList();
                     onClose();
                     return 'Welcome back. Your list is here.';
                   })
