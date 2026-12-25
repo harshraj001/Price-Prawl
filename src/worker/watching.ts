@@ -188,8 +188,13 @@ export async function removeWatch(
       ...also,
     ]),
     was = (gone!.results[0] as Removed | undefined) ?? null;
-  if (was) await issue(env, 'undo', ticketFor(user, was), user, 5);
-  return { was, others };
+  if (!was) return { was, others };
+  // It's gone already. Without a ticket there's no undo, but that's no reason to say it failed
+  const issued = await issue(env, 'undo', ticketFor(user, was), user, 5).then(
+    () => true,
+    () => false,
+  );
+  return { was: issued ? was : null, others };
 }
 /** Puts it back, and forgets the purchase that took it away. If they asked for a new price in between, that one stays. */
 export async function putBack(env: Bindings, user: string, was: Removed, purchase = 0): Promise<void> {

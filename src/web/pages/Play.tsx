@@ -78,7 +78,7 @@ export function Play() {
   // Sends the score, and tries again later if that didn't work
   const unsent = played?.scores.length && played.plays === undefined && played.better === null ? played : null;
   useEffect(() => {
-    if (!unsent || Math.abs(unsent.day - today()) > 1) return;
+    if (!unsent || (unsent.day !== latest?.day && Math.abs(unsent.day - today()) > 1)) return;
     let gone = false;
     const send = () =>
       void sendScore(unsent).then((sent) => {
@@ -90,7 +90,7 @@ export function Play() {
       gone = true;
       removeEventListener('online', send);
     };
-  }, [unsent]);
+  }, [unsent, latest?.day]);
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   if (isPending || !data?.rounds.length)
     return (

@@ -129,7 +129,7 @@ export async function issue(
   user: string | null,
   minutes: number,
 ): Promise<void> {
-  await env.DB.prepare('INSERT INTO tickets (hash, kind, user_id, expires_at) VALUES (?, ?, ?, ?)')
+  await env.DB.prepare('INSERT OR REPLACE INTO tickets (hash, kind, user_id, expires_at) VALUES (?, ?, ?, ?)')
     .bind(await digest(`${kind}:${value}`), kind, user, Date.now() + minutes * 60_000)
     .run();
 }
