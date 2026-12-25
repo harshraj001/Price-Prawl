@@ -34,7 +34,7 @@ describe('a shared product link', () => {
   it('still opens when the product is new to us', async () => {
     const { status, html } = await open('/p/63-9999');
     expect(status).toBe(200);
-    expect(html).toContain('<div id="root"></div>'); // the page asks for the product itself
+    expect(html).toContain('<template id="drawn"></template>'); // the page asks for the product itself
   });
   it("can't smuggle anything into the page", async () => {
     const { status, html } = await open('/p/63-1"><b>x');
@@ -48,12 +48,12 @@ describe('the other pages', () => {
     const { status, html } = await open('/deals');
     expect(status).toBe(200);
     expect(html).toContain('<title>Cheaper than usual today | Price-Prawl</title>');
-    expect(html).toContain('<div id="root"></div>');
+    expect(html).toContain('<template id="drawn"></template>');
   });
   it('say so when there is nothing', async () => {
     const { status, html } = await open('/nonsense');
     expect(status).toBe(404);
-    expect(html).toContain('<div id="root"></div>');
+    expect(html).toContain('<template id="drawn"></template>');
   });
   it('never answer a missing script with a page', async () => {
     const { status, headers } = await open('/assets/index-gone.js');

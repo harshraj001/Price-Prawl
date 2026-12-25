@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { createServer } from 'vite';
 
 const FILE = 'dist/index.html',
-  EMPTY = '<div id="root"></div>';
+  EMPTY = '<template id="drawn"></template>';
 // The pages ask the browser a few things while they load. These are the answers of someone new, in daylight
 const nothing = () => {},
   browser = {
@@ -29,13 +29,14 @@ try {
   const { firstFrame } = await vite.ssrLoadModule('/src/web/first.tsx');
   delete globalThis.document; // React and the router take a missing document to mean "not in a browser"
   const page = await readFile(FILE, 'utf8'),
-    frame = await firstFrame();
+    // React asks for the cat's pictures ahead of time, but the visitor may have another cat
+    frame = (await firstFrame()).replace(/<link rel="preload"[^>]*>/g, '');
   if (!page.includes(EMPTY) || !frame.includes('<h1>')) throw new Error('The home page could not be drawn');
   if (frame.includes('<script'))
     throw new Error('The drawn page has a script in it, which the security headers refuse');
   await writeFile(
     FILE,
-    page.replace('<body>', '<body data-a="buy">').replace(EMPTY, () => `<div id="root">${frame}</div>`),
+    page.replace('<body>', '<body data-a="buy">').replace(EMPTY, () => `<template id="drawn">${frame}</template>`),
   );
   console.log(`Drew the home page into ${FILE} (${Math.round(frame.length / 1024)} kB)`);
 } catch (error) {

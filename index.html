@@ -60,13 +60,22 @@
   </head>
   <body>
     <div id="root"></div>
+    <template id="drawn"></template>
     <script>
-      // The build draws the home page above. On any other page, or for someone with a cat of their own, it would only flash
-      try {
-        const { name = 'Prawl', coat = 'calico' } = JSON.parse(localStorage.getItem('prawl') || '{}');
-        if (location.pathname !== '/' || name !== 'Prawl' || coat !== 'calico')
-          document.getElementById('root').textContent = '';
-      } catch {}
+      // The build draws the home page into the template, where nothing shows or loads yet. It goes on screen with the visitor's own cat in it
+      if (location.pathname === '/') {
+        const home = document.getElementById('drawn').content;
+        try {
+          const { name = 'Prawl', coat = 'calico' } = JSON.parse(localStorage.getItem('prawl') || '{}'),
+            own = (words) => words.replace(/(^|\s)Prawl\b/, (_, before) => before + name);
+          for (const el of home.querySelectorAll('img, [aria-label]'))
+            for (const { name: key, value } of el.attributes)
+              el.setAttribute(key, key === 'src' ? value.replace('calico', coat) : own(value));
+          const texts = document.createTreeWalker(home, NodeFilter.SHOW_TEXT);
+          while (texts.nextNode()) texts.currentNode.data = own(texts.currentNode.data);
+        } catch {}
+        document.getElementById('root').append(home);
+      }
     </script>
     <noscript
       ><p style="padding: 2rem; font: 18px system-ui">Price-Prawl needs JavaScript to look up prices.</p></noscript
