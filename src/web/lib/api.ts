@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { today } from '../../shared/days';
-import type { Daily, Deal, Hit, ListView, Me, Problem, ProductView, Verdict } from '../../shared/types';
+import type { Daily, Deal, Hit, ListView, Me, Problem, ProductView, Sale, Verdict } from '../../shared/types';
 import { toast } from '../ui/toast';
 
 /** Carries the words the server chose, which are always fit to show. */
@@ -86,10 +86,26 @@ export const searchQuery = (q: string) =>
     queryFn: ({ signal }) => call<{ hits: Hit[] }>(`/search?q=${encodeURIComponent(q)}`, { signal }),
     enabled: q.length > 1,
   });
+interface Deals {
+  deals: Deal[];
+  /** How many products we know the usual price of. */
+  known: number;
+  at: number;
+}
 export const dealsQuery = queryOptions({
   queryKey: ['deals'],
-  queryFn: () => firstCall<{ deals: Deal[]; at: number }>('/deals'),
+  queryFn: () => firstCall<Deals>('/deals'),
   refetchOnWindowFocus: true,
+});
+/** The best of each kind, for the home page. */
+export const bestDealsQuery = queryOptions({
+  queryKey: ['deals', 'best'],
+  queryFn: () => call<Deals>('/deals?few'),
+  refetchOnWindowFocus: true,
+});
+export const salesQuery = queryOptions({
+  queryKey: ['sales'],
+  queryFn: () => call<{ sales: Sale[]; at: number }>('/sales'),
 });
 export const examplesQuery = queryOptions({
   queryKey: ['examples'],

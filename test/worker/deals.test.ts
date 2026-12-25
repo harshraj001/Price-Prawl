@@ -47,7 +47,7 @@ describe('what counts as a deal', () => {
     source: 'history',
   };
   it('is measured against what it normally costs', () => {
-    expect(asDeal(product, 'Kitchen')).toMatchObject({ usual: 1000, off: 20, low: 800, group: 'Kitchen' });
+    expect(asDeal(product, 'Kitchen')).toMatchObject({ usual: 1000, off: 20, low: 800, high: 1000, group: 'Kitchen' });
     expect(asDeal({ ...product, price: 950 }, 'Kitchen')).toBeNull();
     // The shop still says 80% off, but this is what it always costs
     expect(asDeal({ ...product, history: past(800) }, 'Kitchen')).toBeNull();
@@ -80,6 +80,7 @@ describe('the order of deals', () => {
     off: 30,
     group: name,
     low: 900,
+    high: 2100,
     days: 100,
     mrp: null,
     rating: null,
@@ -239,10 +240,10 @@ describe('when the price source refuses', () => {
 });
 
 describe("the source's own lists", () => {
-  const list = (price: number) =>
+  const list = (price: number, liked = { rating: 4.1, rating_count: 4886 }) =>
     publish('https://history.test/genericDeals/', () =>
       Response.json({
-        data: [{ id: 'smartphones', products: [{ pos: 2, internalPID: 7, prod: 'Ai+ Nova 2 Pro 5G (Red, 128 GB)', image: 'https://images.example/p.jpg', price, avg: 17795.5, rating: 4.1, rating_count: 4886 }] }, { id: 'something new', products: [{ pos: 2, internalPID: 8, prod: 'Who knows what this is', image: 'x', price: 1, avg: 2 }] }], // prettier-ignore
+        data: [{ id: 'smartphones', products: [{ pos: 2, internalPID: 7, prod: 'Ai+ Nova 2 Pro 5G (Red, 128 GB)', image: 'https://images.example/p.jpg', price, avg: 17795.5, ...liked }] }, { id: 'something new', products: [{ pos: 2, internalPID: 8, prod: 'Who knows what this is', image: 'x', price: 1, avg: 2 }] }], // prettier-ignore
       }),
     );
   it('fill the page of a new site right away', async () => {
@@ -250,6 +251,16 @@ describe("the source's own lists", () => {
     expect((await deals()).deals).toMatchObject([
       { key: '2-7', price: 14_999, usual: 17_796, off: 16, group: 'Phones', low: null, trend: '', ratings: 4886 },
     ]);
+  });
+  it('do not take -1 for a rating', async () => {
+    list(14_999, { rating: -1, rating_count: -1 });
+    expect((await deals()).deals).toMatchObject([{ rating: null, ratings: null }]);
+  });
+  it('stay up on a new site until the hunt has something to say', async () => {
+    const old = JSON.stringify({ deals: [{ key: '2-7' }], known: 0 });
+    await env.DB.prepare("INSERT INTO notes (name, value, at) VALUES ('deals', ?, ?)").bind(old, Date.now()).run();
+    expect(await publishDeals(bindings)).toBe(0);
+    expect((await deals()).deals).toHaveLength(1);
   });
   it('count until we have read the product ourselves', async () => {
     list(14_999);

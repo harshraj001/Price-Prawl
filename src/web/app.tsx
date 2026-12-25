@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { client, dealsQuery, productQuery, searchQuery } from './lib/api';
 import { Broken } from './pages/Broken';
-import { Deals } from './pages/Deals';
+import { DEAL_FILTERS, Deals } from './pages/Deals';
 import { Find } from './pages/Find';
 import { Home } from './pages/Home';
 import { Missing } from './pages/Missing';
@@ -67,10 +67,8 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/deals',
-    validateSearch: (search: Record<string, unknown>): { kind?: string; by?: 'price' } => ({
-      ...(search['kind'] ? { kind: text(search['kind']) } : {}),
-      ...(search['by'] === 'price' ? { by: 'price' as const } : {}),
-    }),
+    validateSearch: (search: Record<string, unknown>): Partial<Record<(typeof DEAL_FILTERS)[number], string>> =>
+      Object.fromEntries(DEAL_FILTERS.flatMap((name) => (search[name] ? [[name, text(search[name])]] : []))),
     loader: () => {
       void client.prefetchQuery(dealsQuery);
     },

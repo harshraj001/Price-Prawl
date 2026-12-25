@@ -1,9 +1,13 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { rupees } from '../../shared/days';
-import type { Deal, Hit } from '../../shared/types';
+import { shortName } from '../../shared/names';
+import type { Deal, Hit, Sale } from '../../shared/types';
+import { compare, ENOUGH_DAYS } from '../../shared/verdict';
+import { StarIcon } from './icons';
 import { Photo } from './Photo';
 import { ShopLogo } from './ShopLogo';
+import { Trend } from './Trend';
 
 const AWNING = ['#c4155a', '#00897b', '#ff9d1c', '#3f6fd8'];
 /** A shop's striped awning. */
@@ -26,21 +30,111 @@ export function Awning({ index, width = 200 }: { index: number; width?: number }
   );
 }
 
+/** "Lowest in six months", or in as many days as we know. Nothing when it was cheaper before, or when we know too few. */
+export function lowest({ low, days, price }: Deal): string | null {
+  if (low === null || days === null || days < ENOUGH_DAYS || compare(low, price) === 'less') return null;
+  return `Lowest in ${days >= 170 ? 'six months' : `${days} days`}`;
+}
+const Stars = ({ of: { rating, ratings } }: { of: Deal }) =>
+  rating ? (
+    <span className="stars">
+      <StarIcon />
+      {rating.toFixed(1)}
+      {ratings ? ` (${short(ratings)})` : ''}
+      <span className="sr"> out of 5{ratings ? `, from ${ratings} ratings` : ''}</span>
+    </span>
+  ) : null;
+const short = (n: number): string =>
+  n.toLocaleString('en-IN', { notation: 'compact', maximumFractionDigits: n < 10_000 ? 1 : 0 });
+
 export function DealCard({ deal, className = '' }: { deal: Deal; className?: string }) {
+  const best = lowest(deal);
   return (
-    <Card hit={deal} className={className} flag={`${deal.off}% below usual`}>
-      {deal.shopName}, usually {rupees(deal.usual)}
+    <Card hit={deal} className={className} flag={`${deal.off}% below usual`} note={best}>
+      <Trend deal={deal} />
+      <Shop of={deal}>usually {rupees(deal.usual)}</Shop>
+      <Stars of={deal} />
     </Card>
   );
 }
+/** Reduced by the brand's own account. Its flag has another colour, because this says less than being below the usual price. */
+export function SaleCard({ sale, className = '' }: { sale: Sale; className?: string }) {
+  return (
+    <Card
+      hit={sale}
+      className={`sale ${className}`}
+      flag={`${sale.off}% off`}
+      note={sale.was ? `${rupees(sale.was - sale.price)} less than before` : null}
+    >
+      <Shop of={sale}>
+        printed price <s>{rupees(sale.printed)}</s>
+      </Shop>
+    </Card>
+  );
+}
+/** The day's best, large enough to see why. */
+export function BigDeal({ deal, label, className = '' }: { deal: Deal; label: string; className?: string }) {
+  const best = lowest(deal);
+  return (
+    <Link
+      to="/p/$key"
+      params={{ key: deal.key }}
+      preload="intent"
+      className={`bigdeal ${className}`}
+      data-key={deal.key}
+    >
+      <div className="pic">
+        <Photo src={deal.image} px={760} now />
+      </div>
+      <div className="words">
+        <p className="ribbon">{label}</p>
+        <h2>{shortName(deal.name, 90)}</h2>
+        <p className="p num">{rupees(deal.price)}</p>
+        <p className="why">
+          <b>{deal.off}% below usual.</b> It normally costs {rupees(deal.usual)}, so you save{' '}
+          {rupees(deal.usual - deal.price)}.
+        </p>
+        <Trend deal={deal} />
+        {deal.trend && (
+          <p className="ends" aria-hidden="true">
+            <span>Six months ago</span>
+            <span>Today</span>
+          </p>
+        )}
+        <ul className="knows">
+          <li>
+            <ShopLogo of={deal.shopName} /> {deal.shopName}
+          </li>
+          {best && <li>{best}</li>}
+          {deal.rating && (
+            <li>
+              <Stars of={deal} />
+            </li>
+          )}
+        </ul>
+      </div>
+    </Link>
+  );
+}
+const Shop = ({ of, children }: { of: Hit; children: ReactNode }) => (
+  <small>
+    <ShopLogo of={of.shopName} />
+    <span>
+      {of.shopName}, {children}
+    </span>
+  </small>
+);
 export function Card({
   hit,
   flag,
+  note,
   className = '',
   children,
 }: {
   hit: Hit;
   flag?: string;
+  /** Something good to say about it, below the picture. */
+  note?: string | null;
   className?: string;
   children?: ReactNode;
 }) {
@@ -49,13 +143,16 @@ export function Card({
       <div className="pic">
         <Photo src={hit.image} px={480} />
         {flag && <span className="off">{flag}</span>}
+        {note && <span className="note">{note}</span>}
       </div>
       <h3>{hit.name}</h3>
       <div className="p num">{rupees(hit.price)}</div>
-      <small>
-        <ShopLogo of={hit.shopName} />
-        <span>{children ?? hit.shopName}</span>
-      </small>
+      {children ?? (
+        <small>
+          <ShopLogo of={hit.shopName} />
+          <span>{hit.shopName}</span>
+        </small>
+      )}
     </Link>
   );
 }

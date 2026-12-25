@@ -4,7 +4,7 @@ import { rupees } from '../../shared/days';
 import { shortName } from '../../shared/names';
 import { SHOPS } from '../../shared/shops';
 import { WORDS } from '../../shared/verdict';
-import { dealsQuery, examplesQuery } from '../lib/api';
+import { bestDealsQuery, examplesQuery } from '../lib/api';
 import { useInstalled } from '../lib/app';
 import { sampleStreet } from '../lib/roofs';
 import { useDark, useSettings } from '../lib/settings';
@@ -26,13 +26,9 @@ export function Home({ start = '' }: { start?: string }) {
     dark = useDark(),
     installed = useInstalled(),
     { data: examples } = useQuery(examplesQuery),
-    { data: deals, isPending } = useQuery(dealsQuery),
+    { data: best, isPending } = useQuery(bestDealsQuery),
     full = SHOPS.filter((shop) => shop.history),
     more = SHOPS.filter((shop) => shop.read).length + full.length - SHOWN;
-  // One card per kind of thing, so four earbuds don't fill the row
-  const best = (deals?.deals ?? [])
-    .filter((deal, i, all) => all.findIndex((other) => other.group === deal.group) === i)
-    .slice(0, 4);
   return (
     <Page
       title="PricePrawl: buy it now, or wait?"
@@ -79,7 +75,7 @@ export function Home({ start = '' }: { start?: string }) {
           <h2>Well below their usual price</h2>
           <p className="lead">Compared with what each one normally sells for, not the crossed-out price on the box.</p>
           <div className="grid">
-            {isPending ? <Waiting count={4} /> : best.map((deal) => <DealCard deal={deal} key={deal.key} />)}
+            {isPending ? <Waiting count={8} /> : best?.deals.map((deal) => <DealCard deal={deal} key={deal.key} />)}
           </div>
           <p className="after">
             <Link className="btn ghost" to="/deals">

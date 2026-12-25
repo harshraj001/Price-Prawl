@@ -103,9 +103,10 @@ export interface Deal extends Hit {
   usual: number;
   /** Percent below that. */ off: number;
   group: string;
-  /** Its lowest price in the days we know, today included. Null until we've read those ourselves. */ low:
-    number | null;
-  /** How many of the last 180 days we know. */ days: number | null;
+  // Its range in the days we know, today included, and how many of the last 180 those are. Null until we've read them ourselves
+  low: number | null;
+  high: number | null;
+  days: number | null;
   /** What the shop prints as the full price. */ mrp: number | null;
   rating: number | null;
   ratings: number | null;

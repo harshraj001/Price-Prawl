@@ -206,8 +206,8 @@ export async function readProduct(pos: number, ip: number): Promise<Product> {
     price,
     mrp: num(p.mrpFloat ?? p.mrp) > price ? Math.round(num(p.mrpFloat ?? p.mrp)) : null,
     inStock: num(p.inStock) !== 0,
-    rating: num(p.rating) || null,
-    ratings: num(p.ratingCount) || null,
+    rating: stars(p.rating),
+    ratings: num(p.ratingCount) > 0 ? num(p.ratingCount) : null,
     brand: text(p.brand) || null,
     history,
     offers,
@@ -224,6 +224,9 @@ function shopLink(pos: number, pid: string, link: string): string {
   if (pos === 2 && /^[A-Z0-9]{16}$/.test(pid)) return `https://www.flipkart.com/product/p/itme?pid=${pid}`;
   return link;
 }
+
+/** The source writes -1 for things nobody has rated. */
+const stars = (v: unknown): number | null => (num(v) > 0 && num(v) <= 5 ? num(v) : null);
 
 /** Something the source itself says has dropped, against the average price it knows. */
 export interface Listed extends Hit {
@@ -249,8 +252,8 @@ export async function dealLists(): Promise<Listed[]> {
           shopName: s.name,
           list: text(g?.id),
           usual: Math.round(num(p.avg)),
-          rating: num(p.rating) || null,
-          ratings: num(p.rating_count) || null,
+          rating: stars(p.rating),
+          ratings: num(p.rating_count) > 0 ? num(p.rating_count) : null,
         },
       ];
     }),
