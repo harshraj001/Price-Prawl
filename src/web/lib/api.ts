@@ -1,7 +1,8 @@
-import { QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { today } from '../../shared/days';
 import type { Daily, Deal, Hit, ListView, Me, Problem, ProductView, Sale, Verdict } from '../../shared/types';
 import { toast } from '../ui/toast';
+import { settings } from './settings';
 
 /** Carries the words the server chose, which are always fit to show. */
 export class ApiError extends Error {
@@ -14,7 +15,8 @@ export class ApiError extends Error {
 }
 export const problemOf = (error: unknown): Problem =>
   error instanceof ApiError
-    ? error.problem
+    ? // The server calls every cat Prawl, because it doesn't know what anyone named theirs
+      { ...error.problem, error: error.problem.error.replace(/\bPrawl\b/g, () => settings().name) }
     : {
         code: 'broken',
         error: navigator.onLine
@@ -49,7 +51,23 @@ async function read<T>(answer: Response): Promise<T> {
   return data as T;
 }
 
+/** What to put above the words, without taking the blame for a shop or a price source that is busy. */
+export function headline({ code }: Problem, name: string): string {
+  if (!navigator.onLine) return 'No signal up here';
+  if (code === 'busy') return 'No answer right now';
+  if (code === 'too-fast') return 'Slow down a little';
+  return `${name} knocked something over`;
+}
+
+/** Things that go wrong for a moment are asked for twice more. Someone who is busy, or tells us to slow down, isn't. */
+export const askAgain = (count: number, error: Error): boolean =>
+  count < 2 &&
+  navigator.onLine &&
+  !(error instanceof ApiError && (error.status < 500 || error.problem.code === 'busy'));
+
 const MINUTE = 60_000;
+// It takes for granted that a page starts with a connection, and would then never notice one coming back
+if (globalThis.navigator?.onLine === false) onlineManager.setOnline(false);
 export const client = new QueryClient({
   defaultOptions: {
     queries: {
@@ -59,7 +77,7 @@ export const client = new QueryClient({
       // Without this, a request made with no signal waits in silence. We'd rather say so, and ask again once it's back
       networkMode: 'always',
       refetchOnReconnect: true,
-      retry: (count, error) => count < 2 && navigator.onLine && !(error instanceof ApiError && error.status < 500),
+      retry: askAgain,
     },
     mutations: { networkMode: 'always' },
   },
@@ -79,6 +97,7 @@ export const productQuery = (key: string) =>
     queryKey: ['product', key],
     queryFn: ({ signal }) => firstCall<ProductView>(`/products/${key}`, signal),
     refetchOnWindowFocus: true, // a tab can sleep for days and still say "now"
+    retryOnMount: false, // the way to the page asks already, and a refusal can be here before the page is
   });
 export const searchQuery = (q: string) =>
   queryOptions({
@@ -106,6 +125,11 @@ export const bestDealsQuery = queryOptions({
 export const salesQuery = queryOptions({
   queryKey: ['sales'],
   queryFn: () => call<{ sales: Sale[]; at: number }>('/sales'),
+});
+/** The first few, for the home page on a day with no drops of our own to show. */
+export const bestSalesQuery = queryOptions({
+  queryKey: ['sales', 'best'],
+  queryFn: () => call<{ sales: Sale[]; at: number }>('/sales?few'),
 });
 export const examplesQuery = queryOptions({
   queryKey: ['examples'],

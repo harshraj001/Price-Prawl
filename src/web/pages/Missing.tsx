@@ -5,6 +5,18 @@ import { CatSpot } from '../ui/CatSpot';
 import { CityView } from '../ui/CityView';
 import { Page } from '../ui/Shell';
 
+/** A small town with a large, puzzled cat in front of it, for pages that have nothing else to show. */
+export const Town = () => (
+  <>
+    <CityView data={sampleStreet()} answer="unsure" className="home" />
+    <div className="wrap town">
+      <div className="edge">
+        <CatSpot mood="puzzled" answer="unsure" />
+      </div>
+    </div>
+  </>
+);
+
 export function Missing() {
   return (
     <Page
@@ -19,12 +31,7 @@ export function Missing() {
               Check a price
             </Link>
           </div>
-          <CityView data={sampleStreet()} answer="unsure" className="home" />
-          <div className="wrap town">
-            <div className="edge">
-              <CatSpot mood="puzzled" answer="unsure" />
-            </div>
-          </div>
+          <Town />
         </>
       }
     />
