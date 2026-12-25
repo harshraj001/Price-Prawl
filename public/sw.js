@@ -8,6 +8,8 @@ const FIRST = [
   ...BUILT,
   '/fonts/anek-latin.woff2',
   '/fonts/anek-rupee.woff2',
+  '/cats/calico-face.webp',
+  '/cats/calico-idle.webp',
   '/cats/calico-puzzled.webp',
   '/icons/192.png',
 ];

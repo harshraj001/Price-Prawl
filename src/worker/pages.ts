@@ -1,8 +1,8 @@
-import { rupees } from '../shared/days';
+import { extend, rupees, today, withReading } from '../shared/days';
 import { shortName } from '../shared/names';
 import { PAGES, tabTitle } from '../shared/pages';
-import type { Product } from '../shared/types';
-import { judge, WORDS } from '../shared/verdict';
+import type { Answer, Product, Stretch } from '../shared/types';
+import { ENOUGH_DAYS, isOld, judge, span, WORDS } from '../shared/verdict';
 import type { Ctx } from './env';
 import { nearby } from './nearby';
 import { isKey } from './products';
@@ -12,8 +12,16 @@ interface Card {
   tab: string;
   title: string;
   about: string;
-  image?: string;
+  /** Decides the picture. Without one, it's the picture of the site. */
+  answer?: Answer;
 }
+/** What public/art/share-*.jpg show, for people who can't see them. `npm run pictures -- share` draws them. */
+const SHOWS: Record<Answer, string> = {
+  buy: 'Buy it. A happy calico cat with a fish in its mouth sits on the roofs of a street',
+  wait: 'Wait. A calico cat sleeps on the roofs of a street at sunset',
+  else: 'Not here. A calico cat sits on the roofs of a street and looks away',
+  unsure: "Can't say yet. A calico cat sits on the roofs of a street and tilts its head",
+};
 const put = (value: string) => ({
   element: (e: Element) => {
     e.setAttribute('content', value);
@@ -25,11 +33,28 @@ const write = (value: string) => ({
   },
 });
 
-/** Every page is the same file. The home page is drawn into it, so any other page has to start empty and with its own words. */
+/** Every page is the same file. The home page is drawn into it, and any other page only wants the header of that, and its own words. */
 async function dress(c: Ctx, card: Card | null, status = 200): Promise<Response> {
   const file = await c.env.ASSETS.fetch(new URL('/', c.req.url)),
     url = `${c.env.ORIGIN}${c.req.path}`,
-    out = new HTMLRewriter().on('#drawn', write(''));
+    tab = /^\/(p|find)\b/.test(c.req.path) ? '/' : c.req.path,
+    out = new HTMLRewriter()
+      .on('#drawn main', {
+        element: (e) => {
+          e.removeAttribute('aria-label').setInnerContent('<div class="field blank"></div>', { html: true });
+        },
+      })
+      .on('#drawn footer', {
+        element: (e) => {
+          e.remove();
+        },
+      })
+      .on('#drawn nav a', {
+        element: (e) => {
+          if (e.getAttribute('href') === tab) e.setAttribute('aria-current', 'page');
+          else e.removeAttribute('aria-current');
+        },
+      });
   if (card)
     out
       .on('title', write(card.tab))
@@ -42,15 +67,10 @@ async function dress(c: Ctx, card: Card | null, status = 200): Promise<Response>
           e.setAttribute('href', url);
         },
       });
-  if (card?.image)
+  if (card?.answer)
     out
-      .on('meta[property="og:image"]', put(card.image))
-      .on('meta[name="twitter:card"]', put('summary'))
-      .on('meta[property^="og:image:"]', {
-        element: (e) => {
-          e.remove();
-        },
-      });
+      .on('meta[property="og:image"]', put(`${c.env.ORIGIN}/art/share-${card.answer}.jpg`))
+      .on('meta[property="og:image:alt"]', put(SHOWS[card.answer]));
   return packed(c, out.transform(new Response(file.body, { status, headers: file.headers })));
 }
 /** Our pages ask Cloudflare not to change them (see public/_headers), and then it doesn't compress them either. */
@@ -71,18 +91,33 @@ function packed(c: Ctx, page: Response): Response {
 /** The only page that is sent just as it was built. */
 export const homePage = async (c: Ctx): Promise<Response> => packed(c, await c.env.ASSETS.fetch(c.req.raw));
 
+/** Works from our own copy, so it's quick, and nobody asks the shop just because a link was shared. */
 async function cardOf(c: Ctx, key: string): Promise<Card | null> {
-  const row = await c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key).first<{ data: string }>();
+  const [rows, prices] = await c.env.DB.batch<{ data: string } | { day: number; price: number }>([
+      c.env.DB.prepare('SELECT data FROM products WHERE key = ?').bind(key),
+      c.env.DB.prepare('SELECT day, price FROM prices WHERE key = ? AND day > ? ORDER BY day').bind(key, today() - 400),
+    ]),
+    row = rows!.results[0] as { data: string } | undefined;
   if (!row) return null;
   const product = JSON.parse(row.data) as Product,
+    own = (prices!.results as { day: number; price: number }[]).map(({ day, price }): Stretch => [day, day, price]),
+    // The same record as getProduct has, or the link would say something else than the page
+    past = product.source === 'shop' ? extend([], own) : product.history,
+    last = past.at(-1)?.[1] ?? null,
+    history = isOld(last, today()) ? past : withReading(past, product.price, today(product.checkedAt)),
+    { answer, low, usual, days, best } = judge({ ...product, history }, today(), last),
     name = shortName(product.name, 80),
-    { answer, low, usual, days } = judge(product),
-    lately = low && usual && days >= 30 ? ` Lowest in six months: ${rupees(low)}. Usually ${rupees(usual)}.` : '';
+    more =
+      answer === 'else' && best
+        ? ` ${best.shop} sells it new for ${rupees(best.price)}.`
+        : low && usual && days >= ENOUGH_DAYS
+          ? ` Lowest in ${span(days)}: ${rupees(low)}. Usually ${rupees(usual)}.`
+          : '';
   return {
     tab: tabTitle(name),
     title: `${answer === 'unsure' ? 'Price of' : WORDS[answer]} ${name}`,
-    about: `${rupees(product.price)} at ${product.shopName}${product.inStock ? '' : ', but sold out'}.${lately}`,
-    ...(product.image && { image: product.image }),
+    about: `${rupees(product.price)} at ${product.shopName}${product.inStock ? '' : ', but sold out'}.${more}`,
+    answer,
   };
 }
 /** Gives a product page its own title and picture, so a shared link shows the product and not just the site. */
@@ -108,6 +143,9 @@ export async function anyPage(c: Ctx): Promise<Response> {
   const path = c.req.path;
   // A missing script must not be answered with a page. The browser would keep it under the script's name
   if (/\.\w+$/.test(path)) return c.text('Nothing here', 404, { 'cache-control': 'no-store' });
+  const bare = path.slice(0, -1);
+  if (path.endsWith('/') && (bare in PAGES || (bare.startsWith('/p/') && isKey(bare.slice(3)))))
+    return c.redirect(bare + new URL(c.req.url).search, 301);
   if (!(path in PAGES)) return dress(c, null, 404);
   const page = PAGES[path as keyof typeof PAGES];
   return dress(c, page && { tab: tabTitle(page.title), title: page.title, about: page.about });
