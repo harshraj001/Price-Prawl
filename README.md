@@ -99,7 +99,7 @@ Then open http://localhost:5173.
 | `npm run pictures` | Photographs the cat and the city for icons and first frames                |
 | `npm run readme`   | Draws the pictures on this page, while `npm run dev` is running            |
 
-To put your own copy online, create a D1 database, change its id and the address in `wrangler.jsonc`, store the two keys with `npx wrangler secret put`, and run `npm run deploy`.
+To put your own copy online, create a D1 database, change its id and the address in `wrangler.jsonc`, store the two keys and `HISTORY_URL` with `npx wrangler secret put`, and run `npm run deploy`.
 
 ## Honest limits
 
