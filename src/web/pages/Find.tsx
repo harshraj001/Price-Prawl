@@ -130,7 +130,11 @@ export function Find() {
           )}
           <h2 className="sr">Results</h2>
           <div className="grid" ref={grid}>
-            {isFetching && !data ? <Waiting /> : shown.map((hit) => <Card hit={hit} key={hit.key} preload={false} />)}
+            {isFetching && !data ? (
+              <Waiting />
+            ) : (
+              shown.map((hit) => <Card hit={hit} key={hit.key} preload={false} exact />)
+            )}
           </div>
           {shown.length < found.length && (
             <p className="after">

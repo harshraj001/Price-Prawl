@@ -52,6 +52,12 @@ describe('one product at many addresses', () => {
     await who.ask(`/list/${key}`, { method: 'PUT', body: { target: 900 } });
     shop(origin, 'rockerz-450', 85_000);
     expect(await checkTracked(env as unknown as Bindings, 1)).toMatchObject({ checked: 1, caught: 1 });
+    // The same link still leads there, until someone has opened the product under its new key
+    expect((await find(url, who)).data.key).toBe(key);
+    const now = (await find(`${origin}/products/rockerz-450`)).data.key!;
+    expect(now).not.toBe(key);
+    await visitor().ask(`/products/${now}?url=${encodeURIComponent(`${origin}/products/rockerz-450`)}`);
+    expect((await find(url, who)).data.key).toBe(now);
   });
 });
 

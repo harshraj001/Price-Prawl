@@ -46,7 +46,8 @@ export function CodeForm({ label, onDone }: { label: string; onDone: () => void 
       className="join"
       onSubmit={(event) => {
         event.preventDefault();
-        void open();
+        if (code.length === 8) void open();
+        else setWrong('A code has 8 letters and numbers.');
       }}
     >
       <label className="field-label" htmlFor="join-code">
@@ -69,7 +70,7 @@ export function CodeForm({ label, onDone }: { label: string; onDone: () => void 
             setWrong('');
           }}
         />
-        <button type="submit" className="btn ghost small" disabled={busy || code.length < 8}>
+        <button type="submit" className="btn ghost small" disabled={busy || !code}>
           Open
         </button>
       </div>

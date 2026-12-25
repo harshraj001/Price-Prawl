@@ -415,6 +415,10 @@ body[data-a='wait'] .field .ask .gold {
   overflow: hidden;
   min-height: 2.6em;
 }
+.card .exact {
+  display: block;
+  font-weight: 700;
+}
 .card .p {
   font-size: 2.125rem;
   line-height: 1.1;
@@ -985,6 +989,10 @@ dialog .cat {
 }
 .odds {
   min-height: 3em;
+}
+.odds.wrong {
+  margin-top: 0;
+  font-weight: 560;
 }
 .hist {
   display: flex;

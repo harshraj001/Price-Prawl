@@ -79,7 +79,7 @@ export function Play() {
   // Sends the score, and tries again later if that didn't work
   const unsent = played?.scores.length && played.plays === undefined && played.better === null ? played : null;
   useEffect(() => {
-    if (!unsent || Math.abs(unsent.day - today()) > 1) return;
+    if (!unsent || (unsent.day !== latest?.day && Math.abs(unsent.day - today()) > 1)) return;
     let gone = false;
     const send = () =>
       void sendScore(unsent).then((sent) => {
@@ -91,7 +91,7 @@ export function Play() {
       gone = true;
       removeEventListener('online', send);
     };
-  }, [unsent]);
+  }, [unsent, latest?.day]);
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   if (isPending || !data?.rounds.length)
     return (
@@ -117,6 +117,7 @@ export function Play() {
     return (
       <Result
         number={data.number}
+        names={data.rounds.map((round) => shortName(round.name, 40))}
         played={played}
         onAgain={() => {
           setBegun(data); // or tomorrow's game could come in as a replay of this one
@@ -229,7 +230,7 @@ function Game({
         text:
           paid <= now.low
             ? `${rupees(paid)} on ${showDay(day)}. That's the lowest it got.`
-            : `${late ? 'You waited until the end and paid' : 'You paid'} ${rupees(paid)}. The fish was at ${rupees(now.low)}, ${rupees(paid - now.low)} less.`,
+            : `${late ? 'You waited until the end and paid' : 'You paid'} ${rupees(paid)}. The lowest was ${rupees(now.low)}, ${rupees(paid - now.low)} less.`,
       });
       if (score >= CAUGHT) {
         const box = roofs.canvas.getBoundingClientRect();
@@ -405,12 +406,15 @@ function Game({
 
 function Result({
   number,
+  names,
   played,
   onAgain,
   onNew,
   onDue,
 }: {
   number: number;
+  /** Of the products, in the order of the rounds. */
+  names: string[];
   played: Played;
   onAgain: () => void;
   /** Set once the next day's game is there. */
@@ -473,7 +477,9 @@ function Result({
               <p>
                 You caught {score}% of the possible savings in {played.scores.length} rounds.
                 {played.better
-                  ? ` Better than ${played.better}% of today's players.`
+                  ? played.better === 100
+                    ? ' The best score so far today.'
+                    : ` Better than ${played.better}% of today's players.`
                   : played.plays === 1
                     ? " You're the first to play today."
                     : ''}
@@ -481,8 +487,8 @@ function Result({
               <ol className="bars">
                 {played.scores.map((one, i) => (
                   <li key={i}>
-                    <span>{i + 1}</span>
-                    <i style={{ width: `${Math.max(3, one)}%` }} />
+                    <span>{names[i]}</span>
+                    <i style={{ width: `${one}%` }} />
                     <b className="num">{one}%</b>
                   </li>
                 ))}

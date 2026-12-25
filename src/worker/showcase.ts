@@ -1,4 +1,4 @@
-import type { Hit, Verdict } from '../shared/types';
+import type { Hit, Product, Verdict } from '../shared/types';
 import { judge } from '../shared/verdict';
 import type { Bindings } from './env';
 import { readNote, writeNote } from './notes';
@@ -78,5 +78,20 @@ export async function getExamples(env: Bindings, day: number): Promise<Example[]
     const one = known[(day + i) % known.length]!;
     if (one.answer !== 'unsure' && !picks.includes(one)) picks.push(one);
   }
-  return picks;
+  return upToDate(env, picks);
+}
+/** Somebody may have opened these since we wrote them down, and their page must not say something else. */
+async function upToDate(env: Bindings, picks: Example[]): Promise<Example[]> {
+  const { results } = await env.DB.prepare(
+    'SELECT key, data FROM products WHERE key IN (SELECT value FROM json_each(?))',
+  )
+    .bind(JSON.stringify(picks.map(({ key }) => key)))
+    .all<{ key: string; data: string }>();
+  const now = new Map(results.map(({ key, data }) => [key, JSON.parse(data) as Product]));
+  return picks.flatMap((pick) => {
+    const product = now.get(pick.key);
+    if (!product) return [pick];
+    const { answer } = judge(product);
+    return answer === 'unsure' ? [] : [{ ...pick, price: product.price, answer }];
+  });
 }

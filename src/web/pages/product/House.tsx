@@ -1,5 +1,6 @@
 import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { showDay } from '../../../shared/days';
+import { picture } from '../../lib/pictures';
 import { useDark } from '../../lib/settings';
 
 /** A day that was cheaper than today, about the same or dearer, or that nobody recorded. */
@@ -79,6 +80,8 @@ interface Props {
   /** What stands below the house and shows the same windows. */
   children: ReactNode;
 }
+const sheet = (part: string, mode: string): string => picture(`/art/flats-${part}-${mode}.webp`);
+
 /** An old apartment house from the street at the top of the page. The pictures were drawn beforehand, by tools/pictures/flats.ts. */
 export function House({ kinds, first, at, onPick, label, told, children }: Props) {
   const mode = useDark() ? 'dark' : 'light',
@@ -88,8 +91,7 @@ export function House({ kinds, first, at, onPick, label, told, children }: Props
     [drawn, setDrawn] = useState(false),
     [seen, setSeen] = useState(false),
     last = kinds.length - 1,
-    rows = Math.ceil(kinds.length / WIDE),
-    picture = (part: string) => `/art/flats-${part}-${mode}.webp`;
+    rows = Math.ceil(kinds.length / WIDE);
 
   useEffect(() => whenSeen(house.current!, '700px 0px', () => setNear(true)), []);
   useEffect(() => whenSeen(house.current!, '-22% 0px', () => setSeen(true)), []);
@@ -100,7 +102,7 @@ export function House({ kinds, first, at, onPick, label, told, children }: Props
     void Promise.allSettled(
       PARTS.map((part) => {
         const image = new Image();
-        image.src = `/art/flats-${part}-${mode}.webp`;
+        image.src = sheet(part, mode);
         return image.decode();
       }),
     ).then(() => !gone && setDrawn(true));
@@ -131,7 +133,9 @@ export function House({ kinds, first, at, onPick, label, told, children }: Props
     if (at === null) onPick(last);
     else if (to >= 0 && to <= last) onPick(to);
   };
-  const pictures = near ? Object.fromEntries(PARTS.map((part) => [`--${part}`, `url(${picture(part)})`])) : undefined;
+  const pictures = near
+    ? Object.fromEntries(PARTS.map((part) => [`--${part}`, `url(${sheet(part, mode)})`]))
+    : undefined;
   return (
     <div style={pictures as CSSProperties}>
       <div

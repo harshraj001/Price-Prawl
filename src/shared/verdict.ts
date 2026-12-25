@@ -32,7 +32,7 @@ export const daysInWords = (days: number, gaps: boolean): string =>
   gaps ? `${days} known days` : `the last ${days} days`;
 
 /** How far back we can look: "six months" is only true when we know nearly all of it. */
-export const span = (days: number): string => (days >= 170 ? 'six months' : `${days} days`);
+export const span = (days: number): string => (days >= 170 ? 'six months' : `${days} known days`);
 
 export function judge(
   p: Pick<Product, 'price' | 'history' | 'offers' | 'shopName' | 'inStock'>,
@@ -116,7 +116,7 @@ export function targets(p: Pick<Product, 'price' | 'history'>, now = today()): {
     ? [
         { label: 'Small drop', price: under.at(-1)! },
         { label: 'Good price', price: under[under.length >> 1]! },
-        { label: 'Lowest seen', price: under[0]! },
+        { label: 'Six-month low', price: under[0]! },
       ]
     : [
         { label: '5% less', price: p.price * 0.95 },

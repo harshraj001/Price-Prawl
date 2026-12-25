@@ -136,6 +136,15 @@ function feedPage(url: URL): URL | null {
 }
 const keyFor = async (shop: string, page: URL): Promise<string> =>
   `${shop}-${(await digest(plainLink(page).slice(0, 600))).slice(0, 12)}`;
+/** Until this address was the one they share, every link had a key of its own. If only that one has prices, it's the better one. */
+async function feedKey(env: Bindings, shop: string, page: URL, url: URL): Promise<string> {
+  const [key, old] = await Promise.all([keyFor(shop, page), keyFor(shop, url)]);
+  if (key === old) return key;
+  const { results } = await env.DB.prepare('SELECT key FROM products WHERE key IN (?, ?)')
+    .bind(key, old)
+    .all<{ key: string }>();
+  return results.length === 1 ? results[0]!.key : key;
+}
 
 export interface Found {
   key: string;
@@ -179,7 +188,7 @@ export async function find(env: Bindings, text: string): Promise<Found> {
         words: searchIn(url),
       });
     return {
-      key: await keyFor('web', page),
+      key: await feedKey(env, 'web', page, url),
       shop: { id: 'web', name }, // its address, because anyone can call their shop Amazon
       url: page.href,
     };
@@ -187,7 +196,7 @@ export async function find(env: Bindings, text: string): Promise<Found> {
 
   const id = ownId(shop, url),
     words = wordsIn(url);
-  if (page) return { key: await keyFor(shop.id, page), shop, url: page.href.slice(0, 900) };
+  if (page) return { key: await feedKey(env, shop.id, page, url), shop, url: page.href.slice(0, 900) };
   if (shop.read === 'page' && !shop.history && url.pathname.length > 2)
     return { key: await keyFor(shop.id, url), shop, url: url.href.split('#')[0]!.slice(0, 900) };
   if (!id && (!words || (OWN_ID[shop.pos] && !PRODUCT_PAGE.test(url.pathname))))

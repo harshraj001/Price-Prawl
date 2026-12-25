@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-IN">
+<html lang="en-IN" data-pictures="">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -51,7 +51,8 @@
       try {
         const { theme, coat = 'calico' } = JSON.parse(localStorage.getItem('prawl') || '{}');
         if (theme) document.documentElement.dataset.theme = theme;
-        new Image().src = `/cats/${coat}-idle.webp`; // every page starts with it
+        const { pictures } = document.documentElement.dataset; // see src/web/lib/pictures.ts
+        new Image().src = `/cats/${coat}-idle.webp${pictures && '?' + pictures}`; // every page starts with it
       } catch {}
       // These pages need their prices whatever happens. Asking now saves waiting for the scripts
       const { pathname } = location,
@@ -65,10 +66,17 @@
     <div id="root"></div>
     <template id="drawn"></template>
     <script>
-      // The build draws the home page into the template, where nothing shows or loads yet, and the Worker leaves only the
-      // header of it on other pages. It goes on screen with the visitor's own cat in it
+      // The build draws the home page into the template, where nothing shows or loads yet. It goes on screen with the
+      // visitor's own cat in it. Other pages only want its header
       {
-        const home = document.getElementById('drawn').content;
+        const home = document.getElementById('drawn').content,
+          main = home.querySelector('main');
+        if (main && location.pathname !== '/') {
+          // The Worker has done this already, but without a connection every page starts as the home page
+          main.removeAttribute('aria-label');
+          main.innerHTML = '<div class="field blank"></div>';
+          home.querySelector('footer')?.remove();
+        }
         try {
           const { name = 'Prawl', coat = 'calico' } = JSON.parse(localStorage.getItem('prawl') || '{}'),
             own = (words) => words.replace(/(^|\s)Prawl\b/, (_, before) => before + name);

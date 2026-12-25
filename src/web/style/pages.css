@@ -411,6 +411,35 @@
   z-index: 3;
   padding-bottom: 6px;
 }
+/* On a laptop the street, which shows how we know, starts on the first screen */
+@media (min-width: 1024px) and (max-height: 830px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr) 208px;
+  }
+  .verdict,
+  .verdict.long {
+    font-size: 7.25rem;
+    margin: 8px 0 10px -0.03em;
+  }
+  .hang {
+    margin: 164px 0 20px;
+  }
+  .hang:has(.sleep) {
+    margin-top: 118px;
+  }
+  .hang .cat {
+    --w: 206px;
+  }
+  .hang .cat.sleep {
+    --w: 236px;
+  }
+  .acts {
+    margin-top: 18px;
+  }
+  .read {
+    margin-top: 20px;
+  }
+}
 .now {
   font-size: clamp(2.875rem, 6vw, 4.5rem);
   line-height: 1;
@@ -679,8 +708,8 @@
 .facts {
   margin: 30px 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 42%), 1fr));
-  gap: 18px 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 42%), 1fr));
+  gap: 18px 24px;
   align-items: end; /* labels may take two lines, but the prices stay level */
 }
 .facts dt {
@@ -852,6 +881,12 @@
 }
 .it .g b {
   font-weight: 640;
+}
+.it .g .less {
+  display: block;
+  margin-top: 2px;
+  font-weight: 620;
+  color: var(--link);
 }
 .it .g p {
   text-wrap: pretty;
@@ -1217,10 +1252,16 @@
 }
 .bars li {
   display: grid;
-  grid-template-columns: 1.2em 1fr 3em;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.15fr) 1fr 3em;
+  gap: 12px;
   align-items: center;
   font-size: 1rem;
+}
+.bars span {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bars i {
   height: 14px;

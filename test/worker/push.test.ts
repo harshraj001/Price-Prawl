@@ -71,9 +71,12 @@ describe('notifications', () => {
     publish(`${AT}phone`, () => new Response(null, { status: 500 }));
     await waiting('phone');
     await drop();
-    expect(await sendWaiting(bindings)).toBe(0);
+    await sendWaiting(bindings);
+    expect(heard('phone')).toBe(1);
     works('phone');
-    expect(await sendWaiting(bindings)).toBe(1);
+    await sendWaiting(bindings);
+    await sendWaiting(bindings);
+    expect(heard('phone')).toBe(2);
   });
   it('are never repeated when we could not write down that they went out', async () => {
     works('phone');
@@ -86,6 +89,29 @@ describe('notifications', () => {
     } as unknown as D1Database;
     for (let i = 0; i < 4; i++) await sendWaiting({ ...bindings, DB: broken }).catch(() => {});
     expect(heard('phone')).toBe(1);
+  });
+  it('let others go first after a run that was cut off', async () => {
+    works('heavy', 'light');
+    await waiting('heavy');
+    await waiting('light');
+    await drop();
+    await env.DB.prepare(
+      'UPDATE catches SET at = at - 1000 WHERE user_id = (SELECT user_id FROM pushes WHERE endpoint = ?)',
+    )
+      .bind(`${AT}heavy`)
+      .run();
+    const cut = {
+      prepare: (sql: string) => {
+        if (sql.startsWith('UPDATE catches SET sent = 1 WHERE sent = 0 AND id')) throw new Error('out of time');
+        return env.DB.prepare(sql);
+      },
+    } as unknown as D1Database;
+    await sendWaiting({ ...bindings, DB: cut }, false, 1).catch(() => {});
+    await sendWaiting(bindings, false, 1);
+    expect([heard('heavy'), heard('light')]).toEqual([0, 1]);
+    await sendWaiting(bindings, true, 1);
+    expect(heard('heavy')).toBe(1);
+    expect(await env.DB.prepare('SELECT SUM(failures) AS n FROM pushes').first('n')).toBe(0);
   });
   it('are not sent twice by two runs at once', async () => {
     works('phone');
@@ -121,7 +147,7 @@ describe('notifications', () => {
   });
   it("leave nobody out when there's a crowd", async () => {
     const people = Array.from({ length: 6 }, (_, person) =>
-      Array.from({ length: 8 }, (_, device) => `p${person}-d${device}`),
+      Array.from({ length: 5 }, (_, device) => `p${person}-d${device}`),
     );
     works(...people.flat());
     for (const devices of people) await waiting(...devices);
@@ -130,9 +156,9 @@ describe('notifications', () => {
     for (let i = 0; i < 6; i++) {
       const before = asked.length;
       sent += await sendWaiting(bindings);
-      expect(asked.length - before).toBeLessThanOrEqual(8); // a run has very little time, but nobody is cut in two
+      expect(asked.length - before).toBeLessThanOrEqual(5); // a run has very little time, but nobody is cut in two
     }
-    expect(sent).toBe(48);
+    expect(sent).toBe(30);
   });
   it('still go out after an hour if nobody got round to them, however many broken devices there are', async () => {
     for (let i = 0; i < 4; i++) {
@@ -164,13 +190,13 @@ describe('notifications', () => {
     expect((await who.ask('/sign-out', { method: 'POST', body: { endpoint: `${AT}phone` } })).status).toBe(200);
     expect((await env.DB.prepare('SELECT endpoint FROM pushes').all()).results).toEqual([{ endpoint: `${AT}laptop` }]);
   });
-  it('go to the ten newest devices', async () => {
+  it('go to the five newest devices', async () => {
     const who = await waiting();
     for (let i = 0; i < 12; i++) {
       await who.ask('/push', { method: 'POST', body: { endpoint: `${AT}d${i}`, keys } });
       await env.DB.prepare('UPDATE pushes SET created_at = created_at - 1000').run();
     }
-    expect(await count('pushes')).toBe(10);
+    expect(await count('pushes')).toBe(5);
     expect(await env.DB.prepare('SELECT 1 FROM pushes WHERE endpoint = ?').bind(`${AT}d11`).first()).not.toBeNull();
     expect(await env.DB.prepare('SELECT 1 FROM pushes WHERE endpoint = ?').bind(`${AT}d0`).first()).toBeNull();
   });

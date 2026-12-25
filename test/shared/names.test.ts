@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, isClear, shortName } from '../../src/shared/names';
+import { cleanName, detailIn, isClear, shortName } from '../../src/shared/names';
 import { isExtra, isUsed, sameProduct } from '../../src/shared/same';
 
 describe('short names', () => {
@@ -94,4 +94,14 @@ describe('telling products apart', () => {
     expect(isExtra('Wired Earphones with PET Diaphragm, 2Pin Cable for Audiophiles')).toBe(false);
     expect(isExtra('Fastrack Revoltt Smartwatch (Beige Strap, Free Size)')).toBe(false);
   });
+});
+
+describe('what sets a listing apart', () => {
+  it.each([
+    ['Apple iPhone 16 128 GB: 5G Mobile Phone with Camera Control, A18 Chip. Works with AirPods; White', 'White'],
+    ['Apple iPhone 16 (Ultramarine, 128 GB)', '128 GB'],
+    ['Surf Excel Easy Wash Detergent Powder, 1 kg (Pack of 2)', 'Pack of 2'],
+    ['Sony WH-1000XM5 Wireless Headphones', null],
+    ['Prestige Kettle, with a very long story about how well it boils water', null],
+  ])('%s', (name, detail) => expect(detailIn(name)).toBe(detail));
 });

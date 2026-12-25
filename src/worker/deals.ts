@@ -309,8 +309,8 @@ async function takeTurn(env: Bindings, turn: number, lap: number): Promise<unkno
   if (turn === 8) return visitNext(env);
   if (turn === 9) return { sales: await publishSales(env) };
   // Someone who waits for a price goes first. Devices that didn't answer are only tried every five minutes
-  const told = await sendWaiting(env, turn % 5 === 1);
-  if (told) return { told };
+  const tried = await sendWaiting(env, turn % 5 === 1);
+  if (tried) return { tried };
   // While the price source wants to be left alone, the brands can have its turns
   if (await restingUntil(env)) return visitNext(env);
   if (turn === 0) return searchTopic(env, lap);

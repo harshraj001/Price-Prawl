@@ -217,7 +217,7 @@ api.get('/list', async (c) => {
   return c.json(user ? await getList(c.env, user.id) : { watches: [], catches: [], purchases: [], saved: 0 });
 });
 api.put('/list/:key', async (c) => {
-  const { target } = await body(c, z.object({ target: price })),
+  const { target } = await body(c, z.strictObject({ target: price })), // a page from before this update undoes with more than that
     id = c.req.param('key');
   if (!isKey(id)) throw new Oops(404, { code: 'not-found', error: "We couldn't find that product." });
   const start = await priceAbove(c.env, id, target), // first, so being refused doesn't leave an account behind

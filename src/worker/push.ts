@@ -67,20 +67,23 @@ async function post(endpoint: string, letter: RequestInit | null): Promise<Answe
 export const send = async (env: Bindings, to: Device, message: Message): Promise<Answer> =>
   post(to.endpoint, await lock(env, to, message));
 
-/** Locking one message takes most of a millisecond, and the free plan gives a run ten. Whoever has more devices than this gets a run alone. */
-const MOST_AT_ONCE = 6,
+/** Locking one message takes one or two milliseconds, and the free plan gives a run ten. Whoever has more devices than this gets a run alone. */
+const MOST_AT_ONCE = 4,
   /** A browser that refuses this often in a row isn't coming back. */
   GIVE_UP = 10,
   KEEP_TRYING = 3_600_000;
-export const MOST_DEVICES = 10;
+/** For one person. All of them have to fit in one run. */
+export const MOST_DEVICES = 5;
 
 /**
  * Sends what hasn't been sent yet, a few at a time. One device hearing it is enough to call it sent:
  * trying again for a broken one would repeat it on the others. If none could be reached, we try again for an hour.
  * Whoever has no notifications sees it in their list, and devices that failed lately go last, so neither holds up the rest.
  *
- * The order matters. A run that is stopped while it locks messages hasn't promised anything, and the next one starts over.
- * After that they are marked as sent before they go out, so whatever happens next, nobody hears the same thing twice.
+ * The order matters. Every try counts as failed until it works, so if a run is stopped halfway, others go first next time.
+ * Messages are marked as sent before they go out, so whatever happens next, nobody hears the same thing twice.
+ *
+ * Returns how many devices it tried.
  */
 export async function sendWaiting(
   env: Bindings,
@@ -90,6 +93,9 @@ export async function sendWaiting(
 ): Promise<number> {
   const waiting = await whoWaits(env, again, limit);
   if (!waiting.length) return 0;
+  await env.DB.prepare('UPDATE pushes SET failures = failures + 1 WHERE endpoint IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(waiting.map(({ endpoint }) => endpoint)))
+    .run();
   const letters = await Promise.all(waiting.map((row) => lock(env, row, news(row)))),
     { results: ours } = await env.DB.prepare(
       'UPDATE catches SET sent = 1 WHERE sent = 0 AND id IN (SELECT value FROM json_each(?)) RETURNING id',
@@ -105,10 +111,9 @@ export async function sendWaiting(
     );
   const steps = answers.flatMap(({ endpoint, answer }) => {
     if (answer === 'gone') return [env.DB.prepare('DELETE FROM pushes WHERE endpoint = ?').bind(endpoint)];
-    if (answer === 'failed')
-      return [env.DB.prepare('UPDATE pushes SET failures = failures + 1 WHERE endpoint = ?').bind(endpoint)];
-    if (answer === 'sent')
-      return [env.DB.prepare('UPDATE pushes SET failures = 0 WHERE endpoint = ? AND failures > 0').bind(endpoint)];
+    if (answer === 'sent') return [env.DB.prepare('UPDATE pushes SET failures = 0 WHERE endpoint = ?').bind(endpoint)];
+    if (answer === null)
+      return [env.DB.prepare('UPDATE pushes SET failures = MAX(0, failures - 1) WHERE endpoint = ?').bind(endpoint)];
     return [];
   });
   for (const id of mine) {
@@ -121,7 +126,7 @@ export async function sendWaiting(
   steps.push(env.DB.prepare('DELETE FROM pushes WHERE failures >= ?').bind(GIVE_UP));
   // Without this write, someone whose phone didn't answer would never be told, so it gets a second chance
   await env.DB.batch(steps).catch(() => env.DB.batch(steps));
-  return answers.filter(({ answer }) => answer === 'sent').length;
+  return waiting.length;
 }
 /** The devices to tell now. All devices of one person go together. */
 async function whoWaits(env: Bindings, again: boolean, limit: number): Promise<Waiting[]> {

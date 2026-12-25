@@ -1,3 +1,4 @@
+import { picture } from '../../lib/pictures';
 import type { CityData } from './City';
 import type { Rooftops } from './live';
 import type { Sky } from './moods';
@@ -43,7 +44,7 @@ export class FlatCity implements Rooftops {
   }
   async addCat(coat: string): Promise<void> {
     const image = new Image();
-    image.src = `/cats/${coat}-walk.webp`;
+    image.src = picture(`/cats/${coat}-walk.webp`);
     await image.decode().catch(() => {});
     this.cat = image;
     this.draw(0);

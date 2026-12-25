@@ -277,7 +277,7 @@ export function List() {
               <PushButton />
             </div>
             <div>
-              <h2 className="mid">Keep this list</h2>
+              <h2 className="mid">Keep your list</h2>
               <p className="lead">
                 {me?.passkeys
                   ? 'Saved with a passkey. You can open it on any device.'
@@ -428,6 +428,11 @@ function Item({
           </>
         )}
         <span className="mute">Your price {rupees(watch.target)}</span>
+        {!ready && !lost && watch.elsewhere && (
+          <Link className="less" to="/p/$key" params={{ key: watch.key }}>
+            {rupees(watch.elsewhere.price)} at {watch.elsewhere.shop} now
+          </Link>
+        )}
       </div>
       <div className="r">
         {ready && (
@@ -506,7 +511,7 @@ function Leave({ last }: { last: boolean }) {
       <div className="wrap row quiet">
         {asked === 'out' && last ? (
           <Fragment key="out">
-            <p>Nobody can open this list again after that.</p>
+            <p>Sign out? This list isn't saved anywhere else, so nobody could open it again.</p>
             <button type="button" className="btn ghost small" onClick={() => show('keep')}>
               Keep my list
             </button>
