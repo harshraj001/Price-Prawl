@@ -2,6 +2,7 @@ import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { today } from '../../src/shared/days';
 import type { Product } from '../../src/shared/types';
+import type { Bindings } from '../../src/worker/env';
 import { getProduct } from '../../src/worker/products';
 import { listing, Visitor } from './world';
 
@@ -102,7 +103,7 @@ describe('a shared product link', () => {
         env.DB.prepare('INSERT INTO prices (key, day, price) VALUES (?, ?, ?)').bind(key, now - i, i < 10 ? 900 : 700),
       ),
     ]);
-    const { verdict } = await getProduct(env, key),
+    const { verdict } = await getProduct(env as unknown as Bindings, key),
       { html } = await open(`/p/${key}`);
     expect(verdict.answer).toBe('wait');
     expect(html).toContain('content="Wait. Test Earbuds"');
