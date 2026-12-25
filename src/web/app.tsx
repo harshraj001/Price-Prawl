@@ -97,9 +97,7 @@ const routes = [
     component: lazyRouteComponent(() => import('./pages/Join'), 'Join'),
   }),
 ];
-export const makeRouter = (
-  options: { history?: RouterHistory; defaultViewTransition?: boolean; scrollRestoration?: boolean } = {},
-) =>
+export const makeRouter = (options: { history?: RouterHistory; scrollRestoration?: boolean } = {}) =>
   createRouter({
     routeTree: root.addChildren(routes),
     defaultPreload: 'intent',
