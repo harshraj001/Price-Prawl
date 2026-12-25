@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PAGES, tabTitle } from '../../shared/pages';
 import { dealsQuery } from '../lib/api';
 import { burst, buzz, chime, middle } from '../lib/joy';
@@ -20,7 +20,8 @@ export function Deals() {
     { kind, by: order = 'off' } = useSearch({ strict: false }) as { kind?: string; by?: 'price' },
     [lit, setLit] = useState<string | null>(null),
     [won, setWon] = useState<string | null>(null),
-    picking = useRef(false),
+    picking = useRef(0),
+    runs = useRef(0),
     grid = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => ['All', ...new Set((data?.deals ?? []).map((deal) => deal.group))], [data]),
     group = kind && groups.includes(kind) ? kind : 'All',
@@ -34,7 +35,7 @@ export function Deals() {
 
   // Kept in the address, so Back finds it as it was
   const arrange = (nextKind: string, nextOrder: 'off' | 'price') => {
-    setWon(null);
+    stop();
     void navigate({
       to: '/deals',
       search: { ...(nextKind !== 'All' && { kind: nextKind }), ...(nextOrder === 'price' && { by: nextOrder }) },
@@ -44,10 +45,22 @@ export function Deals() {
     });
   };
 
+  // Whatever was running has other cards under it now, or none at all
+  const stop = () => {
+    picking.current = 0;
+    setLit(null);
+    setWon(null);
+  };
+  useEffect(
+    () => () => {
+      picking.current = 0;
+    },
+    [],
+  );
   /** Runs along the cards like a wheel of fortune, slower and slower, then lands on one. */
   const choose = async () => {
     if (picking.current || !shown.length) return;
-    picking.current = true;
+    const mine = (picking.current = ++runs.current);
     setWon(null);
     const end = shown[Math.floor(Math.random() * shown.length)]!,
       smooth: ScrollBehavior = calm ? 'auto' : 'smooth';
@@ -59,6 +72,7 @@ export function Deals() {
         buzz(5);
         chime('tap');
         await pause(70 + i * i * 1.6);
+        if (picking.current !== mine) return;
       }
     }
     setLit(null);
@@ -66,12 +80,13 @@ export function Deals() {
     const card = grid.current?.querySelector(`[data-key="${end.key}"]`);
     card?.scrollIntoView({ behavior: smooth, block: 'center' });
     await pause(calm ? 0 : 450);
+    if (picking.current !== mine) return;
     if (card?.isConnected) {
       burst(middle(card), ['fish', 'heart'], 14);
       chime('win');
       toast(`${name} picked this one`);
     }
-    picking.current = false;
+    picking.current = 0;
   };
   if (error && !data) return <Broken error={error} retry={() => void refetch()} />;
   return (
