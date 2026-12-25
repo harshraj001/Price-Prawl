@@ -102,6 +102,16 @@ describe('the best results come first', () => {
     const names = ['LG 80 cm (32 inches) Smart TV', 'Samsung 108 cm (43 inches) Smart TV', 'Sony 43" LED TV'];
     expect(order('43 inch tv', ...names)).toEqual([names[1], names[2], names[0]]);
   });
+  it('knows the model from the storage and the 5G after it', () => {
+    const names = [
+      'Samsung Galaxy S24 Ultra 5G 256 GB',
+      'Samsung Galaxy S24 FE 5G 256 GB',
+      'Samsung Galaxy S24 5G 256 GB',
+    ];
+    for (const q of ['samsung s24 256gb', 'samsung s24 5g', 'samsung s24 5g 256 gb'])
+      expect(order(q, ...names)[0], q).toBe(names[2]);
+    expect(order('samsung s24 ultra 256gb', ...names)[0]).toBe(names[0]);
+  });
   it("keeps the source's order when the names say nothing", () => {
     const names = ['Milton 1 L', 'Cello Venice', 'Borosil Hydra'];
     expect(order('बोतल', ...names)).toEqual(names);
@@ -119,6 +129,10 @@ describe('a price limit', () => {
     expect(limitOf('phone under 1,00,000')).toBe(100_000);
     expect(limitOf('phone under 20 000')).toBe(20_000);
     expect(limitOf('phone under 25.5k')).toBe(25_500);
+    expect(limitOf('phone under 15000rs')).toBe(15_000);
+    expect(limitOf('phone under 15000 rupees')).toBe(15_000);
+    expect(limitOf('phone under 15000/-')).toBe(15_000);
+    expect(limitOf('earbuds under 500 40 hours')).toBe(500);
     expect(limitOf('under armour shoes')).toBeNull();
     expect(limitOf('iphone 16')).toBeNull();
   });
@@ -131,6 +145,13 @@ describe('a price limit', () => {
       'toys for kids under 5 years',
       'power bank up to 20000mah',
       'shoes up to 50% off',
+      'samsung 990 evo ssd up to 5000 mb/s',
+      'trimmer up to 120 minutes',
+      'smartwatch upto 600 nits',
+      'ceiling fan up to 400 rpm',
+      'speaker up to 100 watts',
+      'mouse up to 8000 dpi',
+      'oven up to 230°C',
       'toys for under 5',
     ])
       expect(limitOf(q), q).toBeNull();
