@@ -1,4 +1,4 @@
-import type { Light } from '../cat/fur';
+import type { Light } from '../cat/light';
 import type { Answer } from '../../../shared/types';
 export type { Answer };
 /** The weather for each answer. `top` is the page colour behind the headline, so the sky runs on from the page without a seam. */

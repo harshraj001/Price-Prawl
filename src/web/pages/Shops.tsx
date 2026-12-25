@@ -5,7 +5,7 @@ import { levelOf, shopForHost, SHOPS } from '../../shared/shops';
 import type { Level, Shop } from '../../shared/types';
 import { hasLink } from '../lib/links';
 import { useSettings } from '../lib/settings';
-import type { Mood } from '../scene/cat/Cat';
+import type { Mood } from '../scene/cat/moods';
 import { Awning } from '../ui/Cards';
 import { CatSpot, lookTowards } from '../ui/CatSpot';
 import { Page } from '../ui/Shell';

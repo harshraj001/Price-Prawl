@@ -1,6 +1,7 @@
-import type { Mood, Pose } from './Cat';
+import type { Pose } from './Cat';
 import type { CatStage } from './CatStage';
-import type { Light } from './fur';
+import type { Light } from './light';
+import type { Mood } from './moods';
 import { breathe } from '../prepare';
 
 /**

@@ -1,574 +1,377 @@
 import {
-  Bone,
-  BufferAttribute,
-  BufferGeometry,
-  CatmullRomCurve3,
-  Color,
-  DoubleSide,
+  type Bone,
   Euler,
-  Float32BufferAttribute,
   Group,
+  type Material,
   Mesh,
-  MeshBasicMaterial,
   Quaternion,
-  SkinnedMesh,
-  SphereGeometry,
-  TorusGeometry,
-  TubeGeometry,
-  Vector3,
-  Vector4,
   type ShaderMaterial,
+  SkinnedMesh,
+  Vector3,
 } from 'three';
-import { coatById, type Coat } from './coats';
-import { Eye } from './eyes';
-import face from './face.json';
-import { applyCoat, applyLight, DAYLIGHT, furMaterial, type Light } from './fur';
-import { gloss, lightGloss } from './gloss';
+import { coatById } from './coats';
+import { Collar } from './Collar';
+import { Face } from './Face';
+import { applyCoat, furMaterial } from './fur';
+import { applyLight, DAYLIGHT, type Light } from './light';
 import { loadModel } from './model';
+import { type Expression, express, type Mood } from './moods';
+import { Spring } from './Spring';
 
 export type Pose = 'sit' | 'sleep' | 'walk';
-export type Mood = 'idle' | 'happy' | 'asleep' | 'away' | 'puzzled' | 'listen' | 'proud' | 'startled';
-const V = (a: number[]) => new Vector3(a[0], a[1], a[2]);
+type Turn = (bone: string, x: number, y?: number, z?: number) => void;
+const limit = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 
-/** A value that chases its target. Lower damping lets it overshoot a little, which reads as alive. */
-class Spring {
-  v = 0;
-  s = 0;
-  constructor(
-    public x = 0,
-    readonly k = 90,
-    readonly c = 14,
-  ) {}
-  to(t: number, dt: number): number {
-    const n = Math.max(1, Math.ceil(dt / 0.012)),
-      h = dt / n;
-    for (let i = 0; i < n; i++) {
-      this.v += ((t - this.x) * this.k - this.v * this.c) * h;
-      this.x += this.v * h;
-    }
-    return this.x;
-  }
-  jump(x: number): void {
-    this.x = x;
-    this.v = 0;
-  }
-}
+/** The legs in the order they step, as parts of one round. Running brings them closer together. */
+const LEGS = [
+  { name: 'hindL', walking: 0, running: 0, hind: true },
+  { name: 'foreL', walking: 0.25, running: 0.12, hind: false },
+  { name: 'hindR', walking: 0.5, running: 0.38, hind: true },
+  { name: 'foreR', walking: 0.75, running: 0.5, hind: false },
+];
 
+/** The cat: a sculpted body with bones, fur on top, and springs that keep every movement soft. */
 export class Cat {
   readonly group = new Group();
   pose: Pose = 'sit';
   mood: Mood = 'idle';
+  /** True once there's a body to draw. */
   ready = false;
+  /** For people who prefer less motion. */
   still = false;
   /** Where the cat should look, in world space. Null means it looks around by itself. */
   target: Vector3 | null = null;
   walkSpeed = 0;
+  /** From 0, standing, to 1, ready to jump. */
   crouch = 0;
+  /** How loudly it purrs, from 0 to 1. Stroking turns it up. */
   purring = 0;
-  private coat: Coat = coatById('calico');
+
   private readonly fur: ShaderMaterial;
-  private readonly glossy: ShaderMaterial[] = [];
-  private mesh: SkinnedMesh | null = null;
+  private readonly face = new Face();
+  private readonly collar = new Collar(this.face.ink);
+  private body: SkinnedMesh | null = null;
   private bones: Record<string, Bone> = {};
-  private rest: Record<string, { p: Vector3; q: Quaternion }> = {};
-  private readonly head = new Group();
-  private readonly neck = new Group();
-  private readonly eyes = [new Eye(-1), new Eye(1)] as const;
-  private readonly fish = new Group();
-  private fishBone: Bone | null = null;
-  private readonly nose = new Group();
-  private readonly whiskers: Group[] = [];
-  private readonly line = new MeshBasicMaterial();
-  private readonly whisker = new MeshBasicMaterial({ side: DoubleSide });
-  private readonly collarMat = gloss('cloth', '#d3145c');
-  private readonly sp = {
+  /** How the bones were when nothing had moved them yet. */
+  private rest: Record<string, { place: Vector3; turned: Quaternion }> = {};
+  private loads = 0;
+
+  private readonly mind: Record<keyof Expression, Spring> = {
     yaw: new Spring(0, 70, 13),
     pitch: new Spring(0, 70, 13),
     roll: new Spring(0, 60, 9),
+    lean: new Spring(0, 60, 11),
+    gazeX: new Spring(0, 160, 25),
+    gazeY: new Spring(0, 160, 25),
     open: new Spring(1, 260, 30),
     smile: new Spring(0, 160, 24),
     pupil: new Spring(0.4, 40, 12),
-    gx: new Spring(0, 160, 25),
-    gy: new Spring(0, 160, 25),
     earL: new Spring(0, 220, 14),
     earR: new Spring(0, 220, 14),
-    lean: new Spring(0, 60, 11),
-    fish: new Spring(0, 150, 13),
-    arm: new Spring(0, 90, 11),
-    hop: new Spring(0, 120, 9),
-    low: new Spring(0, 90, 14),
-    press: new Spring(0, 60, 14),
-    speed: new Spring(0, 30, 11),
   };
-  private t = Math.random() * 40;
+  private readonly fish = new Spring(0, 150, 13);
+  private readonly arm = new Spring(0, 90, 11);
+  private readonly height = new Spring(0, 120, 9);
+  private readonly low = new Spring(0, 90, 14);
+  private readonly pressed = new Spring(0, 60, 14);
+  private readonly speed = new Spring(0, 30, 11);
+
+  private time = Math.random() * 40;
+  /** How far round the legs are. */
   private step = 0;
+  /** Seconds until the next one. */
   private blink = 2;
   private twitch = 3;
   private glance = 1;
-  private look = new Vector3(0, 0, 1);
-  private wave = 0;
-  private stroke = new Vector3();
-  private hand = new Vector3();
-  private handOn = 0;
-  private load = 0;
+  /** Seconds left. */
+  private waving = 0;
+  private touched = 0;
+  private readonly looking = new Vector3(0, 0, 1);
+  private readonly hand = new Vector3();
+  private readonly stroke = new Vector3();
 
   constructor(readonly shells = 22) {
     this.fur = furMaterial(shells);
-    this.group.add(this.head, this.neck);
-    this.build();
-    this.dress(this.coat.id);
+    this.group.add(this.face.body, this.collar.body);
+    this.dress('calico');
     this.lit(DAYLIGHT);
-  }
-  private build(): void {
-    for (const e of this.eyes) this.head.add(e.group);
-    const noseMat = gloss('skin', '#ec8a86');
-    this.glossy.push(noseMat, this.collarMat);
-    this.nose.position.copy(V(face.nose));
-    this.nose.rotation.x = -0.12;
-    this.head.add(this.nose);
-    void loadModel('nose')
-      .then((m) => {
-        const g = m.geometry.clone();
-        this.nose.add(new Mesh(g, noseMat));
-      })
-      .catch(() => {});
-    const tube = (p: number[][], r: number) => {
-      const m = new Mesh(new TubeGeometry(new CatmullRomCurve3(p.map(V)), 20, r, 6), this.line);
-      this.head.add(m);
-      return m;
-    };
-    tube(face.lip, 0.0085);
-    for (const m of face.mouth) tube(m, 0.0095);
-    const dot = new SphereGeometry(0.0085, 8, 6);
-    for (const d of face.dots) {
-      const m = new Mesh(dot, this.line);
-      m.position.copy(V(d));
-      m.scale.setScalar(0.75);
-      this.head.add(m);
-    }
-    // whiskers: long, thin, slightly drooping, thinner towards the tip
-    const strand = (at: number[], dir: Vector3, len: number, r: number) => {
-      const g = new Group();
-      g.position.set(at[1]!, at[2]!, at[3]!);
-      const n = 14,
-        pos: number[] = [],
-        idx: number[] = [];
-      for (let i = 0; i <= n; i++) {
-        const u = i / n,
-          c = dir
-            .clone()
-            .multiplyScalar(len * u)
-            .add(new Vector3(0, -0.16 * len * u * u, -0.2 * len * u * u)),
-          w = r * (1 - u * 0.92);
-        for (let k = 0; k < 4; k++) {
-          const a = (k / 4) * Math.PI * 2;
-          pos.push(c.x, c.y + Math.cos(a) * w, c.z + Math.sin(a) * w);
-        }
-        if (i < n)
-          for (let k = 0; k < 4; k++) {
-            const a = i * 4 + k,
-              b = i * 4 + ((k + 1) % 4);
-            idx.push(a, b, a + 4, b, b + 4, a + 4);
-          }
-      }
-      const geo = new BufferGeometry();
-      geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      g.add(new Mesh(geo, this.whisker));
-      this.head.add(g);
-      this.whiskers.push(g);
-    };
-    face.whiskers.forEach((w, i) => {
-      const s = w[0]!,
-        k = i % 4;
-      strand(
-        w,
-        new Vector3(s * 0.95, [0.2, 0.02, -0.16, 0.38][k]!, 0.22).normalize(),
-        [0.66, 0.7, 0.58, 0.5][k]!,
-        0.0065,
-      );
-    });
-    face.brows.forEach((w, i) =>
-      strand(w, new Vector3(w[0]! * (0.35 + 0.3 * (i % 2)), 0.9, 0.42).normalize(), 0.3, 0.005),
-    );
-    // collar with a price tag for a bell
-    const ring = new Mesh(new TorusGeometry(0.44, 0.05, 14, 64), this.collarMat);
-    ring.rotation.x = Math.PI / 2 + 0.3;
-    ring.scale.set(1, 0.94, 0.95);
-    this.neck.add(ring);
-    const gold = gloss('metal', '#ffc23a');
-    this.glossy.push(gold);
-    const bell = new Group(),
-      ball = new Mesh(new SphereGeometry(0.082, 28, 20), gold),
-      slot = new Mesh(new TorusGeometry(0.0815, 0.0075, 8, 40), this.line),
-      hoop = new Mesh(new TorusGeometry(0.028, 0.009, 8, 20), gold);
-    slot.rotation.x = Math.PI / 2;
-    slot.position.y = -0.012;
-    hoop.position.y = 0.092;
-    const hole = new Mesh(new SphereGeometry(0.014, 10, 8), this.line);
-    hole.position.set(0, -0.012, 0.079);
-    bell.add(ball, slot, hoop, hole);
-    bell.position.set(0, -0.235, 0.47);
-    bell.name = 'bell';
-    this.neck.add(bell);
-    const fishMat = gloss('fish', '#ff8a3c');
-    this.glossy.push(fishMat);
-    this.fish.visible = false;
-    this.head.add(this.fish);
-    void loadModel('fish')
-      .then((m) => {
-        const { root, bones, skeleton } = m.makeBones(),
-          s = new SkinnedMesh(m.geometry.clone(), fishMat);
-        s.add(root);
-        s.bind(skeleton);
-        s.frustumCulled = false;
-        this.fishBone = bones['tail']!;
-        this.fish.add(s);
-      })
-      .catch(() => {});
-    this.fish.position.set(0.0, -0.265, 0.665);
-    this.fish.rotation.set(0.1, 0.0, 0.08);
   }
 
   async setPose(pose: Pose): Promise<void> {
-    const turn = ++this.load,
+    const load = ++this.loads,
       model = await loadModel(pose);
-    if (turn !== this.load) return;
-    if (this.mesh) {
-      this.mesh.removeFromParent();
-      this.mesh.skeleton.dispose();
-    }
-    const { root, bones, skeleton } = model.makeBones();
+    if (load !== this.loads) return; // another pose was asked for meanwhile
+    this.body?.removeFromParent();
+    this.body?.skeleton.dispose();
+    const { root, bones, skeleton } = model.makeBones(),
+      body = new SkinnedMesh(model.geometry, this.fur);
     model.geometry.instanceCount = this.shells;
-    const mesh = new SkinnedMesh(model.geometry, this.fur);
-    mesh.add(root);
-    mesh.bind(skeleton);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 2;
+    body.add(root);
+    body.bind(skeleton);
+    body.frustumCulled = false;
+    body.renderOrder = 2;
+    this.group.add(body);
     this.pose = pose;
-    this.mesh = mesh;
+    this.body = body;
     this.bones = bones;
     this.rest = Object.fromEntries(
-      Object.entries(bones).map(([k, b]) => [k, { p: b.position.clone(), q: b.quaternion.clone() }]),
+      Object.entries(bones).map(([name, bone]) => [
+        name,
+        { place: bone.position.clone(), turned: bone.quaternion.clone() },
+      ]),
     );
-    this.group.add(mesh);
-    bones['head']!.add(this.head);
-    const chest = bones['chest'];
-    this.neck.visible = !!chest;
-    if (chest) {
-      chest.add(this.neck);
-      if (pose === 'sit') {
-        this.neck.position.set(0, 1.235 - 0.75, 0.1 + 0.05);
-        this.neck.rotation.set(0, 0, 0);
-      } else {
-        this.neck.position.set(0, 1.17 - 0.92, 0.66 - 0.3);
-        this.neck.rotation.set(0.55, 0, 0);
-      }
+
+    bones['head']!.add(this.face.body);
+    const { chest } = bones,
+      collar = this.collar.body;
+    collar.visible = !!chest; // a sleeping cat hides it
+    chest?.add(collar);
+    if (pose === 'sit') {
+      collar.position.set(0, 0.485, 0.15);
+      collar.rotation.set(0, 0, 0);
+    } else if (pose === 'walk') {
+      collar.position.set(0, 0.25, 0.36);
+      collar.rotation.set(0.55, 0, 0);
     }
     this.ready = true;
     this.update(0);
   }
   dress(id: string): void {
-    const c = (this.coat = coatById(id));
-    applyCoat(this.fur, c);
-    this.eyes[0].colours(c.iris, c.irisIn, c.lids[0], c.ink);
-    this.eyes[1].colours(c.iris, c.irisIn, c.lids[1], c.ink);
-    this.line.color.set(c.ink);
-    (this.collarMat.uniforms['uColor']!.value as Color).set(c.collar);
-    (this.glossy[0]!.uniforms['uColor']!.value as Color).set(c.nose);
-    this.whisker.color.set(c.id === 'midnight' || c.id === 'tuxedo' ? '#e9e4ee' : '#fffdf8');
+    const coat = coatById(id);
+    applyCoat(this.fur, coat);
+    this.face.dress(coat);
+    this.collar.dress(coat);
   }
-  lit(l: Light): void {
-    applyLight(this.fur, l);
-    for (const g of this.glossy) lightGloss(g, l);
-    const a = new Color(l.key).lerp(new Color(l.sky), 0.45).multiplyScalar(0.62 + 0.24 * l.keyAmt);
-    for (const e of this.eyes) e.light(l, a);
-    this.whisker.color.multiplyScalar(1);
+  lit(light: Light): void {
+    applyLight(this.fur, light);
+    this.face.light(light);
+    this.collar.light(light);
   }
 
   /** A hand strokes the fur at a point, moving in a direction. */
   pet(at: Vector3, move: Vector3): void {
     this.hand.copy(at);
     this.stroke.lerp(move.clone().clampLength(0, 1), 0.35);
-    this.handOn = 0.35;
+    this.touched = 0.35;
     this.purring = Math.min(1, this.purring + 0.05);
   }
   hop(): void {
-    this.sp.hop.v = 3.4;
+    this.height.kick(3.4);
   }
+  /** Waves a paw. */
   hello(): void {
-    this.wave = 1.7;
+    this.waving = 1.7;
   }
   flinch(): void {
-    this.sp.earL.v = 9;
-    this.sp.earR.v = -9;
-    this.sp.hop.v = 1.6;
+    this.mind.earL.kick(9);
+    this.mind.earR.kick(-9);
+    this.height.kick(1.6);
   }
 
   update(dt: number): void {
-    if (!this.mesh) return;
+    if (!this.body) return;
     dt = Math.min(dt, 0.05);
-    this.t += dt;
-    const t = this.t,
-      { sp, bones, rest } = this,
-      calm = this.still ? 0 : 1,
-      sit = this.pose === 'sit',
-      walk = this.pose === 'walk',
-      petted = this.handOn > 0;
-    this.handOn -= dt;
+    this.time += dt;
+    const { time, bones, rest, mind, mood } = this,
+      lively = this.still ? 0 : 1,
+      petted = this.touched > 0;
+    this.touched -= dt;
     if (!petted) this.purring = Math.max(0, this.purring - dt * 0.5);
-    const turn = (n: string, x: number, y = 0, z = 0) => {
-      const b = bones[n];
-      if (b) b.quaternion.copy(rest[n]!.q).multiply(q0.setFromEuler(e0.set(x, y, z)));
+
+    const wanted = this.express(dt, lively, petted);
+    if (this.still) this.jump(wanted);
+    for (const key in mind) mind[key as keyof Expression].to(wanted[key as keyof Expression], dt);
+    const hop = this.height.to(0, dt),
+      low = this.low.to(this.crouch, dt),
+      lean = mind.lean.at,
+      breath = Math.sin(time * (mood === 'asleep' ? 1.35 : 2)) * lively;
+
+    const turn: Turn = (name, x, y = 0, z = 0) => {
+      bones[name]?.quaternion.copy(rest[name]!.turned).multiply(quaternion.setFromEuler(euler.set(x, y, z)));
     };
+    this.moveHead(turn, breath, lively);
+    this.face.moveWhiskers(time, lively, (petted ? 0.12 : 0) - lean * 0.8);
+    if (this.pose === 'sit') this.sit(dt, turn, breath, lively);
+    else if (this.pose === 'sleep') this.sleep(turn, breath, lively);
+    else this.walk(dt, turn, breath, low);
 
-    // where to look
-    this.glance -= dt;
-    const headPos = bones['head']!.getWorldPosition(v0);
-    let want = this.look;
-    if (this.target) want = v1.copy(this.target).sub(headPos).normalize();
-    else if (this.glance < 0) {
-      this.glance = 1.4 + Math.random() * 3.2;
-      this.look.set((Math.random() - 0.5) * 1.1, (Math.random() - 0.45) * 0.5, 1).normalize();
-    }
-    const local = v2.copy(want).applyQuaternion(q0.copy(this.group.getWorldQuaternion(q1)).invert());
-    let yaw = Math.atan2(local.x, Math.max(0.15, local.z)),
-      pitch = -Math.asin(Math.max(-1, Math.min(1, local.y))),
-      gx = yaw,
-      gy = -pitch,
-      roll = 0,
-      open = 1,
-      smile = 0,
-      pupil = 0.42,
-      earL = 0,
-      earR = 0,
-      lean = 0;
-    yaw = Math.max(-0.75, Math.min(0.75, yaw * 0.62));
-    pitch = Math.max(-0.4, Math.min(0.42, pitch * 0.6));
-    gx = Math.max(-0.42, Math.min(0.42, gx - yaw));
-    gy = Math.max(-0.32, Math.min(0.32, gy + pitch));
-    const m = this.mood;
-    if (m === 'happy') {
-      smile = 1;
-      open = 0;
-      roll = Math.sin(t * 2.1) * 0.07 * calm;
-      pitch = pitch * 0.4 - 0.07 + Math.sin(t * 4.2) * 0.025 * calm;
-    }
-    if (m === 'proud') {
-      smile = 1;
-      open = 0;
-      pitch = -0.16;
-    }
-    if (m === 'away') {
-      const peek = calm * Math.max(0, Math.sin(t * 0.55) - 0.82) * 5;
-      yaw = 0.86 - peek * 0.55;
-      pitch = -0.07;
-      gx = 0.3 - peek * 0.75;
-      gy = 0.08;
-      open = 0.62 + peek * 0.4;
-      pupil = 0.28;
-      earL = 0.25;
-      roll = -0.05;
-    }
-    if (m === 'puzzled') {
-      roll = 0.3 + Math.sin(t * 0.9) * 0.05 * calm;
-      pupil = 0.72;
-      earR = 0.45;
-      pitch -= 0.03;
-    }
-    if (m === 'listen') {
-      pupil = 0.85;
-      lean = 0.1;
-      earL = earR = -0.14;
-    }
-    if (m === 'startled') {
-      pupil = 1;
-      earL = earR = 0.6;
-    }
-    if (m === 'asleep') {
-      open = 0;
-      smile = 0;
-      yaw = 0;
-      pitch = 0;
-      earL = earR = 0.05;
-    }
-    if (petted && m !== 'asleep') {
-      open = 0;
-      smile = 1;
-      const h = v1.copy(this.hand).sub(headPos);
-      roll += Math.max(-0.22, Math.min(0.22, -h.x * 0.35));
-      pitch -= 0.06;
-    }
-    // blinks and ear twitches at uneven moments
-    this.blink -= dt;
-    if (this.blink < 0) this.blink = Math.random() < 0.18 ? 0.32 : 2 + Math.random() * 4.5;
-    if (this.blink < 0.13 && open > 0.3 && calm) open = 0;
-    this.twitch -= dt;
-    if (this.twitch < 0 && calm) {
-      this.twitch = 2.5 + Math.random() * 6;
-      (Math.random() < 0.5 ? sp.earL : sp.earR).v = 6.5;
-    }
-    const breath = Math.sin(t * (m === 'asleep' ? 1.35 : 2)) * calm,
-      purr = this.purring * Math.sin(t * 95) * 0.0035 * calm;
-    if (this.still) {
-      sp.yaw.jump(yaw);
-      sp.pitch.jump(pitch);
-      sp.roll.jump(roll);
-      sp.open.jump(open);
-      sp.smile.jump(smile);
-      sp.pupil.jump(pupil);
-      sp.gx.jump(gx);
-      sp.gy.jump(gy);
-      sp.earL.jump(earL);
-      sp.earR.jump(earR);
-      sp.lean.jump(lean);
-      sp.hop.jump(0);
-      sp.fish.jump(m === 'happy' ? 1 : 0);
-      sp.arm.jump(0);
-      sp.low.jump(this.crouch);
-    }
-    const Y = sp.yaw.to(yaw, dt),
-      P = sp.pitch.to(pitch, dt),
-      R = sp.roll.to(roll, dt),
-      O = Math.max(0, Math.min(1.08, sp.open.to(open, dt))),
-      S = Math.max(0, Math.min(1, sp.smile.to(smile, dt))),
-      PU = sp.pupil.to(pupil, dt),
-      LE = sp.lean.to(lean, dt),
-      GX = sp.gx.to(gx, dt),
-      GY = sp.gy.to(gy, dt),
-      hop = sp.hop.to(0, dt),
-      low = sp.low.to(this.crouch, dt);
+    const pace = Math.abs(this.speed.at),
+      jolt = Math.min(1, Math.abs(hop) * 3);
+    this.collar.bell.rotation.set(
+      Math.sin(time * 7) * 0.12 * (pace + jolt) * lively,
+      0,
+      Math.sin(time * 5.5) * 0.18 * (pace * 0.8 + jolt) * lively,
+    );
+    this.face.holdFish(this.fish.to(mood === 'happy' ? 1 : 0, dt), Math.sin(time * 9) * 0.38 * lively);
 
-    turn('head', P + LE * 0.3, Y, R);
-    const hb = bones['head']!;
-    hb.position.copy(rest['head']!.p);
-    hb.position.y += breath * 0.007 + purr + LE * -0.05;
-    hb.position.z += LE * 0.5;
-    turn('earL', -sp.earL.to(earL, dt) * 0.35, -sp.earL.x * 0.5, sp.earL.x * 0.42);
-    turn('earR', -sp.earR.to(earR, dt) * 0.35, sp.earR.x * 0.5, -sp.earR.x * 0.42);
-    for (const e of this.eyes) {
-      v1.set(Math.sin(GX) * Math.cos(GY) - e.side * 0.05, Math.sin(GY), Math.cos(GX) * Math.cos(GY));
-      e.set(O, S, PU, v1);
-    }
-    this.whiskers.forEach((w, i) => {
-      const s = Math.sin(t * 1.7 + i) * 0.03 * calm + (petted ? 0.12 : 0) - LE * 0.8;
-      w.rotation.y = (i % 8 < 4 ? 1 : -1) * s;
-    });
+    // up in the air, and squashed a little on landing
+    const tall = hop < 0 ? 1 + hop * 0.35 : 1;
+    this.body.position.y = Math.max(-0.06, hop * 0.5);
+    this.body.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
 
-    const chest = bones['chest'],
-      hips = bones['hips'],
-      belly = bones['belly'];
-    if (belly) {
-      belly.scale.set(1 + breath * 0.012, 1 + breath * 0.028, 1 + breath * 0.012);
-      if (hips) hips.scale.setScalar(1 + breath * 0.008);
-    }
-    if (sit && chest) {
-      chest.scale.set(1 + breath * 0.008, 1 + breath * 0.004, 1 + breath * 0.014);
-      turn('chest', LE * 0.5 + 0.0, Y * 0.12, 0);
-    }
-    if (sit) {
-      this.wave = Math.max(0, this.wave - dt);
-      const up = sp.arm.to(this.wave > 0 ? 1 : 0, dt);
-      turn('armR', -up * 1.95, 0, up * (0.35 + Math.sin(t * 13) * 0.22));
-      const sw = m === 'away' ? 1.5 : m === 'happy' ? 1.7 : 1;
-      for (let i = 1; i < 6; i++)
-        turn(
-          'tail' + i,
-          Math.max(0, i - 3) * -0.05 * Math.sin(t * 1.5) * calm,
-          Math.sin(t * 1.5 * (m === 'happy' ? 1.6 : 1) - i * 0.65) * 0.055 * sw * calm * (i / 3),
-          Math.sin(t * 1.1 - i * 0.5) * 0.06 * calm * Math.max(0, i - 2),
-        );
-    }
-    if (this.pose === 'sleep')
-      for (let i = 3; i < 6; i++)
-        turn('tail' + i, 0, Math.max(0, Math.sin(t * 0.5) - 0.7) * Math.sin(t * 6 - i) * 0.3 * calm, 0);
-    if (walk) this.stride(dt, turn, breath, low);
-    const bell = this.neck.getObjectByName('bell');
-    if (bell)
-      bell.rotation.set(
-        Math.sin(t * 7) * 0.12 * (Math.abs(sp.speed.x) + Math.min(1, Math.abs(hop) * 3)) * calm,
-        0,
-        Math.sin(t * 5.5) * 0.18 * (Math.abs(sp.speed.x) * 0.8 + Math.min(1, Math.abs(hop) * 3)) * calm,
-      );
-
-    const f = sp.fish.to(m === 'happy' ? 1 : 0, dt);
-    this.fish.visible = f > 0.02;
-    this.fish.scale.setScalar(0.62 * Math.max(0.001, f));
-    if (this.fishBone) this.fishBone.rotation.y = Math.sin(t * 9) * 0.38 * calm;
-    this.mesh.position.y = Math.max(-0.06, hop * 0.5);
-    const sq = hop < 0 ? 1 + hop * 0.35 : 1;
-    this.mesh.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
-    const u = this.fur.uniforms;
-    u['uTime']!.value = t;
-    u['uWind']!.value = calm * (0.35 + Math.abs(sp.speed.x) * 0.9);
-    (u['uHand']!.value as Vector4).set(this.hand.x, this.hand.y, this.hand.z, sp.press.to(petted ? 1 : 0, dt));
-    (u['uStroke']!.value as Vector3).copy(this.stroke);
+    const { uTime, uWind, uHand, uStroke } = this.fur.uniforms;
+    uTime!.value = time;
+    uWind!.value = lively * (0.35 + pace * 0.9);
+    uHand!.value.set(...this.hand, this.pressed.to(petted ? 1 : 0, dt));
+    uStroke!.value.copy(this.stroke);
     this.stroke.multiplyScalar(Math.exp(-dt * 4));
   }
 
-  private stride(
-    dt: number,
-    turn: (n: string, x: number, y?: number, z?: number) => void,
-    breath: number,
-    low: number,
-  ): void {
-    const s = this.sp.speed.to(this.walkSpeed, dt),
-      a = Math.min(1, Math.abs(s)),
-      run = Math.max(0, Math.min(1, Math.abs(s) - 1)),
-      t = this.t,
-      { bones, rest } = this;
-    this.step += dt * (5.4 + run * 7) * s;
-    const legs: [string, number, number][] = [
-      ['hindL', 0, 1],
-      ['foreL', 0.25 - run * 0.12, 0],
-      ['hindR', 0.5 - run * 0.38, 1],
-      ['foreR', 0.75 - run * 0.5, 0],
-    ];
-    for (const [n, off, hind] of legs) {
-      const p = this.step + off * Math.PI * 2,
-        sw = Math.sin(p) * (0.46 + run * 0.35) * a,
-        lift = Math.max(0, Math.cos(p)) * (0.75 + run * 0.4) * a;
-      turn(n, -sw + (hind ? -1 : 1) * low * 0.42 - lift * (hind ? 0.15 : 0.35), 0, 0);
-      turn(n + '2', (hind ? 1 : 0.95) * lift + (hind ? 1 : -1) * low * 0.75, 0, 0);
+  /** What the face should look like right now: a direction, a mood, a hand on the head, and blinks in between. */
+  private express(dt: number, lively: number, petted: boolean): Expression {
+    const { mind, mood } = this,
+      head = this.bones['head']!.getWorldPosition(new Vector3()),
+      face = express(mood, this.lookAround(dt, head), this.time, lively);
+    if (petted && mood !== 'asleep') {
+      face.open = 0;
+      face.smile = 1;
+      face.roll += limit((this.hand.x - head.x) * -0.35, -0.22, 0.22); // leans into the hand
+      face.pitch -= 0.06;
     }
-    const bob = Math.abs(Math.sin(this.step)) * 0.028 * a - low * 0.2;
+    this.blink -= dt;
+    if (this.blink < 0) this.blink = Math.random() < 0.18 ? 0.32 : 2 + Math.random() * 4.5; // sometimes twice in a row
+    if (this.blink < 0.13 && face.open > 0.3 && lively) face.open = 0;
+    this.twitch -= dt;
+    if (this.twitch < 0 && lively) {
+      this.twitch = 2.5 + Math.random() * 6;
+      (Math.random() < 0.5 ? mind.earL : mind.earR).kick(6.5);
+    }
+    return face;
+  }
+  /** The head turns most of the way to what it looks at, and the eyes do the rest. */
+  private lookAround(dt: number, head: Vector3): Expression {
+    this.glance -= dt;
+    if (!this.target && this.glance < 0) {
+      this.glance = 1.4 + Math.random() * 3.2;
+      this.looking.set((Math.random() - 0.5) * 1.1, (Math.random() - 0.45) * 0.5, 1).normalize();
+    }
+    const way = this.target ? this.target.clone().sub(head).normalize() : this.looking.clone();
+    way.applyQuaternion(this.group.getWorldQuaternion(quaternion).invert());
+    const side = Math.atan2(way.x, Math.max(0.15, way.z)),
+      down = -Math.asin(limit(way.y, -1, 1)),
+      yaw = limit(side * 0.62, -0.75, 0.75),
+      pitch = limit(down * 0.6, -0.4, 0.42);
+    return {
+      yaw,
+      pitch,
+      roll: 0,
+      lean: 0,
+      gazeX: limit(side - yaw, -0.42, 0.42),
+      gazeY: limit(-down + pitch, -0.32, 0.32),
+      open: 1,
+      smile: 0,
+      pupil: 0.42,
+      earL: 0,
+      earR: 0,
+    };
+  }
+  /** Takes on an expression at once, without any movement. */
+  private jump(face: Expression): void {
+    for (const key in this.mind) this.mind[key as keyof Expression].jump(face[key as keyof Expression]);
+    this.fish.jump(this.mood === 'happy' ? 1 : 0);
+    this.low.jump(this.crouch);
+    this.height.jump(0);
+    this.arm.jump(0);
+  }
+
+  private moveHead(turn: Turn, breath: number, lively: number): void {
+    const { mind } = this,
+      { lean, earL, earR } = mind,
+      gazeX = mind.gazeX.at,
+      gazeY = mind.gazeY.at,
+      head = this.bones['head']!,
+      purr = this.purring * Math.sin(this.time * 95) * 0.0035 * lively;
+    turn('head', mind.pitch.at + lean.at * 0.3, mind.yaw.at, mind.roll.at);
+    head.position.copy(this.rest['head']!.place);
+    head.position.y += breath * 0.007 + purr + lean.at * -0.05;
+    head.position.z += lean.at * 0.5;
+    turn('earL', -earL.at * 0.35, -earL.at * 0.5, earL.at * 0.42);
+    turn('earR', -earR.at * 0.35, earR.at * 0.5, -earR.at * 0.42);
+    for (const eye of this.face.eyes) {
+      const gaze = vector.set(
+        Math.sin(gazeX) * Math.cos(gazeY) - eye.side * 0.05,
+        Math.sin(gazeY),
+        Math.cos(gazeX) * Math.cos(gazeY),
+      );
+      eye.set(limit(mind.open.at, 0, 1.08), limit(mind.smile.at, 0, 1), mind.pupil.at, gaze);
+    }
+  }
+
+  private sit(dt: number, turn: Turn, breath: number, lively: number): void {
+    const { time, mood } = this;
+    this.bones['chest']!.scale.set(1 + breath * 0.008, 1 + breath * 0.004, 1 + breath * 0.014);
+    turn('chest', this.mind.lean.at * 0.5, this.mind.yaw.at * 0.12);
+
+    this.waving = Math.max(0, this.waving - dt);
+    const up = this.arm.to(this.waving > 0 ? 1 : 0, dt);
+    turn('armR', -up * 1.95, 0, up * (0.35 + Math.sin(time * 13) * 0.22));
+
+    const wide = mood === 'away' ? 1.5 : mood === 'happy' ? 1.7 : 1,
+      quick = mood === 'happy' ? 1.6 : 1;
+    for (let i = 1; i < 6; i++)
+      turn(
+        `tail${i}`,
+        Math.max(0, i - 3) * -0.05 * Math.sin(time * 1.5) * lively,
+        Math.sin(time * 1.5 * quick - i * 0.65) * 0.055 * wide * lively * (i / 3),
+        Math.sin(time * 1.1 - i * 0.5) * 0.06 * lively * Math.max(0, i - 2),
+      );
+  }
+  private sleep(turn: Turn, breath: number, lively: number): void {
+    this.bones['belly']!.scale.set(1 + breath * 0.012, 1 + breath * 0.028, 1 + breath * 0.012);
+    this.bones['hips']?.scale.setScalar(1 + breath * 0.008);
+    // now and then the tip of the tail moves, because it's dreaming
+    const dream = Math.max(0, Math.sin(this.time * 0.5) - 0.7) * 0.3 * lively;
+    for (let i = 3; i < 6; i++) turn(`tail${i}`, 0, Math.sin(this.time * 6 - i) * dream);
+  }
+  private walk(dt: number, turn: Turn, breath: number, low: number): void {
+    const speed = this.speed.to(this.walkSpeed, dt),
+      effort = Math.min(1, Math.abs(speed)),
+      run = limit(Math.abs(speed) - 1, 0, 1),
+      { time, bones, rest } = this;
+    this.step += dt * (5.4 + run * 7) * speed;
+    const { step } = this;
+    for (const { name, walking, running, hind } of LEGS) {
+      const at = step + (walking - run * running) * Math.PI * 2,
+        swing = Math.sin(at) * (0.46 + run * 0.35) * effort,
+        lift = Math.max(0, Math.cos(at)) * (0.75 + run * 0.4) * effort,
+        way = hind ? 1 : -1;
+      turn(name, -swing - way * low * 0.42 - lift * (hind ? 0.15 : 0.35));
+      turn(`${name}2`, (hind ? 1 : 0.95) * lift + way * low * 0.75);
+    }
+
     const hips = bones['hips']!,
       chest = bones['chest']!;
-    hips.position.copy(rest['hips']!.p);
-    chest.position.copy(rest['chest']!.p);
-    hips.position.y += bob + breath * 0.004 + low * 0.03;
-    chest.position.y += Math.abs(Math.cos(this.step)) * 0.028 * a - low * 0.24 + breath * 0.004;
-    turn('chest', low * 0.1 + Math.sin(this.step * 2) * 0.03 * run, 0, Math.sin(this.step) * 0.035 * a);
+    hips.position.copy(rest['hips']!.place);
+    hips.position.y += Math.abs(Math.sin(step)) * 0.028 * effort + breath * 0.004 - low * 0.17;
+    chest.position.copy(rest['chest']!.place);
+    chest.position.y += Math.abs(Math.cos(step)) * 0.028 * effort + breath * 0.004 - low * 0.24;
+    turn('chest', low * 0.1 + Math.sin(step * 2) * 0.03 * run, 0, Math.sin(step) * 0.035 * effort);
     turn(
       'hips',
-      -low * 0.12 + Math.sin(this.step * 2 + 1) * 0.06 * run,
-      Math.sin(this.step) * 0.05 * a,
-      Math.cos(this.step) * 0.04 * a,
+      -low * 0.12 + Math.sin(step * 2 + 1) * 0.06 * run,
+      Math.sin(step) * 0.05 * effort,
+      Math.cos(step) * 0.04 * effort,
     );
     for (let i = 0; i < 6; i++)
       turn(
-        'tail' + i,
-        -run * 0.12 + Math.sin(t * 2 - i * 0.6) * 0.035 + low * 0.14,
+        `tail${i}`,
+        -run * 0.12 + Math.sin(time * 2 - i * 0.6) * 0.035 + low * 0.14,
         0,
-        Math.sin(t * (1.8 + low * 7) + this.step * 0.5 - i * 0.55) * (0.07 + low * 0.06 * i),
+        Math.sin(time * (1.8 + low * 7) + step * 0.5 - i * 0.55) * (0.07 + low * 0.06 * i),
       );
   }
+
   dispose(): void {
-    this.load++;
-    this.mesh?.skeleton.dispose();
-    this.fur.dispose();
-    for (const g of this.glossy) g.dispose();
-    this.line.dispose();
-    this.whisker.dispose();
-    this.group.traverse((o) => {
-      if (o instanceof Mesh && !(o instanceof SkinnedMesh)) o.geometry.dispose();
+    this.loads++;
+    this.body?.skeleton.dispose();
+    const materials: Material[] = [this.fur, ...this.face.materials, ...this.collar.materials];
+    for (const material of materials) material.dispose();
+    this.group.traverse((thing) => {
+      if (thing instanceof Mesh && !(thing instanceof SkinnedMesh)) thing.geometry.dispose();
     });
   }
 }
-const q0 = new Quaternion(),
-  q1 = new Quaternion(),
-  e0 = new Euler(),
-  v0 = new Vector3(),
-  v1 = new Vector3(),
-  v2 = new Vector3();
-export type { BufferAttribute };
+// used over and over, so that moving doesn't leave garbage behind
+const quaternion = new Quaternion(),
+  euler = new Euler(),
+  vector = new Vector3();

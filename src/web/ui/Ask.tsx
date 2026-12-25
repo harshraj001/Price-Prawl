@@ -6,7 +6,7 @@ import { findKey, problemOf, productQuery } from '../lib/api';
 import { buzz } from '../lib/joy';
 import { hasLink, shopIn } from '../lib/links';
 import { useSettings } from '../lib/settings';
-import type { Mood } from '../scene/cat/Cat';
+import type { Mood } from '../scene/cat/moods';
 import { catNow } from '../scene/cat/live';
 import { CatSpot, lookTowards } from './CatSpot';
 import { Paw } from './icons';

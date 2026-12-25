@@ -1,7 +1,8 @@
 /** Draws the site's still pictures from the same 3D cat and city the pages use. Run with `npm run pictures`. */
 import { plan, SAMPLE } from '../../src/web/lib/roofs';
 import { Vector3 } from 'three';
-import type { Mood, Pose } from '../../src/web/scene/cat/Cat';
+import type { Pose } from '../../src/web/scene/cat/Cat';
+import type { Mood } from '../../src/web/scene/cat/moods';
 import { CatStage, FRAMES, type Framing } from '../../src/web/scene/cat/CatStage';
 import { COATS } from '../../src/web/scene/cat/coats';
 import { City } from '../../src/web/scene/city/City';
