@@ -4,10 +4,14 @@ import { Vector3 } from 'three';
 import type { Answer } from '../../src/shared/types';
 import type { Pose } from '../../src/web/scene/cat/Cat';
 import type { Mood } from '../../src/web/scene/cat/moods';
-import { CatStage, FRAMES, type Framing } from '../../src/web/scene/cat/CatStage';
+import { CatStage } from '../../src/web/scene/cat/CatStage';
 import { COATS } from '../../src/web/scene/cat/coats';
 import { City } from '../../src/web/scene/city/City';
 import { catLight, SKIES } from '../../src/web/scene/city/moods';
+import { VIEW } from '../../src/web/scene/city/view';
+import { faces } from './faces';
+import { flats } from './flats';
+import { jar } from './jar';
 import { logo } from './logo';
 
 type Save = (name: string, data: string) => Promise<void>;
@@ -22,32 +26,24 @@ function canvas(width: number, height: number): HTMLCanvasElement {
   return made;
 }
 
-function smaller(from: HTMLCanvasElement, size: number): string {
-  const view = document.createElement('canvas'),
-    pen = view.getContext('2d')!;
-  view.width = view.height = size;
-  pen.imageSmoothingQuality = 'high';
-  pen.drawImage(from, 0, 0, size, size);
-  return view.toDataURL('image/webp', 0.88);
-}
-
-async function cats(): Promise<void> {
+/** Every look of every cat, or only one of them. */
+async function cats(look = ''): Promise<void> {
   const view = canvas(SIZE, SIZE),
     stage = new CatStage(view, { shells: 40, dpr: 1 });
   stage.cat.still = true; // no blinking halfway through a portrait
   stage.cat.target = new Vector3(0.1, 1.9, 6);
-  const looks: [string, Pose, Mood, Framing?][] = [
+  const looks: [string, Pose, Mood][] = [
     ['idle', 'sit', 'listen'],
     ['happy', 'sit', 'happy'],
     ['away', 'sit', 'away'],
     ['puzzled', 'sit', 'puzzled'],
     ['asleep', 'sleep', 'asleep'],
     ['walk', 'walk', 'idle'],
-    ['face', 'sit', 'idle', { height: 1.86, ground: -0.6, x: 0, yaw: 0, eye: 2.1 }],
   ];
   for (const { id } of COATS) {
     stage.cat.dress(id);
-    for (const [name, pose, mood, frame] of looks) {
+    for (const [name, pose, mood] of looks) {
+      if (look && look !== name) continue;
       view.style.width = `${pose === 'sleep' ? Math.round(SIZE * 1.32) : SIZE}px`;
       stage.light(
         catLight(
@@ -55,13 +51,11 @@ async function cats(): Promise<void> {
         ),
       );
       await stage.show(pose, mood);
-      if (frame) stage.frame = frame;
       stage.resize();
       for (let i = 0; i < 40; i++) stage.cat.update(1 / 60);
       stage.draw(1 / 60);
-      await save(`cats/${id}-${name}.webp`, name === 'face' ? smaller(view, 192) : view.toDataURL('image/webp', 0.86));
+      await save(`cats/${id}-${name}.webp`, view.toDataURL('image/webp', 0.86));
     }
-    stage.frame = FRAMES.sit;
   }
   stage.dispose();
   view.remove();
@@ -89,15 +83,17 @@ async function icons(): Promise<void> {
 }
 
 const NOW = SAMPLE.at(-1)![1];
-const street = (days: number, seed: number, kites = 3) =>
-  plan(SAMPLE, days, NOW, [{ name: '', from: NOW - 84, to: NOW - 66 }], { seed, kites }).city;
+/** A made-up street, laid out for a picture of this shape. */
+const street = (days: number, seed: number, shape: number, kites = 3) =>
+  plan(SAMPLE, days, NOW, [{ name: '', from: NOW - 84, to: NOW - 66 }], { seed, kites, across: VIEW.high * shape })
+    .city;
 
 async function scenes(): Promise<void> {
   const view = canvas(960, 600),
     city = new City(view);
   for (const { id } of COATS) {
     city.paint(SKIES.light.buy);
-    city.set(street(200, 4));
+    city.set(street(200, 4, 960 / 600));
     await city.warm();
     city.resize();
     await city.addCat(id);
@@ -111,7 +107,7 @@ async function scenes(): Promise<void> {
   view.style.height = '836px';
   for (const mode of ['light', 'dark'] as const) {
     city.paint(SKIES[mode].buy);
-    city.set(street(90, 9, 2));
+    city.set(street(90, 9, 420 / 836, 2));
     city.resize();
     for (let i = 0; i < 90; i++) city.draw(1 / 60);
     await save(`art/wall-${mode}.webp`, view.toDataURL('image/webp', 0.84));
@@ -140,7 +136,7 @@ async function share(name: keyof typeof CARDS): Promise<void> {
   card.append(view);
   const city = new City(view);
   city.paint(SKIES.light[sky]);
-  city.set(street(330, seed));
+  city.set(street(330, seed, 1200 / high));
   await city.warm();
   city.resize();
   for (let i = 0; i < 90; i++) city.draw(1 / 60);
@@ -154,5 +150,14 @@ async function share(name: keyof typeof CARDS): Promise<void> {
 }
 
 const only = new URLSearchParams(location.search).get('only')?.split(',') ?? ['icons', 'scenes'];
-for (const [name, make] of Object.entries({ cats, icons, scenes })) if (only.includes(name)) await make();
+for (const [name, make] of Object.entries({
+  cats,
+  happy: () => cats('happy'),
+  faces: () => faces(save),
+  icons,
+  jar: () => jar(save),
+  flats: () => flats(save),
+  scenes,
+}))
+  if (only.includes(name)) await make();
 Object.assign(window, { share, done: true });
