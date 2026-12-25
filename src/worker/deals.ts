@@ -5,14 +5,14 @@ import { shopById } from '../shared/shops';
 import { sketch } from '../shared/trend';
 import type { Deal, Product } from '../shared/types';
 import { compare, judge } from '../shared/verdict';
-import { publishSales, visitBrand } from './brands';
+import { publishSales, visitNext } from './brands';
 import { type Bindings, Oops } from './env';
 import { readNote, writeNote } from './notes';
 import { readFresh } from './products';
 import { type Before, record } from './record';
 import { restingUntil, takeRest } from './rest';
 import { dealLists, type FoundItem, Refused, searchItems } from './sources/history';
-import { LISTED, TOPICS } from './topics';
+import { kindOf, LISTED, TOPICS } from './topics';
 
 const HOUR = 3_600_000,
   MOST = 480,
@@ -249,15 +249,34 @@ export async function publishDeals(env: Bindings): Promise<number> {
   return deals.length;
 }
 
+/** A visitor just had this product read. If many people know it and it's cheaper than usual, others will want to see it too. */
+export async function notice(env: Bindings, product: Product): Promise<void> {
+  if (product.source === 'shop') return; // brands.ts looks after those
+  const kind = kindOf(product.name),
+    deal = kind && (product.ratings ?? 0) >= 100 ? asDeal(product, kind) : null,
+    { usual } = judge(product),
+    now = Date.now();
+  if (deal)
+    await env.DB.prepare(
+      `INSERT INTO finds (key, kind, listed, due, usual, off, deal) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+       ON CONFLICT (key) DO UPDATE SET listed = excluded.listed, due = excluded.due, usual = excluded.usual, off = excluded.off,
+         deal = json_set(excluded.deal, '$.group', kind), failures = 0`,
+    )
+      .bind(product.key, kind, now, now + 10 * HOUR, usual, deal.off, JSON.stringify(deal))
+      .run();
+  else await env.DB.prepare('UPDATE finds SET usual = ?2, off = 0, deal = NULL WHERE key = ?1').bind(product.key, usual).run(); // prettier-ignore
+}
+
 /** Runs every minute, and does one small thing. Free Workers get very little time per run, and the shops shouldn't notice us. */
 export async function hunt(env: Bindings, minute: number): Promise<void> {
   const turn = minute % 10,
     lap = Math.floor(minute / 10),
-    look = async (what: () => Promise<unknown>) => ((await restingUntil(env)) ? 'resting' : what());
+    // While the price source wants to be left alone, the brands can have its turns
+    look = async (what: () => Promise<unknown>) => ((await restingUntil(env)) ? visitNext(env) : what());
   let report: unknown;
   try {
     if (turn === 5) report = { deals: await publishDeals(env) };
-    else if (turn === 8) report = await visitBrand(env, lap);
+    else if (turn === 8) report = await visitNext(env);
     else if (turn === 9) report = { sales: await publishSales(env) };
     else if (turn === 0) report = await look(() => searchTopic(env, lap));
     else report = await look(() => lookAround(env, 1));

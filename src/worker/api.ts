@@ -8,7 +8,7 @@ import type { Hit, Me } from '../shared/types';
 import { forget, moveCode, mustBe, needUser, redeem, signOut, switchTo, whoIs } from './account';
 import { getSales } from './brands';
 import { addScore, getGame } from './daily';
-import { getDeals, oneOfEach } from './deals';
+import { getDeals, notice, oneOfEach } from './deals';
 import { type App, Oops } from './env';
 import { find } from './find';
 import { home } from './home';
@@ -68,7 +68,12 @@ api.get('/products/:key', async (c) => {
       c,
       `product ${key}`,
       120,
-      () => getProduct(c.env, key),
+      async () => {
+        const view = await getProduct(c.env, key);
+        if (!view.stale)
+          c.executionCtx.waitUntil(notice(c.env, view.product).catch((error) => console.error('notice', key, error)));
+        return view;
+      },
       (view) => !view.stale,
     ),
   );

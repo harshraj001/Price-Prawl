@@ -54,12 +54,12 @@ A second trigger runs every minute and does one small thing for the deals page: 
 
 Two lists come out of it, and they are never mixed, because they don't say the same thing.
 
-- **Below usual price.** [`deals.ts`](../src/worker/deals.ts) compares today's price with the product's own usual one: the middle price of the days we know in the last half year. Only a drop of 8% or more counts. The crossed-out price a shop prints plays no part. A price from a search is only a hint, so each product's own record is read before it is called a deal.
-- **Brand sales.** 55 brands publish what their shop sells as data. [`brands.ts`](../src/worker/brands.ts) reads their best sellers about twice a day and lists what they have marked down, measured against the price the brand itself prints. That is labelled as what it is. The prices are written down each day, and after 30 days these products are judged like all the others.
+- **Below usual price.** [`deals.ts`](../src/worker/deals.ts) compares today's price with the product's own usual one: the middle price of the days we know in the last half year. Only a drop of 8% or more counts. The crossed-out price a shop prints plays no part. A price from a search is only a hint, so each product's own record is read before it is called a deal. When a visitor opens a well-known product that is cheaper than usual, it goes on the list too.
+- **Brand sales.** 55 brands publish what their shop sells as data. [`brands.ts`](../src/worker/brands.ts) reads their best sellers a few times a day and lists what they have marked down, measured against the price the brand itself prints. That is labelled as what it is. The prices are written down each day, and after 30 days these products are judged like all the others.
 
 Each deal carries its half year of prices as 36 letters, one for every five days, from which the card draws its line. See [`trend.ts`](../src/shared/trend.ts).
 
-**When a source refuses, we stop asking.** [`rest.ts`](../src/worker/rest.ts) pauses everything the timers want from it, for 15 minutes at first and up to two hours if it keeps refusing. Pages that a visitor opens still ask. `/api/health` says when we are resting.
+**When a source refuses, we stop asking.** [`rest.ts`](../src/worker/rest.ts) pauses everything the timers want from it, for 15 minutes at first and up to two hours if it keeps refusing. Pages that a visitor opens still ask. The brands get those turns in the meantime. `/api/health` says when we are resting.
 
 ## Getting pages to people
 

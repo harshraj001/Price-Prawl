@@ -34,6 +34,7 @@ export const BRANDS = LISTS.flatMap(([list, shops]) => shops.split(' ').map((id)
 const LEAST_OFF = 8,
   MOST = 480,
   TOO_OLD = 36 * 3_600_000,
+  LEAVE_ALONE = 6 * 3_600_000,
   /** With this many days of our own we can tell what something normally costs. */
   ENOUGH = 30;
 
@@ -102,6 +103,17 @@ export async function visitBrand(env: Bindings, turn: number): Promise<string> {
     ).bind(JSON.stringify(drops.map(({ key }) => key)), now),
   ]);
   return `${id}: ${sales.length} of ${products.length}`;
+}
+
+/** Visits the brand we haven't looked at for longest. Each is left alone for a few hours, however many turns there are. */
+export async function visitNext(env: Bindings, now = Date.now()): Promise<string> {
+  const seen = (await readNote<Record<string, number>>(env, 'brands'))?.value ?? {},
+    at = (turn: number) => seen[BRANDS[turn]!.id] ?? 0,
+    turn = [...BRANDS.keys()].reduce((oldest, one) => (at(one) < at(oldest) ? one : oldest), 0);
+  if (at(turn) > now - LEAVE_ALONE) return 'all brands visited';
+  // Written down first, so one that doesn't answer isn't asked again every minute
+  await writeNote(env, 'brands', { ...seen, [BRANDS[turn]!.id]: now });
+  return visitBrand(env, turn);
 }
 
 /** Each brand's best seller first, then everyone's second, so no shop fills the page. */
