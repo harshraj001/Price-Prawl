@@ -49,6 +49,9 @@
         const { theme } = JSON.parse(localStorage.getItem('prawl') || '{}');
         if (theme) document.documentElement.dataset.theme = theme;
       } catch {}
+      // A product's page needs its prices whatever happens. Asking now saves waiting for the scripts
+      const key = /^\/p\/([\w-]+)$/.exec(location.pathname)?.[1];
+      if (key) (window.asked = { key, answer: fetch('/api/products/' + key) }).answer.catch(() => {});
     </script>
   </head>
   <body>
