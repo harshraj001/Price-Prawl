@@ -5,7 +5,7 @@ import { shopForHost } from '../../src/shared/shops';
 import type { Problem } from '../../src/shared/types';
 import { ownId, wordsIn } from '../../src/worker/find';
 import { plainLink } from '../../src/worker/link';
-import { publish, Visitor } from './world';
+import { asked, publish, Visitor } from './world';
 
 const ask = (q: string) =>
   new Visitor((url, init) => SELF.fetch(url, init)).ask<Problem & { key?: string }>(`/find?q=${encodeURIComponent(q)}`);
@@ -24,6 +24,7 @@ describe('finding the link in a message', () => {
     'hello.',
     'https://',
     'http://127.0.0.1/admin',
+    'https://localhost./products/lamp',
     'https://user:pass@amazon.in/dp/B0ABCDEFGH',
     'javascript:alert(1)',
   ])('finds none in "%s"', (text) => expect(linkIn(text)).toBeNull());
@@ -97,4 +98,14 @@ describe('links that go nowhere', () => {
     expect((await ask('https://amzn.in/d/abc')).data).toMatchObject({ code: 'not-a-product', shop: 'Amazon' });
     expect((await ask('https://amzn.in/d/broken')).data.code).toBe('not-found');
   });
+  it.each(['127.0.0.1', '2130706433', '169.254.169.254', 'localhost', 'localhost.', '[::1]'])(
+    'are not a way around the rules for a pasted one: %s',
+    async (host) => {
+      const short = `https://bit.ly/${host.replace(/\W/g, '-')}`,
+        before = asked.length;
+      publish(short, () => new Response(null, { status: 301, headers: { location: `https://${host}/products/lamp` } }));
+      expect((await ask(short)).data.code).toBe('not-found');
+      expect(asked.slice(before)).toEqual([short]);
+    },
+  );
 });
