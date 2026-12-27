@@ -32,6 +32,12 @@ describe('names as shops write them', () => {
     ['Tic Tic Toy', 'Tic Tic Toy'],
   ])('%s', (written, clean) => expect(cleanName(written)).toBe(clean));
 
+  it('takes no time over one that was made to be slow', () => {
+    const start = performance.now();
+    expect(cleanName(`${'*##*'.repeat(40_000)}\nx`).length).toBeLessThanOrEqual(240);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
   it('knows when a name says nothing', () => {
     expect(isClear('Tech IT')).toBe(false);
     expect(isClear('?????? ???? 5420 | i5 11th Gen')).toBe(false);

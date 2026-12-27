@@ -1,4 +1,4 @@
-import { linkIn, ownKey } from '../shared/links';
+import { isSite, linkIn, ownKey } from '../shared/links';
 import { shopForHost } from '../shared/shops';
 import type { Shop } from '../shared/types';
 import { type Bindings, Oops } from './env';
@@ -102,7 +102,7 @@ async function follow(url: URL): Promise<URL> {
     } catch {
       /* handled below */
     }
-    if (!next)
+    if (!next || !isSite(next))
       throw new Oops(404, {
         code: 'not-found',
         error: "That short link doesn't open. Open it in your browser and copy the full address from there.",

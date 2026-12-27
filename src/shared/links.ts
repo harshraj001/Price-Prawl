@@ -6,6 +6,10 @@ const WEB = /https?:\/\/[^\s<>"'`]+/i,
   /** Only the front page: "amazon.in", "www.flipkart.com". */
   FRONT = /^\s*((?:[a-z0-9-]+\.)+[a-z]{2,})(\/?)\s*$/i;
 
+/** Whether an address is that of a website, and not of a machine by its number or of something nearby, such as localhost. */
+export const isSite = ({ hostname, username }: URL): boolean =>
+  /[^.]\.[^.]/.test(hostname) && !username && !/^[\d.]+$/.test(hostname);
+
 /** Finds the first web address in whatever was pasted, including a whole shared message. */
 export function linkIn(text: string): URL | null {
   const match = WEB.exec(text)?.[0] ?? SHORT.exec(text)?.[1] ?? frontPage(text);
@@ -14,7 +18,7 @@ export function linkIn(text: string): URL | null {
     const url = new URL(/^https?:/i.test(match) ? match.replace(/[),.;!?\]]+$/, '') : `https://${match}`);
     url.protocol = 'https:';
     url.hash = '';
-    return url.hostname.includes('.') && !url.username && !/^[\d.]+$/.test(url.hostname) ? url : null;
+    return isSite(url) ? url : null;
   } catch {
     return null;
   }

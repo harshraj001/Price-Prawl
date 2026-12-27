@@ -1,6 +1,9 @@
+/** Far more than any real name. Anyone can have a shop page read, and one made to be endless would keep the server busy. */
+const LONGEST = 2000;
 /** Listings carry shop boilerplate such as "Buy X Online at Best Price | Flipkart.com", and sometimes name the brand twice. */
 export function cleanName(name: string): string {
   const text = name
+    .slice(0, LONGEST)
     .replace(/&amp;/g, '&')
     .replace(/&#x20;|&nbsp;/g, ' ')
     .replace(/&#0?39;|&#x27;/g, "'")
